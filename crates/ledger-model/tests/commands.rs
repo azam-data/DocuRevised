@@ -174,3 +174,49 @@ fn page_sizes_and_text_width() {
     page.margins.left_mm = -1.0;
     assert!(!page.is_valid(), "negative margin");
 }
+
+#[test]
+fn a_batch_is_one_undo_step_and_all_or_nothing() {
+    let mut doc = Document::new("t");
+    let (a, b) = (doc.ids.block(), doc.ids.block());
+    let para = |s: &str| BlockKind::Paragraph { para: Paragraph::plain(s) };
+    let mut h = History::default();
+    h.apply(&mut doc, Command::InsertBlock { index: 0, block: Block { id: a, kind: para("one") } }).unwrap();
+    let before = doc.clone();
+
+    let batch = Command::Batch(vec![
+        Command::SetBlock { id: a, kind: para("first") },
+        Command::InsertBlock { index: 1, block: Block { id: b, kind: para("second") } },
+    ]);
+    h.apply(&mut doc, batch).unwrap();
+    assert_eq!(doc.blocks.len(), 2);
+    assert!(h.undo(&mut doc));
+    assert_eq!(doc, before, "one undo reverses the whole batch");
+    assert!(h.redo(&mut doc));
+    assert_eq!(doc.blocks.len(), 2);
+
+    // The second command fails (index out of range): the first is rolled back.
+    let after = doc.clone();
+    let bad = Command::Batch(vec![
+        Command::SetBlock { id: a, kind: para("changed") },
+        Command::InsertBlock { index: 99, block: Block { id: doc.ids.block(), kind: para("x") } },
+    ]);
+    assert_eq!(h.apply(&mut doc, bad), Err(CommandError::OutOfRange(99)));
+    assert_eq!(doc.blocks, after.blocks);
+}
+
+#[test]
+fn merged_commands_undo_together() {
+    let mut doc = Document::new("t");
+    let a = doc.ids.block();
+    let para = |s: &str| BlockKind::Paragraph { para: Paragraph::plain(s) };
+    let mut h = History::default();
+    h.apply(&mut doc, Command::InsertBlock { index: 0, block: Block { id: a, kind: para("") } }).unwrap();
+    h.apply(&mut doc, Command::SetBlock { id: a, kind: para("H") }).unwrap();
+    h.apply_merged(&mut doc, Command::SetBlock { id: a, kind: para("He") }).unwrap();
+    h.apply_merged(&mut doc, Command::SetBlock { id: a, kind: para("Hey") }).unwrap();
+    assert!(h.undo(&mut doc));
+    assert_eq!(doc.blocks[0].kind, para(""), "typing undone in one step");
+    assert!(h.redo(&mut doc));
+    assert_eq!(doc.blocks[0].kind, para("Hey"));
+}

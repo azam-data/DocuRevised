@@ -49,6 +49,9 @@ pub enum Command {
     SetColumn { table: TableId, column: Column },
     /// `None` clears the cell back to blank.
     SetCell { table: TableId, row: RowId, col: ColId, cell: Option<Cell> },
+    /// Several commands as one undoable step, applied in order. If one fails,
+    /// those already applied are undone and the document is unchanged.
+    Batch(Vec<Command>),
 }
 
 fn valid_name(name: &str) -> bool {
@@ -225,6 +228,22 @@ impl Command {
                 };
                 SetCell { table, row, col, cell: old }
             }
+            Batch(cmds) => {
+                let mut inverses = Vec::with_capacity(cmds.len());
+                for cmd in cmds {
+                    match cmd.apply(doc) {
+                        Ok(inv) => inverses.push(inv),
+                        Err(e) => {
+                            for inv in inverses.into_iter().rev() {
+                                inv.apply(doc).expect("an inverse command always applies");
+                            }
+                            return Err(e);
+                        }
+                    }
+                }
+                inverses.reverse();
+                Batch(inverses)
+            }
         })
     }
 }
@@ -248,6 +267,17 @@ impl History {
     pub fn apply(&mut self, doc: &mut Document, cmd: Command) -> Result<(), CommandError> {
         let inverse = cmd.apply(doc)?;
         self.undo.push(inverse);
+        self.redo.clear();
+        Ok(())
+    }
+
+    /// Apply `cmd` as part of the last undo step instead of as a new one, so that
+    /// undo goes back to before both. Used to make a run of typing one step.
+    pub fn apply_merged(&mut self, doc: &mut Document, cmd: Command) -> Result<(), CommandError> {
+        if self.undo.is_empty() {
+            return self.apply(doc, cmd);
+        }
+        cmd.apply(doc)?;
         self.redo.clear();
         Ok(())
     }

@@ -301,6 +301,9 @@ Record any session result that differs from this spec here, newest first.
 
 | Date | Session | Deviation | Reason |
 | --- | --- | --- | --- |
+| 2026-11-29 | P1-S3 | The editor shows the document in Libertinus Serif (Typst's embedded serif, regular, bold, italic and bold italic) | egui's own font has no bold or italic face, so bold text looked plain. The PDF uses the same font, so screen and paper match. The bundled sans-serif (P4-S1) is still needed for charts |
+| 2026-11-29 | P1-S3 | Undo after typing goes back one word at a time; several model commands from one key (Enter, paste, page break) are one `Command::Batch` | One undo step per keystroke made "undone step by step" impractical; Word works by words too |
+| 2026-11-29 | P1-S3 | Justified text shows left-aligned on screen; a live field shows as one `#` character until values exist (P3-S4); Enter always starts a new block (no line break inside a paragraph) | egui text layout has no justification; the PDF (Phase 4) justifies. Soft line breaks can come with Phase 7 polish |
 | 2026-11-26 | P1-S2 | egui and eframe 0.37 instead of 0.29; native file dialogs from `rfd` 0.18 | 0.37 is current, and its `egui_kittest` runs headless UI tests that click through the real menus and dialogs; 0.29 has no kittest |
 | 2026-11-26 | Spec | Added two-column row blocks, merged header cells, unit captions, dash for zero, chart limit lines and secondary axis | Layout of a sample board memo the owner shared |
 | 2026-11-26 | P0-S2 | Owner chose IronCalc with rounded results over an own decimal engine; D3 changed from `rust_decimal` to the rounding rule | Keeps IronCalc's function coverage; the rounding rule makes the inexact money cases exact in P0-S2 |

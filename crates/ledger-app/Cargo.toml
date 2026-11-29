@@ -9,6 +9,8 @@ path = "src/main.rs"
 
 [dependencies]
 eframe = "0.37.0"
+ttf-parser = "0.25.1"
+typst-assets = { version = "=0.15.1", features = ["fonts"] }
 ledger-io = { path = "../ledger-io" }
 ledger-model = { path = "../ledger-model" }
 rfd = "0.18.0"
