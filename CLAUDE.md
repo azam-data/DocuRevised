@@ -1,0 +1,50 @@
+# CLAUDE.md
+
+Ledger (repo DocuRevised): a Rust desktop writer whose tables are live spreadsheets. Read this file first; it is meant to replace reading the whole spec and dev log.
+
+## Start of a session ("Do P2-S1")
+
+1. Read the brief for the phase: `docs/briefs/P<n>.md` (Phase 2 exists; write the next one at the end of a phase).
+2. Only if the brief is not enough, read the spec section by heading, not the whole file: `grep -n '^#' docs/SPEC.md`, then `sed -n 'A,Bp' docs/SPEC.md`.
+3. Do not read `DEVLOG.md` in full. Its newest entry is at the top: `sed -n '1,40p' DEVLOG.md` if you need the last result.
+4. Find code with `grep -n 'pub fn\|pub struct\|pub enum' <file>` before reading a big file; read only the ranges you need.
+
+## Commands
+
+Keep output short: `-q`, and pipe through `tail`.
+
+```
+cargo build -q                                   # crates only (spikes are not default members)
+cargo test -q 2>&1 | grep -E '^test result|FAILED|panicked|error' | head -40
+cargo test -q -p ledger-app --test writing <name>   # re-run one failing test
+cargo clippy -q --all-targets -- -D warnings 2>&1 | head -60
+cargo run -p ledger-app --release -- --sample
+```
+
+- `cargo test` with no `--workspace` runs the three app crates only. The spikes (`spikes/`) pull in Typst and IronCalc and take minutes to build; build them only when you touch them (`-p typst-spike`, `-p calc-spike`).
+- Do not run `cargo fmt` on files you did not change: the repo is not rustfmt-formatted and it reflows everything.
+- Screenshots on the Linux cloud box need `apt-get install -y libxkbcommon-x11-0 libegl1 mesa-vulkan-drivers xvfb` and `xvfb-run`. Take one only when the session's acceptance needs it, at scale 1, and attach it to the PR rather than reading it back.
+
+## Architecture map
+
+| Crate | Owns | Key files |
+| --- | --- | --- |
+| `ledger-model` | Document, blocks, tables with stable ids (`RowId`, `ColId`, `TableId`), `Command` + `History` (undo = apply inverse; `Command::Batch` for multi-step) | `document.rs`, `table.rs`, `command.rs`, `ids.rs`, `sample.rs` (dummy data) |
+| `ledger-io` | `.ldg` zip (`manifest.json`, `document.json`, `tables/<id>.json`, `charts/<id>.json`), atomic save + `.bak`, version checks | `lib.rs`, tests in `tests/save.rs` |
+| `ledger-app` | eframe/egui 0.37 shell; the only crate that knows egui | `app.rs` window, menus, dialogs; `doc_view.rs` editor column; `session.rs` open document, undo, dirty state (no egui, unit-testable); `rich.rs` styled text <-> runs; `fonts.rs` Libertinus Serif |
+| Planned | `ledger-numfmt` (P2-S2), `ledger-calc` IronCalc adapter (P3), `ledger-layout` Typst (P4), `ledger-chart` (P5) | |
+
+Rules that hold everywhere:
+
+- Every edit is a `Command` through `Session::apply` / `History`, so it can be undone. Cells store what the user typed, never calculated values.
+- References use stable ids, never positions. Blank is not zero.
+- Numbers: IronCalc `f64`, results rounded (fixed-decimal cells to their places, others 15 significant digits, half away from zero).
+- UI tests use `egui_kittest` and find widgets by accessible name (`tests/ui.rs`, `tests/writing.rs`). Logic goes in `session.rs` so most tests need no window.
+- The code is the truth where it differs from `docs/SPEC.md`; record the difference in the spec's deviations log.
+
+## End of a session
+
+- `cargo test -q` and clippy pass.
+- Add a DEVLOG entry at the top, at most 15 lines: result, acceptance table, findings. No narrative of the work.
+- PR body: summary bullets and tests, about 25 lines.
+- Never commit real bank data, names or figures; fixtures use made-up numbers.
