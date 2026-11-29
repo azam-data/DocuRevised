@@ -2640,6 +2640,8 @@ dependencies = [
  "rfd",
  "serde_json",
  "tempfile",
+ "ttf-parser",
+ "typst-assets",
  "zip",
 ]
 

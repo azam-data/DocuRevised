@@ -5,7 +5,11 @@
 use std::path::{Path, PathBuf};
 
 use ledger_io::FileError;
-use ledger_model::{Command, CommandError, Document, History, PageSetup};
+use ledger_model::{
+    Alignment, Block, BlockId, BlockKind, Command, CommandError, Document, History, PageSetup, Paragraph,
+};
+
+use crate::rich::{StyleProp, StyledText, diff};
 
 /// Screen pixels per millimetre at 100% zoom (96 pixels per inch, as on the web).
 pub const PX_PER_MM: f32 = 96.0 / 25.4;
@@ -42,6 +46,73 @@ pub struct Session {
     read_only: bool,
     zoom: f32,
     pub notice: Option<Notice>,
+    /// The block being typed into, while typing still adds to the same undo step.
+    typing: Option<BlockId>,
+}
+
+/// Where the caret goes after an edit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Caret {
+    /// In a paragraph or heading, selecting characters `start..end` (equal for a plain caret).
+    Text { block: BlockId, start: usize, end: usize },
+    /// A table, chart or page break, selected as a whole.
+    Block(BlockId),
+}
+
+impl Caret {
+    pub fn at(block: BlockId, pos: usize) -> Self {
+        Caret::Text { block, start: pos, end: pos }
+    }
+
+    pub fn block(&self) -> BlockId {
+        match *self {
+            Caret::Text { block, .. } | Caret::Block(block) => block,
+        }
+    }
+}
+
+/// What a text block is: a paragraph or a heading level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockType {
+    Paragraph,
+    Heading(u8),
+}
+
+/// A paragraph or heading taken apart for editing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextBlock {
+    pub text: StyledText,
+    pub align: Alignment,
+    pub kind: BlockType,
+}
+
+impl TextBlock {
+    pub fn of(kind: &BlockKind) -> Option<Self> {
+        let (para, kind) = match kind {
+            BlockKind::Paragraph { para } => (para, BlockType::Paragraph),
+            BlockKind::Heading { level, para } => (para, BlockType::Heading(*level)),
+            _ => return None,
+        };
+        Some(Self { text: StyledText::from_runs(&para.runs), align: para.align, kind })
+    }
+
+    pub fn to_kind(&self) -> BlockKind {
+        let para = Paragraph { runs: self.text.to_runs(), align: self.align };
+        match self.kind {
+            BlockType::Paragraph => BlockKind::Paragraph { para },
+            BlockType::Heading(level) => BlockKind::Heading { level, para },
+        }
+    }
+
+    /// The block that Enter starts after this one: a heading continues as a
+    /// paragraph when nothing of it moves down, as in a word processor.
+    fn continued(&self, text: StyledText) -> Self {
+        let kind = match self.kind {
+            BlockType::Heading(_) if text.is_empty() => BlockType::Paragraph,
+            k => k,
+        };
+        Self { text, align: self.align, kind }
+    }
 }
 
 impl Default for Session {
@@ -62,6 +133,7 @@ impl Session {
             read_only: false,
             zoom: 1.0,
             notice: None,
+            typing: None,
         }
     }
 
@@ -99,18 +171,21 @@ impl Session {
     // ---- Editing -------------------------------------------------------
 
     pub fn apply(&mut self, cmd: Command) -> Result<(), CommandError> {
+        self.typing = None;
         self.history.apply(&mut self.doc, cmd)?;
         self.update_dirty();
         Ok(())
     }
 
     pub fn undo(&mut self) -> bool {
+        self.typing = None;
         let done = self.history.undo(&mut self.doc);
         self.update_dirty();
         done
     }
 
     pub fn redo(&mut self) -> bool {
+        self.typing = None;
         let done = self.history.redo(&mut self.doc);
         self.update_dirty();
         done
@@ -129,6 +204,250 @@ impl Session {
             return true;
         }
         self.apply(Command::SetPage { page }).is_ok()
+    }
+
+    // ---- Writing ------------------------------------------------------
+
+    pub fn text_block(&self, id: BlockId) -> Option<TextBlock> {
+        let i = self.doc.block_index(id)?;
+        TextBlock::of(&self.doc.blocks[i].kind)
+    }
+
+    fn new_block(&mut self, kind: BlockKind) -> Block {
+        Block { id: self.doc.ids.block(), kind }
+    }
+
+    /// The text of block `id` after typing in it. `caret` is where the caret is in
+    /// `text`. Line breaks (Enter, or pasted lines) start new blocks, all in one
+    /// undo step, and the returned caret is where typing goes on. A run of typing
+    /// is one undo step per word: a step ends after a space or line break, when
+    /// the caret moves to another block, and at any other command.
+    pub fn type_text(&mut self, id: BlockId, text: StyledText, caret: usize) -> Option<Caret> {
+        let mut tb = self.text_block(id)?;
+        if text.text.contains('\r') {
+            let mut clean = text.clone();
+            while let Some(i) = clean.text.chars().position(|c| c == '\r') {
+                clean.remove(i, i + 1);
+            }
+            let removed_before = text.text.chars().take(caret).filter(|c| *c == '\r').count();
+            return self.type_text(id, clean, caret - removed_before);
+        }
+        if text == tb.text {
+            return None;
+        }
+        if text.text.contains('\n') {
+            let index = self.doc.block_index(id)?;
+            let mut lines = Vec::new();
+            let mut rest = text;
+            while let Some(i) = rest.text.chars().position(|c| c == '\n') {
+                let mut tail = rest.split_off(i);
+                tail.remove(0, 1);
+                lines.push(rest);
+                rest = tail;
+            }
+            lines.push(rest);
+            // Which line the caret ends on, and where in it.
+            let (mut line, mut pos) = (0, caret);
+            while line + 1 < lines.len() && pos > lines[line].len() {
+                pos -= lines[line].len() + 1;
+                line += 1;
+            }
+            let mut lines = lines.into_iter();
+            let first = lines.next().unwrap_or_default();
+            let mut cmds = vec![Command::SetBlock { id, kind: TextBlock { text: first, ..tb.clone() }.to_kind() }];
+            let mut ids = vec![id];
+            for (n, text) in lines.enumerate() {
+                let block = self.new_block(tb.continued(text).to_kind());
+                ids.push(block.id);
+                cmds.push(Command::InsertBlock { index: index + 1 + n, block });
+            }
+            self.apply(Command::Batch(cmds)).ok()?;
+            return Some(Caret::at(ids[line], pos));
+        }
+        let (_, _, inserted) = diff(&tb.text.text, &text.text);
+        let ends_word = inserted.ends_with(char::is_whitespace);
+        tb.text = text;
+        let cmd = Command::SetBlock { id, kind: tb.to_kind() };
+        let result = if self.typing == Some(id) {
+            self.history.apply_merged(&mut self.doc, cmd)
+        } else {
+            self.history.apply(&mut self.doc, cmd)
+        };
+        self.update_dirty();
+        self.typing = if result.is_ok() && !ends_word { Some(id) } else { None };
+        None
+    }
+
+    /// End the current typing step, so the next typing starts a new undo step.
+    pub fn end_typing(&mut self) {
+        self.typing = None;
+    }
+
+    /// Backspace at the start of a block: join it to the block above. A page break
+    /// above is removed; a table or chart above is selected instead.
+    pub fn join_backward(&mut self, id: BlockId) -> Option<Caret> {
+        let index = self.doc.block_index(id)?;
+        let prev = self.doc.blocks.get(index.checked_sub(1)?)?.clone();
+        let cur = self.text_block(id)?;
+        if let Some(mut above) = TextBlock::of(&prev.kind) {
+            let at = above.text.len();
+            above.text.append(cur.text);
+            self.apply(Command::Batch(vec![
+                Command::SetBlock { id: prev.id, kind: above.to_kind() },
+                Command::RemoveBlock { id },
+            ]))
+            .ok()?;
+            return Some(Caret::at(prev.id, at));
+        }
+        match prev.kind {
+            BlockKind::PageBreak => {
+                self.apply(Command::RemoveBlock { id: prev.id }).ok()?;
+                Some(Caret::at(id, 0))
+            }
+            _ => {
+                if cur.text.is_empty() {
+                    self.apply(Command::RemoveBlock { id }).ok()?;
+                }
+                Some(Caret::Block(prev.id))
+            }
+        }
+    }
+
+    /// Delete at the end of a block: join the block below to it. A page break
+    /// below is removed; a table or chart below is left alone.
+    pub fn join_forward(&mut self, id: BlockId) -> Option<Caret> {
+        let index = self.doc.block_index(id)?;
+        let next = self.doc.blocks.get(index + 1)?.clone();
+        let mut cur = self.text_block(id)?;
+        let at = cur.text.len();
+        if let Some(below) = TextBlock::of(&next.kind) {
+            cur.text.append(below.text);
+            self.apply(Command::Batch(vec![
+                Command::SetBlock { id, kind: cur.to_kind() },
+                Command::RemoveBlock { id: next.id },
+            ]))
+            .ok()?;
+            return Some(Caret::at(id, at));
+        }
+        if next.kind == BlockKind::PageBreak {
+            self.apply(Command::RemoveBlock { id: next.id }).ok()?;
+            return Some(Caret::at(id, at));
+        }
+        None
+    }
+
+    /// Put a page break at the caret. In text, the block is split there and
+    /// writing goes on in the part after the break.
+    pub fn insert_page_break(&mut self, at: Caret) -> Option<Caret> {
+        let index = self.doc.block_index(at.block())?;
+        let page_break = self.new_block(BlockKind::PageBreak);
+        match (at, self.text_block(at.block())) {
+            (Caret::Text { block, start, end }, Some(mut tb)) => {
+                tb.text.remove(start.min(end), start.max(end));
+                let tail = tb.text.split_off(start.min(end));
+                let after = self.new_block(tb.continued(tail).to_kind());
+                let caret = Caret::at(after.id, 0);
+                self.apply(Command::Batch(vec![
+                    Command::SetBlock { id: block, kind: tb.to_kind() },
+                    Command::InsertBlock { index: index + 1, block: page_break },
+                    Command::InsertBlock { index: index + 2, block: after },
+                ]))
+                .ok()?;
+                Some(caret)
+            }
+            _ => {
+                let id = page_break.id;
+                self.apply(Command::InsertBlock { index: index + 1, block: page_break }).ok()?;
+                Some(Caret::Block(id))
+            }
+        }
+    }
+
+    /// Add an empty paragraph after block `id`, or at the end when `id` is `None`.
+    pub fn insert_paragraph_after(&mut self, id: Option<BlockId>) -> Option<Caret> {
+        let index = match id {
+            Some(id) => self.doc.block_index(id)? + 1,
+            None => self.doc.blocks.len(),
+        };
+        let block = self.new_block(BlockKind::Paragraph { para: Paragraph::default() });
+        let caret = Caret::at(block.id, 0);
+        self.apply(Command::InsertBlock { index, block }).ok()?;
+        Some(caret)
+    }
+
+    /// Delete a whole block (a table goes with its data). The caret moves to the
+    /// block that takes its place, or the one above it at the end.
+    pub fn delete_block(&mut self, id: BlockId) -> Option<Caret> {
+        let index = self.doc.block_index(id)?;
+        let cmd = match self.doc.blocks[index].kind {
+            BlockKind::Table { table } => Command::RemoveTable { id: table },
+            _ => Command::RemoveBlock { id },
+        };
+        self.apply(cmd).ok()?;
+        let near = self.doc.blocks.get(index).or_else(|| self.doc.blocks.get(index.checked_sub(1)?))?;
+        Some(self.caret_in(near.id, false))
+    }
+
+    /// The caret at the start (or end) of a text block, or a non-text block selected.
+    pub fn caret_in(&self, id: BlockId, at_end: bool) -> Caret {
+        match self.text_block(id) {
+            Some(tb) => Caret::at(id, if at_end { tb.text.len() } else { 0 }),
+            None => Caret::Block(id),
+        }
+    }
+
+    /// The block above (`up`) or below `id`.
+    pub fn neighbour(&self, id: BlockId, up: bool) -> Option<BlockId> {
+        let index = self.doc.block_index(id)?;
+        let other = if up { index.checked_sub(1)? } else { index + 1 };
+        self.doc.blocks.get(other).map(|b| b.id)
+    }
+
+    /// Move block `id` one place up or down. Returns false at the top or bottom.
+    pub fn move_block(&mut self, id: BlockId, up: bool) -> bool {
+        let Some(index) = self.doc.block_index(id) else {
+            return false;
+        };
+        let to = if up { index.checked_sub(1) } else { Some(index + 1) };
+        match to {
+            Some(to) if to < self.doc.blocks.len() => self.apply(Command::MoveBlock { id, to }).is_ok(),
+            _ => false,
+        }
+    }
+
+    pub fn set_block_type(&mut self, id: BlockId, kind: BlockType) -> bool {
+        let Some(mut tb) = self.text_block(id) else {
+            return false;
+        };
+        if tb.kind == kind {
+            return false;
+        }
+        tb.kind = kind;
+        self.apply(Command::SetBlock { id, kind: tb.to_kind() }).is_ok()
+    }
+
+    pub fn set_align(&mut self, id: BlockId, align: Alignment) -> bool {
+        let Some(mut tb) = self.text_block(id) else {
+            return false;
+        };
+        if tb.align == align {
+            return false;
+        }
+        tb.align = align;
+        self.apply(Command::SetBlock { id, kind: tb.to_kind() }).is_ok()
+    }
+
+    /// Turn bold, italic or underline on for characters `start..end` of block `id`,
+    /// or off if they all have it already.
+    pub fn toggle_style(&mut self, id: BlockId, start: usize, end: usize, prop: StyleProp) -> bool {
+        let Some(mut tb) = self.text_block(id) else {
+            return false;
+        };
+        if start >= end {
+            return false;
+        }
+        tb.text.toggle(start, end, prop);
+        self.apply(Command::SetBlock { id, kind: tb.to_kind() }).is_ok()
     }
 
     fn update_dirty(&mut self) {
@@ -157,8 +476,7 @@ impl Session {
         let opened = ledger_io::open(path)?;
         let notice = if opened.recovered_from_backup {
             Some(Notice::Error(
-                "The file was damaged, so the previous version was opened from its backup. Save to repair it."
-                    .into(),
+                "The file was damaged, so the previous version was opened from its backup. Save to repair it.".into(),
             ))
         } else if opened.read_only {
             Some(Notice::Info(
@@ -177,6 +495,7 @@ impl Session {
             read_only: opened.read_only,
             zoom: self.zoom,
             notice,
+            typing: None,
         };
         // A document recovered from backup differs from what is on disk.
         self.dirty = opened.recovered_from_backup;
@@ -188,7 +507,9 @@ impl Session {
         if self.read_only {
             return Err(NeedsName::ReadOnly);
         }
-        let Some(path) = self.path.clone() else { return Err(NeedsName::NeverSaved) };
+        let Some(path) = self.path.clone() else {
+            return Err(NeedsName::NeverSaved);
+        };
         Ok(self.write(&path))
     }
 
@@ -202,6 +523,7 @@ impl Session {
     }
 
     fn write(&mut self, path: &Path) -> Result<(), FileError> {
+        self.typing = None;
         match ledger_io::save(&self.doc, path) {
             Ok(()) => {
                 self.saved = self.doc.clone();

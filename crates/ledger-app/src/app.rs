@@ -3,13 +3,14 @@
 use std::path::PathBuf;
 
 use eframe::egui::{
-    self, Align, Button, Color32, ComboBox, DragValue, Key, KeyboardShortcut, Layout, Modifiers,
-    RichText, Ui,
+    self, Align, Button, Color32, ComboBox, DragValue, Key, KeyboardShortcut, Layout, Modifiers, RichText, Ui,
 };
-use ledger_model::{PageSetup, Paper};
+use ledger_model::{Alignment, PageSetup, Paper};
 
-use crate::doc_view;
-use crate::session::{NeedsName, Notice, Session};
+use crate::doc_view::{self, EditorState};
+use crate::fonts;
+use crate::rich::{StyleProp, diff};
+use crate::session::{BlockType, Caret, NeedsName, Notice, Session, TextBlock};
 
 /// Asks the user for a file. The real app uses native dialogs; tests use a fake.
 pub trait FilePicker {
@@ -26,10 +27,7 @@ impl FilePicker for NativePicker {
     }
 
     fn pick_save(&mut self, suggested_name: &str) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("Ledger document", &["ldg"])
-            .set_file_name(suggested_name)
-            .save_file()
+        rfd::FileDialog::new().add_filter("Ledger document", &["ldg"]).set_file_name(suggested_name).save_file()
     }
 }
 
@@ -48,6 +46,22 @@ pub enum Action {
     ZoomIn,
     ZoomOut,
     ZoomReset,
+    Bold,
+    Italic,
+    Underline,
+    Paragraph,
+    Heading1,
+    Heading2,
+    Heading3,
+    AlignLeft,
+    AlignCenter,
+    AlignRight,
+    Justify,
+    PageBreak,
+    ParagraphBelow,
+    MoveBlockUp,
+    MoveBlockDown,
+    DeleteBlock,
 }
 
 /// What to do once unsaved changes are dealt with.
@@ -64,8 +78,17 @@ enum Dialog {
     UnsavedChanges(Next),
 }
 
-const SHORTCUTS: [(Action, Modifiers, Key); 11] = [
-    // Most specific first: Ctrl+Shift+S before Ctrl+S, Ctrl+Shift+Z before Ctrl+Z.
+const CTRL_ALT: Modifiers = Modifiers::COMMAND.plus(Modifiers::ALT);
+
+const SHORTCUTS: [(Action, Modifiers, Key); 25] = [
+    // Most specific first: Ctrl+Shift+S before Ctrl+S, Ctrl+Shift+Z before Ctrl+Z,
+    // Ctrl+Alt+0 before Ctrl+0.
+    (Action::Paragraph, CTRL_ALT, Key::Num0),
+    (Action::Heading1, CTRL_ALT, Key::Num1),
+    (Action::Heading2, CTRL_ALT, Key::Num2),
+    (Action::Heading3, CTRL_ALT, Key::Num3),
+    (Action::MoveBlockUp, Modifiers::ALT.plus(Modifiers::SHIFT), Key::ArrowUp),
+    (Action::MoveBlockDown, Modifiers::ALT.plus(Modifiers::SHIFT), Key::ArrowDown),
     (Action::SaveAs, Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::S),
     (Action::Redo, Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::Z),
     (Action::New, Modifiers::COMMAND, Key::N),
@@ -77,11 +100,21 @@ const SHORTCUTS: [(Action, Modifiers, Key); 11] = [
     (Action::ZoomIn, Modifiers::COMMAND, Key::Plus),
     (Action::ZoomOut, Modifiers::COMMAND, Key::Minus),
     (Action::ZoomReset, Modifiers::COMMAND, Key::Num0),
+    (Action::Bold, Modifiers::COMMAND, Key::B),
+    (Action::Italic, Modifiers::COMMAND, Key::I),
+    (Action::Underline, Modifiers::COMMAND, Key::U),
+    (Action::AlignLeft, Modifiers::COMMAND, Key::L),
+    (Action::AlignCenter, Modifiers::COMMAND, Key::E),
+    (Action::AlignRight, Modifiers::COMMAND, Key::R),
+    (Action::Justify, Modifiers::COMMAND, Key::J),
+    (Action::PageBreak, Modifiers::COMMAND, Key::Enter),
 ];
 
 pub struct LedgerApp {
     pub session: Session,
+    pub editor: EditorState,
     picker: Box<dyn FilePicker>,
+    fonts_installed: bool,
     dialog: Option<Dialog>,
     /// Set once the user has agreed to close, so the close request is not stopped again.
     quitting: bool,
@@ -90,7 +123,15 @@ pub struct LedgerApp {
 
 impl LedgerApp {
     pub fn new(session: Session, picker: Box<dyn FilePicker>) -> Self {
-        Self { session, picker, dialog: None, quitting: false, last_title: String::new() }
+        Self {
+            session,
+            editor: EditorState::default(),
+            picker,
+            fonts_installed: false,
+            dialog: None,
+            quitting: false,
+            last_title: String::new(),
+        }
     }
 
     /// Draw one frame. Called by eframe, and directly by the UI tests.
@@ -98,15 +139,21 @@ impl LedgerApp {
         let ctx = ui.ctx().clone();
         // Ctrl +/- zoom the document, not the whole interface.
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
+        if !self.fonts_installed {
+            fonts::install(&ctx);
+            self.fonts_installed = true;
+        }
+        self.forget_missing_blocks();
 
         let mut actions = self.shortcuts(&ctx);
         self.handle_close_request(&ctx);
 
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui, &mut actions));
+        egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui, &mut actions));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(ui.visuals().extreme_bg_color))
-            .show(ui, |ui| doc_view::show(ui, &self.session));
+            .show(ui, |ui| doc_view::show(ui, &mut self.session, &mut self.editor));
 
         self.dialogs(&ctx);
         for a in actions {
@@ -152,7 +199,8 @@ impl LedgerApp {
         let ctx = ui.ctx().clone();
         let item = |ui: &mut Ui, label: &str, action: Action, enabled: bool, actions: &mut Vec<Action>| {
             let shortcut = Self::shortcut_text(&ctx, action);
-            let button = if shortcut.is_empty() { Button::new(label) } else { Button::new(label).shortcut_text(shortcut) };
+            let button =
+                if shortcut.is_empty() { Button::new(label) } else { Button::new(label).shortcut_text(shortcut) };
             if ui.add_enabled(enabled, button).clicked() {
                 actions.push(action);
                 ui.close();
@@ -171,17 +219,116 @@ impl LedgerApp {
                 ui.separator();
                 item(ui, "Quit", Action::Quit, true, actions);
             });
+            let writable = !self.session.is_read_only();
+            let on_block = writable && self.editor.current.is_some();
+            let in_text = on_block && matches!(self.editor.current, Some(Caret::Text { .. }));
             ui.menu_button("Edit", |ui| {
                 item(ui, "Undo", Action::Undo, self.session.can_undo(), actions);
                 item(ui, "Redo", Action::Redo, self.session.can_redo(), actions);
+                ui.separator();
+                item(ui, "Move block up", Action::MoveBlockUp, on_block, actions);
+                item(ui, "Move block down", Action::MoveBlockDown, on_block, actions);
+                item(ui, "Delete block", Action::DeleteBlock, on_block, actions);
+            });
+            ui.menu_button("Insert", |ui| {
+                item(ui, "Paragraph below", Action::ParagraphBelow, writable, actions);
+                item(ui, "Page break", Action::PageBreak, on_block, actions);
             });
             ui.menu_button("Format", |ui| {
-                item(ui, "Page setup…", Action::PageSetup, !self.session.is_read_only(), actions);
+                item(ui, "Bold", Action::Bold, in_text, actions);
+                item(ui, "Italic", Action::Italic, in_text, actions);
+                item(ui, "Underline", Action::Underline, in_text, actions);
+                ui.separator();
+                for (label, action, _) in BLOCK_TYPES {
+                    item(ui, label, action, in_text, actions);
+                }
+                ui.separator();
+                for (label, action, _) in ALIGNMENTS {
+                    item(ui, label, action, in_text, actions);
+                }
+                ui.separator();
+                item(ui, "Page setup…", Action::PageSetup, writable, actions);
             });
             ui.menu_button("View", |ui| {
                 item(ui, "Zoom in", Action::ZoomIn, true, actions);
                 item(ui, "Zoom out", Action::ZoomOut, true, actions);
                 item(ui, "Actual size (100%)", Action::ZoomReset, true, actions);
+            });
+        });
+    }
+
+    /// Block type, bold, italic, underline, alignment, and block commands.
+    fn toolbar(&mut self, ui: &mut Ui, actions: &mut Vec<Action>) {
+        let writable = !self.session.is_read_only();
+        let current = self.editor.current.filter(|_| writable);
+        let text = current.and_then(|c| match c {
+            Caret::Text { block, start, end } => Some((block, start, end, self.session.text_block(block)?)),
+            Caret::Block(_) => None,
+        });
+        let has = |prop: StyleProp| match &text {
+            Some((block, start, end, tb)) if start == end => {
+                let style = match self.editor.typing_style {
+                    Some((b, pos, style)) if b == *block && pos == *start => style,
+                    _ => tb.text.style_for_insert_at(*start),
+                };
+                prop.get(&style)
+            }
+            Some((_, start, end, tb)) => tb.text.all_have(*start, *end, prop),
+            None => false,
+        };
+        let (bold, italic, underline) = (has(StyleProp::Bold), has(StyleProp::Italic), has(StyleProp::Underline));
+        let ctx = ui.ctx().clone();
+        let tip = |name: &str, action| format!("{name} ({})", Self::shortcut_text(&ctx, action));
+        ui.horizontal(|ui| {
+            ui.add_enabled_ui(text.is_some(), |ui| {
+                let kind = text.as_ref().map(|t| t.3.kind);
+                let selected =
+                    BLOCK_TYPES.iter().find(|(_, _, k)| Some(*k) == kind).map(|t| t.0).unwrap_or("Paragraph");
+                let style_label = ui.label("Style");
+                ComboBox::from_id_salt("block_type")
+                    .width(110.0)
+                    .selected_text(selected)
+                    .show_ui(ui, |ui| {
+                        for (label, action, k) in BLOCK_TYPES {
+                            if ui.selectable_label(kind == Some(k), label).clicked() {
+                                actions.push(action);
+                            }
+                        }
+                    })
+                    .response
+                    .labelled_by(style_label.id);
+                ui.separator();
+                for (label, on, action, name) in [
+                    (RichText::new("B").strong(), bold, Action::Bold, "Bold"),
+                    (RichText::new("I").italics(), italic, Action::Italic, "Italic"),
+                    (RichText::new("U").underline(), underline, Action::Underline, "Underline"),
+                ] {
+                    if ui.add(Button::selectable(on, label)).on_hover_text(tip(name, action)).clicked() {
+                        actions.push(action);
+                    }
+                }
+                ui.separator();
+                let align = text.as_ref().map(|t| t.3.align);
+                for ((label, action, a), short) in ALIGNMENTS.into_iter().zip(["Left", "Center", "Right", "Justify"]) {
+                    if ui.add(Button::selectable(align == Some(a), short)).on_hover_text(tip(label, action)).clicked() {
+                        actions.push(action);
+                    }
+                }
+            });
+            ui.separator();
+            ui.add_enabled_ui(current.is_some(), |ui| {
+                if ui.button("Page break").on_hover_text(tip("Insert page break", Action::PageBreak)).clicked() {
+                    actions.push(Action::PageBreak);
+                }
+                if ui.button("Move up").on_hover_text(tip("Move block up", Action::MoveBlockUp)).clicked() {
+                    actions.push(Action::MoveBlockUp);
+                }
+                if ui.button("Move down").on_hover_text(tip("Move block down", Action::MoveBlockDown)).clicked() {
+                    actions.push(Action::MoveBlockDown);
+                }
+                if ui.button("Delete block").clicked() {
+                    actions.push(Action::DeleteBlock);
+                }
             });
         });
     }
@@ -230,7 +377,9 @@ impl LedgerApp {
     }
 
     fn dialogs(&mut self, ctx: &egui::Context) {
-        let Some(dialog) = &mut self.dialog else { return };
+        let Some(dialog) = &mut self.dialog else {
+            return;
+        };
         let mut close = false;
         match dialog {
             Dialog::PageSetup(draft) => {
@@ -308,10 +457,14 @@ impl LedgerApp {
                 self.save(true);
             }
             Action::Undo => {
+                let before = self.session.doc.blocks.clone();
                 self.session.undo();
+                self.refocus(&before);
             }
             Action::Redo => {
+                let before = self.session.doc.blocks.clone();
                 self.session.redo();
+                self.refocus(&before);
             }
             Action::PageSetup => {
                 if !self.session.is_read_only() {
@@ -321,6 +474,123 @@ impl LedgerApp {
             Action::ZoomIn => self.session.zoom_in(),
             Action::ZoomOut => self.session.zoom_out(),
             Action::ZoomReset => self.session.zoom_reset(),
+            Action::Bold
+            | Action::Italic
+            | Action::Underline
+            | Action::Paragraph
+            | Action::Heading1
+            | Action::Heading2
+            | Action::Heading3
+            | Action::AlignLeft
+            | Action::AlignCenter
+            | Action::AlignRight
+            | Action::Justify
+            | Action::PageBreak
+            | Action::ParagraphBelow
+            | Action::MoveBlockUp
+            | Action::MoveBlockDown
+            | Action::DeleteBlock => self.edit(action),
+        }
+    }
+
+    /// Carry out a writing command at the caret or on the selected block.
+    fn edit(&mut self, action: Action) {
+        if self.session.is_read_only() {
+            return;
+        }
+        let s = &mut self.session;
+        let Some(cur) = self.editor.current else {
+            if action == Action::ParagraphBelow {
+                self.editor.focus = s.insert_paragraph_after(None);
+            }
+            return;
+        };
+        let id = cur.block();
+        let mut caret = Some(cur);
+        let style = |prop| match action {
+            Action::Bold => Some(StyleProp::Bold),
+            Action::Italic => Some(StyleProp::Italic),
+            Action::Underline => Some(StyleProp::Underline),
+            _ => prop,
+        };
+        if let Some(prop) = style(None) {
+            match cur {
+                Caret::Text { start, end, .. } if start < end => {
+                    s.toggle_style(id, start, end, prop);
+                }
+                Caret::Text { start, .. } => {
+                    // Nothing selected: the change applies to what is typed next.
+                    if let Some(tb) = s.text_block(id) {
+                        let mut next = match self.editor.typing_style {
+                            Some((b, pos, st)) if b == id && pos == start => st,
+                            _ => tb.text.style_for_insert_at(start),
+                        };
+                        let on = !prop.get(&next);
+                        prop.set(&mut next, on);
+                        self.editor.typing_style = Some((id, start, next));
+                    }
+                }
+                Caret::Block(_) => {}
+            }
+        } else if let Some((_, _, kind)) = BLOCK_TYPES.iter().find(|(_, a, _)| *a == action) {
+            s.set_block_type(id, *kind);
+        } else if let Some((_, _, align)) = ALIGNMENTS.iter().find(|(_, a, _)| *a == action) {
+            s.set_align(id, *align);
+        } else {
+            match action {
+                Action::PageBreak => caret = s.insert_page_break(cur).or(caret),
+                Action::ParagraphBelow => caret = s.insert_paragraph_after(Some(id)).or(caret),
+                Action::MoveBlockUp => {
+                    s.move_block(id, true);
+                }
+                Action::MoveBlockDown => {
+                    s.move_block(id, false);
+                }
+                Action::DeleteBlock => {
+                    caret = s.delete_block(id);
+                    if caret.is_none() {
+                        self.editor.current = None;
+                    }
+                }
+                _ => {}
+            }
+        }
+        // Clicking a toolbar button takes focus from the text: give it back.
+        self.editor.focus = caret;
+    }
+
+    /// After undo or redo, put the caret where the change was: at the end of the
+    /// changed text in the first block that changed, as a word processor does.
+    fn refocus(&mut self, before: &[ledger_model::Block]) {
+        let s = &self.session;
+        let changed = s.doc.blocks.iter().enumerate().find(|(i, b)| before.get(*i) != Some(b));
+        self.editor.focus = match changed {
+            Some((_, b)) => {
+                let old = before.iter().find(|o| o.id == b.id).and_then(|o| TextBlock::of(&o.kind));
+                match (s.text_block(b.id), old) {
+                    (Some(new), Some(old)) => {
+                        let (prefix, _, inserted) = diff(&old.text.text, &new.text.text);
+                        Some(Caret::at(b.id, prefix + inserted.chars().count()))
+                    }
+                    _ => Some(s.caret_in(b.id, true)),
+                }
+            }
+            // Only blocks at the end were removed: go to the new last block.
+            None => s.doc.blocks.last().map(|b| s.caret_in(b.id, true)),
+        };
+        if self.editor.focus.is_none() {
+            self.editor.current = None;
+        }
+    }
+
+    fn forget_missing_blocks(&mut self) {
+        let doc = &self.session.doc;
+        let gone = |c: &Caret| doc.block_index(c.block()).is_none();
+        if self.editor.current.as_ref().is_some_and(gone) {
+            self.editor.current = None;
+        }
+        if self.editor.focus.as_ref().is_some_and(gone) {
+            self.editor.focus = None;
         }
     }
 
@@ -333,6 +603,9 @@ impl LedgerApp {
     }
 
     fn continue_with(&mut self, ctx: &egui::Context, next: Next) {
+        if next != Next::Quit {
+            self.editor = EditorState::default();
+        }
         match next {
             Next::New => self.session.new_document(),
             Next::OpenSample => self.session.replace_with(ledger_model::sample::document()),
@@ -359,9 +632,7 @@ impl LedgerApp {
             }
         }
         let suggested = match self.session.path() {
-            Some(p) if !self.session.is_read_only() => {
-                p.file_name().unwrap_or_default().to_string_lossy().into_owned()
-            }
+            Some(p) if !self.session.is_read_only() => p.file_name().unwrap_or_default().to_string_lossy().into_owned(),
             _ => format!("{}.ldg", file_stem_for(&self.session.doc.meta.title)),
         };
         match self.picker.pick_save(&suggested) {
@@ -376,6 +647,21 @@ impl eframe::App for LedgerApp {
         self.show(ui);
     }
 }
+
+/// Menu label, action and block type for each kind of text block.
+const BLOCK_TYPES: [(&str, Action, BlockType); 4] = [
+    ("Paragraph", Action::Paragraph, BlockType::Paragraph),
+    ("Heading 1", Action::Heading1, BlockType::Heading(1)),
+    ("Heading 2", Action::Heading2, BlockType::Heading(2)),
+    ("Heading 3", Action::Heading3, BlockType::Heading(3)),
+];
+
+const ALIGNMENTS: [(&str, Action, Alignment); 4] = [
+    ("Align left", Action::AlignLeft, Alignment::Left),
+    ("Align center", Action::AlignCenter, Alignment::Center),
+    ("Align right", Action::AlignRight, Alignment::Right),
+    ("Justify", Action::Justify, Alignment::Justify),
+];
 
 /// The fields of the page setup dialog.
 fn page_setup_form(ui: &mut Ui, page: &mut PageSetup) {
@@ -421,10 +707,8 @@ fn page_setup_form(ui: &mut Ui, page: &mut PageSetup) {
 
 /// A file name from the document title: letters, digits, spaces, `-` and `_` only.
 fn file_stem_for(title: &str) -> String {
-    let s: String = title
-        .chars()
-        .map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { ' ' })
-        .collect();
+    let s: String =
+        title.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { ' ' }).collect();
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     if s.is_empty() { crate::session::UNTITLED.to_string() } else { s }
 }

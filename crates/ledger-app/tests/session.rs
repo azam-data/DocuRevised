@@ -151,3 +151,82 @@ fn bump_format_version(path: &std::path::Path) {
     }
     out.finish().unwrap();
 }
+
+// ---- P1-S3 writing ------------------------------------------------------
+
+use ledger_app::rich::{FIELD_CHAR, StyledText};
+use ledger_app::{BlockType, Caret};
+
+fn kinds(s: &Session) -> Vec<&'static str> {
+    s.doc
+        .blocks
+        .iter()
+        .map(|b| match b.kind {
+            BlockKind::Paragraph { .. } => "p",
+            BlockKind::Heading { .. } => "h",
+            BlockKind::Table { .. } => "table",
+            BlockKind::Chart { .. } => "chart",
+            BlockKind::PageBreak => "break",
+        })
+        .collect()
+}
+
+#[test]
+fn backspace_below_a_table_selects_it_and_deleting_the_table_is_undoable() {
+    let mut s = Session::with_document(sample::document());
+    // Sample: heading, table, paragraph, chart, ...
+    assert_eq!(&kinds(&s)[..3], ["h", "table", "p"]);
+    let (table_block, para) = (s.doc.blocks[1].id, s.doc.blocks[2].id);
+    let before = s.doc.clone();
+    assert_eq!(s.join_backward(para), Some(Caret::Block(table_block)), "non-empty paragraph stays");
+    assert_eq!(s.doc, before);
+
+    let tables = s.doc.tables.len();
+    assert_eq!(s.delete_block(table_block), Some(Caret::at(para, 0)));
+    assert_eq!(s.doc.tables.len(), tables - 1, "the table's data goes with its block");
+    assert!(s.undo());
+    assert_eq!(s.doc, before);
+}
+
+#[test]
+fn fields_survive_typing_around_them() {
+    let mut s = Session::with_document(sample::document());
+    let para = s.doc.blocks[2].id;
+    let tb = s.text_block(para).unwrap();
+    let at = tb.text.text.chars().position(|c| c == FIELD_CHAR).unwrap();
+    let mut text = tb.text.clone();
+    let mut edited = tb.text.text.clone();
+    edited.insert_str(ledger_app::rich::byte_index(&edited, at), "Tk ");
+    text.update_text(&edited, None);
+    s.type_text(para, text, at + 3);
+    let BlockKind::Paragraph { para: p } = &s.doc.blocks[2].kind else { panic!() };
+    assert!(matches!(p.runs[1], Run::Field { .. }), "the field is still a field");
+    assert_eq!(p.runs[0], Run::Text { text: "Total deposits stand at Tk ".into(), style: TextStyle::default() });
+}
+
+#[test]
+fn enter_in_the_middle_of_a_heading_keeps_both_halves_headings() {
+    let mut s = Session::default();
+    let c = s.insert_paragraph_after(None).unwrap();
+    s.type_text(c.block(), StyledText::plain("Liquidity risk"), 14);
+    s.set_block_type(c.block(), BlockType::Heading(2));
+    let caret = s.type_text(c.block(), StyledText::plain("Liquidity\n risk"), 10).unwrap();
+    assert_eq!(kinds(&s), ["h", "h"]);
+    assert_eq!(caret, Caret::at(s.doc.blocks[1].id, 0));
+    // At the end of a heading, the new block is a paragraph.
+    let last = s.doc.blocks[1].id;
+    s.type_text(last, StyledText::plain(" risk\n"), 6);
+    assert_eq!(kinds(&s), ["h", "h", "p"]);
+}
+
+#[test]
+fn page_break_on_a_selected_block_goes_after_it() {
+    let mut s = Session::with_document(sample::document());
+    let table_block = s.doc.blocks[1].id;
+    let c = s.insert_page_break(Caret::Block(table_block)).unwrap();
+    assert_eq!(kinds(&s)[2], "break");
+    assert_eq!(c, Caret::Block(s.doc.blocks[2].id));
+    assert!(s.move_block(s.doc.blocks[2].id, true));
+    assert_eq!(&kinds(&s)[..3], ["h", "break", "table"]);
+    assert!(!s.move_block(s.doc.blocks[0].id, true), "the first block cannot move up");
+}

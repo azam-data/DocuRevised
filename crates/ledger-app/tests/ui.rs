@@ -33,9 +33,8 @@ impl FilePicker for FakePicker {
 fn harness(session: Session) -> (Harness<'static, LedgerApp>, FakePicker) {
     let picker = FakePicker::default();
     let app = LedgerApp::new(session, Box::new(picker.clone()));
-    let mut h = Harness::builder()
-        .with_size([1000.0, 800.0])
-        .build_ui_state(|ui, app: &mut LedgerApp| app.show(ui), app);
+    let mut h =
+        Harness::builder().with_size([1000.0, 800.0]).build_ui_state(|ui, app: &mut LedgerApp| app.show(ui), app);
     h.run();
     (h, picker)
 }
@@ -183,6 +182,10 @@ fn save_from_the_unsaved_changes_dialog_saves_then_continues() {
 fn the_sample_document_shows_its_blocks() {
     let (mut h, _) = harness(Session::with_document(sample::document()));
     h.run();
-    assert!(h.query_by_label("Deposits").is_some(), "heading");
-    assert!(h.query_by_label_contains("Total deposits stand at").is_some(), "paragraph");
+    // Paragraphs and headings are text boxes now: their text is the node's value.
+    let has_text = |want: &'static str| {
+        h.query_all(by().predicate(move |n| n.value().is_some_and(|v| v.starts_with(want)))).next().is_some()
+    };
+    assert!(has_text("Deposits"), "heading");
+    assert!(has_text("Total deposits stand at"), "paragraph");
 }
