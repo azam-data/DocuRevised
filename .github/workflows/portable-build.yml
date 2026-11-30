@@ -1,0 +1,82 @@
+name: Portable build
+
+# Run by hand: Actions > Portable build > Run workflow, then pick a platform.
+# Result: one zip / tar.gz with a single `ledger` executable. Nothing to install,
+# no admin rights, no registry writes. Fonts (Typst's Libertinus) and the Typst
+# prelude are compiled into the executable, so the app reads no files outside itself.
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build
+        type: choice
+        required: true
+        default: windows
+        options:
+          - windows
+          - macos-arm
+          - linux
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ inputs.platform }}
+    runs-on: ${{ fromJSON('{"windows":"windows-latest","macos-arm":"macos-14","linux":"ubuntu-22.04"}')[inputs.platform] }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: portable-${{ inputs.platform }}
+
+      - name: Build (Windows, C runtime linked in so no VC++ redistributable is needed)
+        if: inputs.platform == 'windows'
+        shell: bash
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release -p ledger-app --locked
+
+      - name: Build (macOS arm64)
+        if: inputs.platform == 'macos-arm'
+        run: cargo build --release -p ledger-app --locked
+
+      - name: Build (Linux; Ubuntu 22.04 keeps the glibc requirement low)
+        if: inputs.platform == 'linux'
+        run: cargo build --release -p ledger-app --locked
+
+      - name: Package (Windows)
+        if: inputs.platform == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist/Ledger | Out-Null
+          Copy-Item target/release/ledger.exe dist/Ledger/
+          Copy-Item README.md dist/Ledger/README.md
+          Compress-Archive -Path dist/Ledger -DestinationPath Ledger-windows-x64-portable.zip
+
+      - name: Package (macOS)
+        if: inputs.platform == 'macos-arm'
+        run: |
+          mkdir -p dist/Ledger
+          cp target/release/ledger dist/Ledger/
+          cp README.md dist/Ledger/README.md
+          # Ad-hoc signature: Apple silicon refuses to run completely unsigned binaries.
+          codesign --force --sign - dist/Ledger/ledger
+          (cd dist && zip -qry ../Ledger-macos-arm64-portable.zip Ledger)
+
+      - name: Package (Linux)
+        if: inputs.platform == 'linux'
+        run: |
+          mkdir -p dist/Ledger
+          cp target/release/ledger dist/Ledger/
+          cp README.md dist/Ledger/README.md
+          tar -C dist -czf Ledger-linux-x64-portable.tar.gz Ledger
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ledger-${{ inputs.platform }}-portable
+          path: |
+            Ledger-*-portable.zip
+            Ledger-*-portable.tar.gz
+          if-no-files-found: error
