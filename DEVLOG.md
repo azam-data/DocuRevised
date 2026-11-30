@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · P5-S3 Live binding (end of Phase 5)
+
+**Result: a chart's range follows row and column deletes and moves exactly like a formula range, in the same undo step. A deleted corner row or column moves the corner inward; the chart only shows "range no longer exists" when every line of its range is gone. Inserts inside the range already joined it (P5-S1). MVP complete.**
+
+| Item | Result |
+| --- | --- |
+| Corner row or column deleted | Pass: corner moves to the nearest kept line; one undo restores |
+| Rows moved inside the range | Pass: range keeps its block (same rule as formulas) |
+| Edit a cell, chart and PDF source change | Pass: no other step |
+| `cargo test`, clippy | Pass (`ledger-app/tests/chart_follow.rs`, 4 tests) |
+
+Finding: the change is in `restructure.rs` (`rewrite` also emits `SetChart` for charts on the table), so `delete_*` and `move_*` needed no edits.
+
 ## 2026-11-30 · P5-S2 Chart editor and two-column row
 
 **Result: charts are drawn in the editor (SVG rasterised with `resvg`, Libertinus loaded), a Chart menu inserts a chart from the selected cells and edits it in a dialog with a live preview, and two charts can sit side by side in a new two-column row block (Typst `grid`). Chart width is a percentage of the text width.**

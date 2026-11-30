@@ -8,11 +8,13 @@
 //! - Delete: a deleted corner moves inward to the nearest row or column of the
 //!   range that stays. A single-cell reference to a deleted row or column, and
 //!   a range that loses all its lines, become `#REF!` (D4).
+//! - Charts follow the same rules for their range corners.
 //! - Move: reordering lines inside a range keeps the range on the same block;
 //!   a line that the move carries out past the range's end leaves it, and a line
 //!   carried in does not join it. A range that moves whole follows its lines.
 
 use crate::formula::{map_refs, stored_ref, Ref};
+use crate::chart::ChartRange;
 use crate::{Cell, CellInput, ColId, Command, Document, RowId, TableId};
 
 /// `SetCell` commands that pull range corners off the `rows` and `cols` about
@@ -49,6 +51,16 @@ fn rewrite(
     };
     let col_order: Vec<ColId> = target.columns.iter().map(|c| c.id).collect();
     let mut out = vec![];
+    for chart in doc.charts.values().filter(|c| c.range.table == table) {
+        let r = chart.range;
+        let (top, bottom) = rows(&target.rows, r.top, r.bottom);
+        let (left, right) = cols(&col_order, r.left, r.right);
+        if (top, bottom, left, right) != (r.top, r.bottom, r.left, r.right) {
+            let mut spec = chart.clone();
+            spec.range = ChartRange { table, top, bottom, left, right };
+            out.push(Command::SetChart { id: chart.id, chart: Some(Box::new(spec)) });
+        }
+    }
     for t in doc.tables.values() {
         for (&(row, col), cell) in &t.cells {
             let CellInput::Formula(f) = &cell.input else {
