@@ -4,7 +4,7 @@ A Rust desktop document writer with live, Excel-like tables and charts inside th
 
 Write a report as you would in Word, but every table is a spreadsheet: formulas, references to cells in other tables, and charts bound to table ranges. Change a number once and every dependent table, chart, inline value and printed page updates. Each table fits the page width on its own, so tables with different column counts sit cleanly on one page.
 
-Status: Phase 1. You can write a document with headings, bold, italic, underline, alignment and page breaks, then save and reopen it. Editing tables comes next (Phase 2). See [docs/SPEC.md](docs/SPEC.md) for the architecture and the phased plan. Work proceeds by session ids from the spec (for example P0-S1).
+Status: MVP done (Phases 0 to 6): block editor with live page preview, computational tables with cross-table formulas, charts bound to tables, PDF, Word and Excel export. See [docs/SPEC.md](docs/SPEC.md) for the architecture and [docs/ROADMAP.md](docs/ROADMAP.md) for the plan from here. Work proceeds by session ids from the spec (for example P0-S1).
 
 ## Run it
 
