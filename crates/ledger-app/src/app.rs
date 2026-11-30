@@ -63,6 +63,7 @@ pub enum Action {
     MoveBlockDown,
     DeleteBlock,
     InsertTable,
+    InsertField,
     TableProperties,
     TableStyle,
     NumberFormat,
@@ -236,6 +237,8 @@ impl LedgerApp {
                 item(ui, "Paragraph below", Action::ParagraphBelow, writable, actions);
                 item(ui, "Page break", Action::PageBreak, on_block, actions);
                 item(ui, "Table…", Action::InsertTable, writable, actions);
+                let can_field = writable && self.editor.grid.is_some() && self.editor.last_text.is_some();
+                item(ui, "Field from selected cell", Action::InsertField, can_field, actions);
             });
             let in_grid = writable && self.editor.grid.is_some();
             ui.menu_button("Table", |ui| {
@@ -355,6 +358,11 @@ impl LedgerApp {
             Action::InsertTable => {
                 if !self.session.is_read_only() {
                     self.dialog = Some(Dialog::insert_table(&self.session));
+                }
+            }
+            Action::InsertField => {
+                if let Some(c) = crate::field::insert_at_caret(&mut self.session, &mut self.editor) {
+                    self.editor.focus = Some(c);
                 }
             }
             Action::TableProperties | Action::TableStyle => self.table_dialog(action),

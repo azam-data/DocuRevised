@@ -4,6 +4,7 @@ pub mod app;
 pub mod col_width;
 mod dialogs;
 mod doc_view;
+pub mod field;
 mod fonts;
 mod format_dialog;
 mod formula_bar;

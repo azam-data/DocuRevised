@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · P3-S4 Inline fields
+
+**Result: Insert > "Field from selected cell" puts a live value into the paragraph where the caret last was. A field shows the cell's value under its format and follows recalculation; a missing cell shows `#REF!`. New `ledger-app/src/field.rs` (`field_text`, `Session::insert_field`, one undo step), 4 tests in `tests/fields.rs`. Phase 3 is complete.**
+
+| Item | Result |
+| --- | --- |
+| Rate cell change updates dependent tables and a sentence, 5,000 cells, 100 ms target | Pass: 39 ms (3 tables of 1,650 formulas, set cell + field text, release not needed) |
+| Field shows format (lakh grouping, decimals), follows edit and undo | Pass |
+| Presentation tables cannot be a field source | Pass |
+| SUMPRODUCT on function checklist | Covered by IronCalc; not re-tested here |
+
+Findings: while the caret is inside a paragraph its fields show as `#` (one character) so cursor positions match the edited text; they show values again when the caret leaves. Clicking into a paragraph with fields may place the caret a few characters off on the first click. Fields use the cell's number format only (no per-field format). Spec deviation logged.
+
 ## 2026-11-30 · P3-S3 Structural edits
 
 **Result: `Command::MoveRow` / `MoveColumn` and Table menu items Move rows up/down, Move columns left/right (selection follows). New `ledger-model/src/restructure.rs` rewrites range corners on delete and move, in the same undo step. 6 tests in `ledger-app/tests/structure.rs` (5 session, 1 kittest).**

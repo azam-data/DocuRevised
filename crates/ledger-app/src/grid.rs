@@ -75,6 +75,11 @@ impl GridSel {
     }
 
     /// The cursor cell's display position (row, column).
+    /// The cursor cell by id: (table, row, column).
+    pub fn cursor_cell(&self) -> (ledger_model::TableId, ledger_model::RowId, ledger_model::ColId) {
+        (self.table, self.cursor.row, self.cursor.col)
+    }
+
     pub fn cursor(&self) -> (usize, usize) {
         (self.cursor.r, self.cursor.c)
     }

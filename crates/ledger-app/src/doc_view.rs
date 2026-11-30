@@ -44,6 +44,8 @@ pub struct EditorState {
     pub typing_style: Option<(BlockId, usize, TextStyle)>,
     /// The selected cells, while a table is the current block and not selected as a whole.
     pub grid: Option<GridSel>,
+    /// The last caret that was in a text block: where Insert > Field goes.
+    pub last_text: Option<Caret>,
     /// Whether the caret was on the first or last row of its block last frame.
     nav: Option<Nav>,
 }
@@ -269,10 +271,13 @@ fn text_block(
         Alignment::Center => Align::Center,
         Alignment::Right => Align::RIGHT,
     };
+    // While the caret is in the block a field is one placeholder character, so
+    // text positions match the edited string; otherwise it shows its value.
+    let show_values = !ctx.memory(|m| m.has_focus(wid));
     let mut layouter = |ui: &Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
         let mut st = tb.text.clone();
         st.update_text(buf.as_str(), typing);
-        let job = layout_job(&st, families, size, heading, halign, wrap);
+        let job = layout_job(&st, families, size, heading, halign, wrap, show_values.then_some(session));
         ui.ctx().fonts_mut(|f| f.layout_job(job))
     };
     let mut text = tb.text.text.clone();
@@ -297,6 +302,7 @@ fn text_block(
     {
         let (a, b) = (r.primary.index.0, r.secondary.index.0);
         ed.current = Some(Caret::Text { block: id, start: a.min(b), end: a.max(b) });
+        ed.last_text = ed.current;
         let row = out.galley.layout_from_cursor(r.primary).row;
         ed.nav = Some(Nav { block: id, first_row: row == 0, last_row: row + 1 >= out.galley.rows.len() });
     }
@@ -413,7 +419,15 @@ impl DocFonts {
     }
 }
 
-fn layout_job(st: &StyledText, fonts: &DocFonts, size: f32, heading: bool, halign: Align, wrap: f32) -> LayoutJob {
+fn layout_job(
+    st: &StyledText,
+    fonts: &DocFonts,
+    size: f32,
+    heading: bool,
+    halign: Align,
+    wrap: f32,
+    values: Option<&Session>,
+) -> LayoutJob {
     let mut job = LayoutJob::default();
     job.wrap.max_width = wrap;
     job.halign = halign;
@@ -442,8 +456,11 @@ fn layout_job(st: &StyledText, fonts: &DocFonts, size: f32, heading: bool, halig
             }
             run_attr = Some(*attr);
         }
-        // A field is one character in the text; its value is shown from P3-S4.
-        run.push(if attr.field.is_some() { '#' } else { ch });
+        match (attr.field, values) {
+            (Some(f), Some(session)) => run.push_str(&crate::field::field_text(session, f)),
+            (Some(_), None) => run.push('#'),
+            _ => run.push(ch),
+        }
     }
     match run_attr {
         Some(a) => job.append(&run, 0.0, format(&a)),
