@@ -56,6 +56,9 @@ def main(paths):
             if not name.endswith(".xml"):
                 continue
             root = etree.fromstring(z.read(name))
+            # Excel itself writes xml:space="preserve" on <t>, which the schema leaves out.
+            for el in root.iter():
+                el.attrib.pop("{http://www.w3.org/XML/1998/namespace}space", None)
             f = SCHEMA.get(etree.QName(root).namespace)
             if not f:
                 continue

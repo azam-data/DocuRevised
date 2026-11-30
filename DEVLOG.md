@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · Fix: Excel removed formulas ("Removed Records: Formula")
+
+Result: the user's file had `=sum(B2:B3` (no closing parenthesis) in Table3 and Table4. IronCalc reads it as `SUM(B2:B3)`, so Ledger showed the right total, but the export wrote `<f>SUM(B2:B3</f>` and Excel threw the formula away and asked to repair the workbook. New `ledger-calc/src/excel.rs`: every exported formula goes through IronCalc's parser and its Excel stringifier (quoted sheet names, upper-case functions, `_xlfn.` prefixes); missing `)` at the end are added, as Excel does when typing; a formula Excel could not read (syntax error, unknown function or name, text IronCalc silently drops such as `=1,21,654*2` read as `=1`) is written as its text.
+
+| Item | Result |
+| --- | --- |
+| User's .ldg: sheets 3 and 6 had `SUM(B2:B3` before, `SUM(B2:B3)` now | pass |
+| User's export passes the ECMA-376 schemas (`scripts/ooxml_validate.py`) | pass |
+| Opens in real Excel without the repair prompt | not verified (no Excel here) |
+
+Findings: IronCalc ignores anything after the first complete expression (`=B2)`, `=1 2`, `=1,000`), so Ledger can show a value for a mistyped formula; the editor does not flag it yet.
+
 ## 2026-11-30 · Fix: Excel "problem with some content", Word "Untitled" title
 
 Result: .xlsx export writes only formulas Excel can parse. An unfinished formula (`=B2+`, IronCalc `#ERROR!`) or an empty one goes out as its text; function names are upper case; a text result that looks like a number or boolean (`"1e5"`, `"TRUE"`) is not cached with the wrong type; sheet names that read as R1C1 references (`R2C3`, `C5`) are quoted in formulas. .docx export no longer writes the document name as a Title paragraph (the PDF never did).
