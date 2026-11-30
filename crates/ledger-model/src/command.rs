@@ -3,7 +3,7 @@ use thiserror::Error;
 
 use crate::document::{Block, BlockKind, Document, PageSetup};
 use crate::ids::{BlockId, ColId, RowId, TableId};
-use crate::table::{Cell, Column, Table, TableKind};
+use crate::table::{Cell, Column, Merge, Table, TableKind, TableStyle};
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum CommandError {
@@ -47,6 +47,8 @@ pub enum Command {
     InsertColumn { table: TableId, at: usize, column: Column, cells: Vec<(RowId, Cell)> },
     DeleteColumn { table: TableId, col: ColId },
     SetColumn { table: TableId, column: Column },
+    SetTableStyle { id: TableId, style: TableStyle },
+    SetMerges { id: TableId, merges: Vec<Merge> },
     /// `None` clears the cell back to blank.
     SetCell { table: TableId, row: RowId, col: ColId, cell: Option<Cell> },
     /// Several commands as one undoable step, applied in order. If one fails,
@@ -158,6 +160,14 @@ impl Command {
                 t.kind = kind;
                 t.header_rows = header_rows;
                 old
+            }
+            SetTableStyle { id, style } => {
+                let t = table_mut(doc, id)?;
+                SetTableStyle { id, style: std::mem::replace(&mut t.style, style) }
+            }
+            SetMerges { id, merges } => {
+                let t = table_mut(doc, id)?;
+                SetMerges { id, merges: std::mem::replace(&mut t.merges, merges) }
             }
             InsertRow { table, at, row, cells } => {
                 let t = table_mut(doc, table)?;

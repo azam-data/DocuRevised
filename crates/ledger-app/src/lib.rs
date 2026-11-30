@@ -1,6 +1,7 @@
 //! The Ledger desktop app. The only crate that knows about egui.
 
 pub mod app;
+pub mod col_width;
 mod dialogs;
 mod doc_view;
 mod fonts;
@@ -10,6 +11,8 @@ pub mod number_format;
 pub mod rich;
 pub mod session;
 pub mod table_edit;
+mod table_layout;
+pub mod table_style;
 
 pub use app::{Action, FilePicker, LedgerApp, NativePicker};
 pub use doc_view::EditorState;

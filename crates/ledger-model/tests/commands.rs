@@ -23,13 +23,13 @@ fn random_command(doc: &mut Document, rng: &mut Rng) -> Command {
     let row = t.rows[rng.below(t.rows.len())];
     let col = t.columns[rng.below(t.columns.len())].id;
     let (nrows, ncols, nblocks) = (t.rows.len(), t.columns.len(), doc.blocks.len());
-    match rng.below(11) {
+    match rng.below(13) {
         0 => Command::InsertRow { table, at: rng.below(nrows + 2), row: doc.ids.row(), cells: vec![] },
         1 if nrows > 1 => Command::DeleteRow { table, row },
         2 => Command::InsertColumn {
             table,
             at: rng.below(ncols + 1),
-            column: Column { id: doc.ids.col(), weight: None, format: None },
+            column: Column::new(doc.ids.col()),
             cells: vec![],
         },
         3 if ncols > 1 => Command::DeleteColumn { table, col },
@@ -54,8 +54,18 @@ fn random_command(doc: &mut Document, rng: &mut Rng) -> Command {
         8 => Command::RenameTable { id: table, name: format!("T{}", rng.below(1000)) },
         9 => Command::SetColumn {
             table,
-            column: Column { id: col, weight: Some(rng.below(4) as u32 + 1), format: Some("0.00".into()) },
+            column: Column { id: col, weight: Some(rng.below(4) as u32 + 1), format: Some("0.00".into()), align: None },
         },
+        10 => Command::SetTableStyle {
+            id: table,
+            style: TableStyle {
+                font_pt: Some(8.0 + rng.below(6) as f32),
+                borders: [Borders::Grid, Borders::Rows, Borders::Outline, Borders::None][rng.below(4)],
+                shading: [Shading::None, Shading::Header, Shading::Banded][rng.below(3)],
+                unit: Some(format!("figures in {}", ["million", "crore"][rng.below(2)])),
+            },
+        },
+        11 => Command::SetMerges { id: table, merges: vec![Merge { row, col, span: rng.below(4) as u32 + 1 }] },
         _ => Command::SetTitle { title: format!("title {}", rng.next()) },
     }
 }
@@ -133,6 +143,8 @@ fn table_names_are_validated_and_unique() {
         rows: vec![],
         columns: vec![],
         header_rows: 0,
+        style: Default::default(),
+        merges: vec![],
         cells: Default::default(),
     };
     let block = doc.ids.block();

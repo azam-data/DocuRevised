@@ -167,14 +167,9 @@ fn the_zip_holds_one_json_file_per_part() {
     let zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
     let mut names: Vec<String> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
     names.sort();
-    let t = doc.tables.keys().next().unwrap().0;
     let c = doc.charts.keys().next().unwrap().0;
-    let mut want = vec![
-        "manifest.json".to_string(),
-        "document.json".to_string(),
-        format!("tables/{t}.json"),
-        format!("charts/{c}.json"),
-    ];
+    let mut want = vec!["manifest.json".to_string(), "document.json".to_string(), format!("charts/{c}.json")];
+    want.extend(doc.tables.keys().map(|t| format!("tables/{}.json", t.0)));
     want.sort();
     assert_eq!(names, want);
 }

@@ -2,6 +2,21 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · P2-S3 Width and style (Phase 2 done)
+
+**Result: every table fills the text width on its own, fitted to content by default; borders drag to resize; table style dialog; unit caption; merged header cells. 6 new tests in `ledger-app/tests/style.rs` (3 session, 3 kittest), 5 unit tests in `col_width.rs`.**
+
+| Item | Result |
+| --- | --- |
+| Finish-line test 1: a 6- and a 9-column table on one page fill the width, no manual work | Pass (kittest on the sample: every table's cells span exactly the text width) |
+| Fit to content default; font shrinks to 7 pt when content cannot fit | Pass. Widest cell per column (header included) as weights; merged cells left out |
+| Drag a border to resize, total stays at text width; one undo step | Pass. A drag stores every column as thousandths of the width; Table > Fit column widths to content resets |
+| Per-table font size, borders (grid, rows, outline, none), shading (header, banded, none) | Pass. Table > Table style… ; borders a preset leaves out show as faint non-printing guides |
+| Numbers right-aligned by default; column alignment | Pass. Auto: numbers right (also number-like text in presentation tables), text left, header rows centred |
+| Unit caption above the right edge; merged header cells | Pass. Merges only in header rows; covered cells keep their content hidden; delete/undo of a column clips and restores a merge |
+
+**Findings**: cell accessible names ("Cell B1") repeat across tables, so UI tests pick by order. `app.rs` shrank (Table menu items moved to `table_style.rs`).
+
 ## 2026-11-30 · P2-S2 Number formats
 
 **Result: cells display under a column format with per-cell override; format picker in Table > Number format…. New crate `ledger-numfmt`; golden table of 233 value/format pairs passes; 4 session + 1 kittest tests in `ledger-app/tests/formats.rs`.**

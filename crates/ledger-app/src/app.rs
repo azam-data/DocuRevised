@@ -64,6 +64,7 @@ pub enum Action {
     DeleteBlock,
     InsertTable,
     TableProperties,
+    TableStyle,
     NumberFormat,
     Table(TableAction),
 }
@@ -236,12 +237,16 @@ impl LedgerApp {
             });
             let in_grid = writable && self.editor.grid.is_some();
             ui.menu_button("Table", |ui| {
-                for (label, action) in TABLE_ITEMS {
-                    item(ui, label, Action::Table(action), in_grid, actions);
+                for (label, action) in crate::table_style::MENU_ITEMS {
+                    match action {
+                        Some(a) => item(ui, label, Action::Table(a), in_grid, actions),
+                        None => _ = ui.separator(),
+                    }
                 }
                 ui.separator();
                 let on_table = self.editor.current.and_then(|c| self.session.table_of_block(c.block())).is_some();
                 item(ui, "Number format…", Action::NumberFormat, in_grid, actions);
+                item(ui, "Table style…", Action::TableStyle, writable && on_table, actions);
                 item(ui, "Table properties…", Action::TableProperties, writable && on_table, actions);
             });
             ui.menu_button("Format", |ui| {
@@ -421,14 +426,7 @@ impl LedgerApp {
                     self.dialog = Some(Dialog::insert_table(&self.session));
                 }
             }
-            Action::TableProperties => {
-                let table = self.editor.current.and_then(|c| self.session.table_of_block(c.block()));
-                if let Some((id, props)) = table.and_then(|t| Some((t, self.session.table_props(t)?)))
-                    && !self.session.is_read_only()
-                {
-                    self.dialog = Some(Dialog::TableProps(id, props));
-                }
-            }
+            Action::TableProperties | Action::TableStyle => self.table_dialog(action),
             Action::NumberFormat => {
                 if let Some(d) = grid::format_draft(&self.session, &self.editor) {
                     self.dialog = Some(Dialog::NumberFormat(d));
@@ -625,15 +623,6 @@ const ALIGNMENTS: [(&str, Action, Alignment); 4] = [
     ("Align center", Action::AlignCenter, Alignment::Center),
     ("Align right", Action::AlignRight, Alignment::Right),
     ("Justify", Action::Justify, Alignment::Justify),
-];
-
-const TABLE_ITEMS: [(&str, TableAction); 6] = [
-    ("Insert row above", TableAction::InsertRowAbove),
-    ("Insert row below", TableAction::InsertRowBelow),
-    ("Insert column left", TableAction::InsertColumnLeft),
-    ("Insert column right", TableAction::InsertColumnRight),
-    ("Delete rows", TableAction::DeleteRows),
-    ("Delete columns", TableAction::DeleteColumns),
 ];
 
 /// A file name from the document title: letters, digits, spaces, `-` and `_` only.

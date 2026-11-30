@@ -4,7 +4,7 @@ Ledger (repo DocuRevised): a Rust desktop writer whose tables are live spreadshe
 
 ## Start of a session ("Do P2-S1")
 
-1. Read the brief for the phase: `docs/briefs/P<n>.md` (Phase 2 exists; write the next one at the end of a phase).
+1. Read the brief for the phase: `docs/briefs/P<n>.md` (Phases 2 and 3 exist; write the next one at the end of a phase).
 2. Only if the brief is not enough, read the spec section by heading, not the whole file: `grep -n '^#' docs/SPEC.md`, then `sed -n 'A,Bp' docs/SPEC.md`.
 3. Do not read `DEVLOG.md` in full. Its newest entry is at the top: `sed -n '1,40p' DEVLOG.md` if you need the last result.
 4. Find code with `grep -n 'pub fn\|pub struct\|pub enum' <file>` before reading a big file; read only the ranges you need.
@@ -32,8 +32,9 @@ cargo run -p ledger-app --release -- --sample
 | --- | --- | --- |
 | `ledger-model` | Document, blocks, tables with stable ids (`RowId`, `ColId`, `TableId`), `Command` + `History` (undo = apply inverse; `Command::Batch` for multi-step) | `document.rs`, `table.rs`, `command.rs`, `ids.rs`, `sample.rs` (dummy data) |
 | `ledger-io` | `.ldg` zip (`manifest.json`, `document.json`, `tables/<id>.json`, `charts/<id>.json`), atomic save + `.bak`, version checks | `lib.rs`, tests in `tests/save.rs` |
-| `ledger-app` | eframe/egui 0.37 shell; the only crate that knows egui | `app.rs` window, menus; `dialogs.rs` modal dialogs; `doc_view.rs` editor column; `session.rs` open document, undo, dirty state (no egui, unit-testable); `grid.rs` table grid editor (selection, keys, cell editor); `table_edit.rs` table operations on `Session` (no egui); `rich.rs` styled text <-> runs; `fonts.rs` Libertinus Serif |
-| Planned | `ledger-numfmt` (P2-S2), `ledger-calc` IronCalc adapter (P3), `ledger-layout` Typst (P4), `ledger-chart` (P5) | |
+| `ledger-app` | eframe/egui 0.37 shell; the only crate that knows egui | `app.rs` window, menus; `dialogs.rs` modal dialogs; `doc_view.rs` editor column; `session.rs` open document, undo, dirty state (no egui, unit-testable); `grid.rs` table grid editor (selection, keys, cell editor, border drag); `table_layout.rs` cell positions and painting; `col_width.rs` column widths (no egui); `table_edit.rs`, `table_style.rs`, `number_format.rs` table operations on `Session` (no egui); `rich.rs` styled text <-> runs; `fonts.rs` Libertinus Serif |
+| `ledger-numfmt` | Excel-style number format codes, lakh/crore, zero as dash | `lib.rs`, golden tests |
+| Planned | `ledger-calc` IronCalc adapter (P3), `ledger-layout` Typst (P4), `ledger-chart` (P5) | |
 
 Rules that hold everywhere:
 

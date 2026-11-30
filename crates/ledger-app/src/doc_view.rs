@@ -183,7 +183,8 @@ fn blocks(ui: &mut Ui, session: &Session, ed: &mut EditorState, width: f32, ops:
         } else if let BlockKind::Table { table } = &block.kind
             && let Some(t) = session.doc.tables.get(table)
         {
-            grid::table_block(ui, session, ed, id, t, px(BODY_PT - 1.0), width, ops);
+            let size = px(t.style.font_pt.unwrap_or(BODY_PT - 1.0));
+            grid::table_block(ui, session, ed, id, t, (size, px(ledger_model::TableStyle::MIN_FONT_PT)), width, ops);
         } else {
             let rect = match &block.kind {
                 BlockKind::Table { .. } => missing(ui, "table", px(BODY_PT)),

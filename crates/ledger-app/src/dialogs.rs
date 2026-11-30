@@ -1,9 +1,9 @@
-//! Modal dialogs: page setup, unsaved changes, insert table, table properties.
+//! Modal dialogs: page setup, unsaved changes, insert table, table properties, table style.
 
 use eframe::egui::{self, Button, Color32, ComboBox, DragValue, Key, RichText, Ui};
-use ledger_model::{PageSetup, Paper, TableId, TableKind};
+use ledger_model::{Borders, PageSetup, Paper, Shading, TableId, TableKind, TableStyle};
 
-use crate::app::{LedgerApp, Next};
+use crate::app::{Action, LedgerApp, Next};
 use crate::format_dialog::FormatDraft;
 use crate::session::{Caret, Session};
 use crate::table_edit::{MAX_NEW_COLS, MAX_NEW_ROWS, NewTable, TableProps};
@@ -13,6 +13,7 @@ pub(crate) enum Dialog {
     UnsavedChanges(Next),
     InsertTable(NewTable),
     TableProps(TableId, TableProps),
+    TableStyle(TableId, TableStyle),
     NumberFormat(FormatDraft),
 }
 
@@ -29,6 +30,19 @@ impl Dialog {
 }
 
 impl LedgerApp {
+    /// Open Table properties or Table style for the current table.
+    pub(crate) fn table_dialog(&mut self, action: Action) {
+        let table = self.editor.current.and_then(|c| self.session.table_of_block(c.block()));
+        let Some(t) = table.and_then(|t| self.session.doc.tables.get(&t)).filter(|_| !self.session.is_read_only())
+        else {
+            return;
+        };
+        self.dialog = match action {
+            Action::TableStyle => Some(Dialog::TableStyle(t.id, t.style.clone())),
+            _ => self.session.table_props(t.id).map(|p| Dialog::TableProps(t.id, p)),
+        };
+    }
+
     pub(crate) fn dialogs(&mut self, ctx: &egui::Context) {
         let Some(dialog) = &mut self.dialog else {
             return;
@@ -95,6 +109,20 @@ impl LedgerApp {
                 });
                 if apply {
                     self.session.set_table_props(id, props);
+                    if let Some(c) = self.editor.current {
+                        self.editor.focus = Some(c);
+                    }
+                }
+            }
+            Dialog::TableStyle(id, style) => {
+                let mut apply = false;
+                egui::Modal::new(egui::Id::unique("table_style")).show(ctx, |ui| {
+                    ui.heading("Table style");
+                    table_style_form(ui, style);
+                    ok_cancel(ui, None, &mut apply, &mut close);
+                });
+                if apply {
+                    self.session.set_table_style(*id, style);
                     if let Some(c) = self.editor.current {
                         self.editor.focus = Some(c);
                     }
@@ -201,6 +229,56 @@ fn table_props_form(ui: &mut Ui, props: &mut TableProps) {
         ui.add(DragValue::new(&mut props.header_rows).range(0..=20)).labelled_by(label.id);
         ui.end_row();
     });
+}
+
+fn table_style_form(ui: &mut Ui, style: &mut TableStyle) {
+    egui::Grid::new("table_style_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+        ui.label("Font size");
+        ui.horizontal(|ui| {
+            let mut auto = style.font_pt.is_none();
+            if ui.checkbox(&mut auto, "Automatic").changed() {
+                style.font_pt = if auto { None } else { Some(10.0) };
+            }
+            if let Some(pt) = &mut style.font_pt {
+                let range = TableStyle::MIN_FONT_PT..=TableStyle::MAX_FONT_PT;
+                ui.add(DragValue::new(pt).range(range).speed(0.25).suffix(" pt"));
+            }
+        });
+        ui.end_row();
+        let label = ui.label("Borders");
+        let borders = [
+            (Borders::Grid, "Grid"),
+            (Borders::Rows, "Rows only"),
+            (Borders::Outline, "Outline"),
+            (Borders::None, "None"),
+        ];
+        pick(ui, "borders", &mut style.borders, &borders).labelled_by(label.id);
+        ui.end_row();
+        let label = ui.label("Shading");
+        let shading = [(Shading::Header, "Header rows"), (Shading::Banded, "Header and banded rows"), (Shading::None, "None")];
+        pick(ui, "shading", &mut style.shading, &shading).labelled_by(label.id);
+        ui.end_row();
+        let label = ui.label("Unit caption");
+        let mut unit = style.unit.clone().unwrap_or_default();
+        let resp = ui.add(egui::TextEdit::singleline(&mut unit).hint_text("figures in million")).labelled_by(label.id);
+        if resp.changed() {
+            style.unit = Some(unit);
+        }
+        ui.end_row();
+    });
+}
+
+/// A drop-down of fixed choices.
+fn pick<T: PartialEq + Copy>(ui: &mut Ui, id: &str, value: &mut T, choices: &[(T, &str)]) -> egui::Response {
+    let shown = choices.iter().find(|(v, _)| v == value).map_or("", |(_, l)| l);
+    ComboBox::from_id_salt(id)
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            for (v, l) in choices {
+                ui.selectable_value(value, *v, *l);
+            }
+        })
+        .response
 }
 
 /// The fields of the page setup dialog.
