@@ -157,6 +157,8 @@ pub enum GridOp {
     SetCell(TableId, RowId, ColId, String),
     Clear(TableId, Vec<RowId>, Vec<ColId>),
     Weights(TableId, Vec<Option<u32>>),
+    /// Pasted text, with the display position of its top-left cell.
+    Paste(TableId, usize, usize, String),
 }
 
 pub fn run(session: &mut Session, op: GridOp) {
@@ -164,6 +166,7 @@ pub fn run(session: &mut Session, op: GridOp) {
         GridOp::SetCell(t, r, c, text) => session.set_cell_text(t, r, c, &text),
         GridOp::Clear(t, rows, cols) => session.clear_cells(t, &rows, &cols),
         GridOp::Weights(t, w) => session.set_column_weights(t, &w),
+        GridOp::Paste(t, r, c, text) => session.paste_tsv(t, r, c, &text),
     };
 }
 
@@ -487,6 +490,9 @@ fn grid_keys(
     } else if key(ui, Modifiers::NONE, Key::Escape) {
         return false;
     } else if read_only {
+    } else if let Some(text) = take_paste(ui) {
+        let (rows, cols) = g.bounds();
+        ops.push(Op::Grid(GridOp::Paste(g.table, *rows.start(), *cols.start(), text)));
     } else if key(ui, Modifiers::NONE, Key::Enter) || key(ui, Modifiers::NONE, Key::F2) {
         let (r, c) = lay.anchor(r, c);
         g.go(t, r, c, false);
@@ -516,6 +522,17 @@ fn grid_keys(
         }
     }
     true
+}
+
+/// Text pasted (Ctrl+V) while a cell is selected but not being edited.
+fn take_paste(ui: &mut Ui) -> Option<String> {
+    ui.input_mut(|i| {
+        let at = i.events.iter().position(|e| matches!(e, Event::Paste(_)))?;
+        match i.events.remove(at) {
+            Event::Paste(text) => Some(text),
+            _ => None,
+        }
+    })
 }
 
 /// The text box over the cell being edited.

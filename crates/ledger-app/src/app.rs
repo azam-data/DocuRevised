@@ -20,6 +20,10 @@ pub trait FilePicker {
     fn pick_pdf(&mut self, _suggested_name: &str) -> Option<PathBuf> {
         None
     }
+    /// The Excel workbook to import; `None` cancels.
+    fn pick_xlsx(&mut self) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// Native file dialogs.
@@ -37,6 +41,10 @@ impl FilePicker for NativePicker {
     fn pick_pdf(&mut self, suggested_name: &str) -> Option<PathBuf> {
         rfd::FileDialog::new().add_filter("PDF", &["pdf"]).set_file_name(suggested_name).save_file()
     }
+
+    fn pick_xlsx(&mut self) -> Option<PathBuf> {
+        rfd::FileDialog::new().add_filter("Excel workbook", &["xlsx", "xlsm", "xls", "ods"]).pick_file()
+    }
 }
 
 /// Something the user asked for from the menu or the keyboard.
@@ -48,6 +56,7 @@ pub enum Action {
     Save,
     SaveAs,
     ExportPdf,
+    ImportXlsx,
     Quit,
     Undo,
     Redo,
@@ -236,6 +245,7 @@ impl LedgerApp {
                 item(ui, "Save", Action::Save, true, actions);
                 item(ui, "Save As…", Action::SaveAs, true, actions);
                 item(ui, "Export PDF…", Action::ExportPdf, true, actions);
+                item(ui, "Import Excel sheets…", Action::ImportXlsx, !self.session.is_read_only(), actions);
                 ui.separator();
                 item(ui, "Quit", Action::Quit, true, actions);
             });
@@ -363,6 +373,12 @@ impl LedgerApp {
                 self.save(true);
             }
             Action::ExportPdf => self.export_pdf(),
+            Action::ImportXlsx => {
+                if let Some(path) = self.picker.pick_xlsx() {
+                    let after = self.editor.current.map(|c| c.block());
+                    crate::import::import_xlsx(&mut self.session, after, &path);
+                }
+            }
             Action::Undo => {
                 let before = self.session.doc.blocks.clone();
                 self.session.undo();

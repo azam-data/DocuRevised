@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+calamine = { version = "0.39.0", features = ["dates"] }
 ledger-model = { version = "0.1.0", path = "../ledger-model" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
