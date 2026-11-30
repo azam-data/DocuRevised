@@ -247,3 +247,19 @@ impl Section {
         out
     }
 }
+
+/// A plain decimal number, optionally with commas between digits (`12,34,567.5`).
+pub fn parse_plain_number(t: &str) -> Option<f64> {
+    let ok_chars = t.chars().all(|c| c.is_ascii_digit() || matches!(c, '-' | '+' | '.' | ',' | 'e' | 'E'));
+    if !ok_chars || !t.chars().any(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let b = t.as_bytes();
+    let commas_ok = b.iter().enumerate().all(|(i, &c)| {
+        c != b',' || (i > 0 && i + 1 < b.len() && b[i - 1].is_ascii_digit() && b[i + 1].is_ascii_digit())
+    });
+    if !commas_ok || t.contains(',') && t.split_once('.').is_some_and(|(_, frac)| frac.contains(',')) {
+        return None;
+    }
+    t.replace(',', "").parse::<f64>().ok().filter(|n| n.is_finite())
+}

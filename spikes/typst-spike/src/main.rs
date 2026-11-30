@@ -335,7 +335,29 @@ fn timed<T>(f: impl FnOnce() -> T) -> (T, Duration) {
     (v, t.elapsed())
 }
 
+/// `typst-spike <file.typ>`: compile a generated document (P4-S1 snapshots)
+/// to `out/<name>.pdf` and one PNG per page at scale 1.
+fn compile_file(path: &str) {
+    let name = std::path::Path::new(path).file_stem().unwrap().to_string_lossy().to_string();
+    let text = std::fs::read_to_string(path).expect("read the .typ file");
+    let world = SpikeWorld::new(fonts(), text);
+    let (doc, t) = timed(|| compile(&world));
+    let out = PathBuf::from("out").join(&name);
+    std::fs::create_dir_all(&out).unwrap();
+    let pdf = typst_pdf::pdf(&doc, &typst_pdf::PdfOptions::default()).expect("pdf");
+    std::fs::write(out.join(format!("{name}.pdf")), &pdf).unwrap();
+    let opts = typst_render::RenderOptions { pixel_per_pt: 1.0.into(), render_bleed: false };
+    for (i, page) in doc.pages().iter().enumerate() {
+        let png = typst_render::render(page, &opts).encode_png().expect("png");
+        std::fs::write(out.join(format!("page-{}.png", i + 1)), png).unwrap();
+    }
+    println!("{name}: {} pages, compiled in {t:?}, written to {}", doc.pages().len(), out.display());
+}
+
 fn main() {
+    if let Some(path) = std::env::args().nth(1) {
+        return compile_file(&path);
+    }
     let out = PathBuf::from("out");
     std::fs::create_dir_all(&out).unwrap();
 

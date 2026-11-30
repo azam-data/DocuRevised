@@ -1,0 +1,71 @@
+//! A table as a call to the prelude's `ledger-table`: one line per row, each
+//! cell its shown text and alignment, as the editor shows it.
+
+use ledger_calc::{Calc, show};
+use ledger_model::{Borders, HAlign, Shading, Table};
+
+use crate::num;
+use crate::text::str_lit;
+
+/// The table's font size in points when it has none of its own: body size − 1,
+/// as in the editor.
+pub const TABLE_PT: f32 = 10.0;
+
+/// `#ledger-table(...)` for a table with at least one row and column.
+pub fn table(calc: &Calc, t: &Table) -> String {
+    let spans = t.merged_spans();
+    let widths: Vec<String> = t.columns.iter().map(|c| c.weight.map_or("auto".into(), |w| w.to_string())).collect();
+    let mut s = String::from("#ledger-table(\n");
+    s.push_str(&format!("  widths: ({},),\n", widths.join(", ")));
+    s.push_str(&format!("  header: {},\n", t.header_rows.min(t.rows.len() as u32)));
+    s.push_str(&format!("  size: {}pt,\n", num(t.style.font_pt.unwrap_or(TABLE_PT))));
+    let borders = match t.style.borders {
+        Borders::Grid => "grid",
+        Borders::Rows => "rows",
+        Borders::Outline => "outline",
+        Borders::None => "none",
+    };
+    let shading = match t.style.shading {
+        Shading::None => "none",
+        Shading::Header => "header",
+        Shading::Banded => "banded",
+    };
+    s.push_str(&format!("  borders: \"{borders}\",\n  shading: \"{shading}\",\n"));
+    if let Some(unit) = &t.style.unit {
+        s.push_str(&format!("  unit: {},\n", str_lit(unit)));
+    }
+    s.push_str("  (\n");
+    for (r, &row) in t.rows.iter().enumerate() {
+        let mut cells = Vec::with_capacity(t.columns.len());
+        for (c, col) in t.columns.iter().enumerate() {
+            let span = spans.iter().find(|&&(mr, a, b)| mr == r && (a..=b).contains(&c));
+            if span.is_some_and(|&(_, a, _)| a != c) {
+                cells.push("none".to_string());
+                continue;
+            }
+            let span = span.map_or(1, |&(_, a, b)| b - a + 1);
+            let (text, align, error) = match t.cell(row, col.id) {
+                Some(cell) => (
+                    show::shown(calc, t, row, col.id, &cell.input),
+                    show::cell_align(calc, t, r, c, &cell.input, span > 1),
+                    show::is_error(calc, t.id, row, col.id),
+                ),
+                None => (String::new(), HAlign::Left, false),
+            };
+            let align = match align {
+                HAlign::Left => "l",
+                HAlign::Center => "c",
+                HAlign::Right => "r",
+            };
+            let lit = str_lit(&text);
+            cells.push(match (span, error) {
+                (1, false) => format!("({lit}, \"{align}\")"),
+                (n, false) => format!("({lit}, \"{align}\", {n})"),
+                (n, true) => format!("({lit}, \"{align}\", {n}, true)"),
+            });
+        }
+        s.push_str(&format!("    ({},),\n", cells.join(", ")));
+    }
+    s.push_str("  ),\n)");
+    s
+}

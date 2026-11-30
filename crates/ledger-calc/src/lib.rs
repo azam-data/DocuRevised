@@ -9,6 +9,7 @@
 //! way out, and `-0` comes out as `0`. Rounding is half away from zero.
 
 mod engine;
+pub mod show;
 
 use std::collections::{BTreeMap, HashMap};
 

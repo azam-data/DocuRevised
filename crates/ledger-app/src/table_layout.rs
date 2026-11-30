@@ -4,13 +4,12 @@
 //! this for both drawing and hit testing.
 
 use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2};
-use ledger_calc::Value;
-use ledger_model::{Borders, CellInput, ColId, HAlign, RowId, Shading, Table, TableKind};
+use ledger_calc::show;
+use ledger_model::{Borders, CellInput, ColId, HAlign, RowId, Shading, Table};
 
 use crate::col_width::{column_widths, drag, fit_scale};
 use crate::doc_view::{FAINT, INK};
 use crate::session::Session;
-use crate::table_edit::parse_input;
 
 const HEADER_BG: Color32 = Color32::from_gray(232);
 const BAND_BG: Color32 = Color32::from_gray(246);
@@ -231,11 +230,8 @@ fn natural_widths(ui: &Ui, t: &Table, session: &Session, spans: &[(usize, usize,
         .collect()
 }
 
-/// A cell's shown text, alignment and colour. Automatic alignment: header rows
-/// and merged cells centred, numbers right (in presentation tables, text that
-/// reads as a number too), everything else left. A column's own alignment wins
-/// except for merged cells. A formula shows its value; a text result goes left,
-/// an error is red. With Show formulas on, formulas show as typed, on the left.
+/// A cell's shown text, alignment and colour (see `ledger_calc::show::cell_align`).
+/// With Show formulas on, formulas show as typed, on the left.
 pub(crate) fn cell_look(
     t: &Table,
     session: &Session,
@@ -244,27 +240,11 @@ pub(crate) fn cell_look(
     input: &CellInput,
     merged: bool,
 ) -> (String, HAlign, Color32) {
-    let col = &t.columns[c];
+    let (row, col) = (t.rows[r], t.columns[c].id);
     let calc = session.calc();
-    let text = session.cell_text(t, t.rows[r], col.id, input);
+    let text = session.cell_text(t, row, col, input);
     let as_text = session.show_formulas && matches!(input, CellInput::Formula(_));
-    let numeric = !as_text && match input {
-        CellInput::Number(_) | CellInput::Date(_) | CellInput::Bool(_) => true,
-        CellInput::Formula(_) => !matches!(calc.value(t.id, t.rows[r], col.id), Some(Value::Text(_)) | None),
-        CellInput::Text(s) => {
-            t.kind == TableKind::Presentation
-                && matches!(parse_input(s, TableKind::Computational), Some(CellInput::Number(_)))
-        }
-        CellInput::Blank => false,
-    };
-    let auto = if merged || r < t.header_rows as usize {
-        HAlign::Center
-    } else if numeric {
-        HAlign::Right
-    } else {
-        HAlign::Left
-    };
-    let align = if merged { HAlign::Center } else if as_text { HAlign::Left } else { col.align.unwrap_or(auto) };
-    let error = !as_text && matches!(calc.value(t.id, t.rows[r], col.id), Some(Value::Error(_)));
+    let align = if as_text && !merged { HAlign::Left } else { show::cell_align(calc, t, r, c, input, merged) };
+    let error = !as_text && show::is_error(calc, t.id, row, col);
     (text, align, if error { ERROR_INK } else { INK })
 }
