@@ -12,6 +12,7 @@
 //!
 //! Compiling the source is not done here yet; the preview pane brings Typst in.
 
+mod compile;
 mod table;
 mod text;
 
@@ -20,6 +21,7 @@ use std::fmt::Write as _;
 use ledger_calc::Calc;
 use ledger_model::{Alignment, Block, BlockKind, Document, PageSetup, Paper};
 
+pub use compile::{BlockPos, Compiler, PageImage, Rendered};
 pub use text::str_lit;
 
 /// The helpers every generated document starts with.

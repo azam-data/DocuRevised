@@ -11,6 +11,7 @@ mod formula_bar;
 pub mod formula_edit;
 mod grid;
 pub mod number_format;
+pub mod preview;
 pub mod rich;
 pub mod session;
 pub mod table_edit;

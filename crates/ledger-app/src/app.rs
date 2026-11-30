@@ -121,6 +121,7 @@ pub struct LedgerApp {
     /// Set once the user has agreed to close, so the close request is not stopped again.
     quitting: bool,
     last_title: String,
+    pub preview: crate::preview::Preview,
 }
 
 impl LedgerApp {
@@ -133,6 +134,7 @@ impl LedgerApp {
             dialog: None,
             quitting: false,
             last_title: String::new(),
+            preview: Default::default(),
         }
     }
 
@@ -154,6 +156,12 @@ impl LedgerApp {
         egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui, &mut actions));
         egui::Panel::top("formula_bar").show(ui, |ui| crate::formula_bar::show(ui, &mut self.session, &mut self.editor));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
+        self.preview.update(&ctx, &self.session);
+        if self.preview.open {
+            egui::Panel::right("preview").resizable(true).default_size(420.0).show(ui, |ui| {
+                self.preview.show(ui, &self.session, &mut self.editor)
+            });
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(ui.visuals().extreme_bg_color))
             .show(ui, |ui| doc_view::show(ui, &mut self.session, &mut self.editor));
@@ -274,6 +282,10 @@ impl LedgerApp {
                 item(ui, "Zoom out", Action::ZoomOut, true, actions);
                 item(ui, "Actual size (100%)", Action::ZoomReset, true, actions);
                 ui.separator();
+                if ui.checkbox(&mut self.preview.open.clone(), "Page preview").clicked() {
+                    self.preview.toggle();
+                    ui.close();
+                }
                 if ui.checkbox(&mut self.session.show_formulas.clone(), "Show formulas").clicked() {
                     actions.push(Action::ShowFormulas);
                     ui.close();

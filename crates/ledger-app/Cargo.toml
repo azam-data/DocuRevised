@@ -12,6 +12,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 eframe = "0.37.0"
 ttf-parser = "0.25.1"
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
+ledger-layout = { path = "../ledger-layout" }
 ledger-calc = { path = "../ledger-calc" }
 ledger-io = { path = "../ledger-io" }
 ledger-model = { path = "../ledger-model" }

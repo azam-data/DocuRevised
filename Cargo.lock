@@ -2638,6 +2638,7 @@ dependencies = [
  "egui_kittest",
  "ledger-calc",
  "ledger-io",
+ "ledger-layout",
  "ledger-model",
  "ledger-numfmt",
  "rfd",
@@ -2677,6 +2678,11 @@ dependencies = [
  "chrono",
  "ledger-calc",
  "ledger-model",
+ "typst",
+ "typst-kit",
+ "typst-layout",
+ "typst-pdf",
+ "typst-render",
 ]
 
 [[package]]

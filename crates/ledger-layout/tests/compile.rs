@@ -1,0 +1,24 @@
+//! P4-S2: the generated source compiles with Typst and reports block positions.
+use ledger_calc::Calc;
+use ledger_layout::{Compiler, typst_source};
+use ledger_model::{BlockKind, sample};
+
+#[test]
+fn sample_renders_pages_with_block_positions() {
+    let doc = sample::document();
+    let calc = Calc::new(&doc);
+    let c = Compiler::new();
+    let r = c.render(&typst_source(&doc, &calc), 1.0).expect("compiles");
+    assert!(!r.pages.is_empty());
+    assert!(r.pages[0].rgba.len() == r.pages[0].width_px * r.pages[0].height_px * 4);
+    let labelled = doc.blocks.iter().filter(|b| !matches!(b.kind, BlockKind::PageBreak)).count();
+    assert_eq!(r.blocks.len(), labelled, "every labelled block is found");
+    assert!(r.blocks.windows(2).all(|w| (w[0].page, w[0].y_pt) <= (w[1].page, w[1].y_pt)));
+}
+
+#[test]
+fn bad_source_is_an_error_not_a_panic() {
+    let c = Compiler::new();
+    assert!(c.render("#let x = ", 1.0).is_err());
+    assert!(c.pdf("#let x = ").is_err());
+}

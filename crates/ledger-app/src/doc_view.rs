@@ -46,6 +46,8 @@ pub struct EditorState {
     pub grid: Option<GridSel>,
     /// The last caret that was in a text block: where Insert > Field goes.
     pub last_text: Option<Caret>,
+    /// A block the editor should scroll into view (set by the preview pane).
+    pub scroll_to: Option<BlockId>,
     /// Whether the caret was on the first or last row of its block last frame.
     nav: Option<Nav>,
 }
@@ -177,6 +179,7 @@ fn blocks(ui: &mut Ui, session: &Session, ed: &mut EditorState, width: f32, ops:
     let families = DocFonts::get(ui.ctx());
     for block in session.doc.blocks.clone() {
         let id = block.id;
+        let top = ui.cursor().min.y;
         if let Some(tb) = TextBlock::of(&block.kind) {
             if let BlockType::Heading(_) = tb.kind {
                 ui.add_space(px(6.0));
@@ -199,6 +202,11 @@ fn blocks(ui: &mut Ui, session: &Session, ed: &mut EditorState, width: f32, ops:
             object_block(ui, session, ed, id, rect, ops);
         }
         ui.add_space(px(6.0));
+        if ed.scroll_to == Some(id) {
+            let r = Rect::from_min_max(egui::pos2(ui.max_rect().left(), top), egui::pos2(ui.max_rect().right(), ui.cursor().min.y));
+            ui.scroll_to_rect(r, Some(Align::Center));
+            ed.scroll_to = None;
+        }
     }
 }
 
