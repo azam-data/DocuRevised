@@ -82,6 +82,33 @@ fn page_setup_dialog_changes_the_page_and_is_undoable() {
 }
 
 #[test]
+fn dialogs_are_wide_and_move_by_dragging_the_title() {
+    let (mut h, _) = harness(Session::default());
+    menu(&mut h, "Format", "Page setup…");
+    let ok = h.get_by_label("OK").rect().center();
+    let title = h.get_by_label("Page setup").rect().center();
+    h.hover_at(title);
+    h.run();
+    h.drag_at(title);
+    h.run();
+    for step in 1..=4 {
+        h.hover_at(title + eframe::egui::vec2(-30.0, 20.0) * step as f32);
+        h.run();
+    }
+    h.drop_at(title + eframe::egui::vec2(-120.0, 80.0));
+    h.run();
+    h.run();
+    let moved = h.get_by_label("OK").rect().center() - ok;
+    assert!((moved.x + 120.0).abs() < 1.0 && (moved.y - 80.0).abs() < 1.0, "moved by {moved:?}");
+
+    h.get_by_label("Cancel").click();
+    h.run();
+    menu(&mut h, "Insert", "Table…");
+    let kind = h.get_by_label("Computational").rect();
+    assert!(kind.height() < 30.0, "the Kind choices do not wrap: {kind:?}");
+}
+
+#[test]
 fn cancel_leaves_the_page_unchanged() {
     let (mut h, _) = harness(Session::default());
     menu(&mut h, "Format", "Page setup…");

@@ -52,8 +52,7 @@ impl LedgerApp {
         match dialog {
             Dialog::PageSetup(draft) => {
                 let mut apply = false;
-                egui::Modal::new(egui::Id::unique("page_setup")).show(ctx, |ui| {
-                    ui.heading("Page setup");
+                crate::modal::show(ctx, "page_setup", "Page setup", |ui| {
                     page_setup_form(ui, draft);
                     let valid = draft.is_valid();
                     if !valid {
@@ -80,8 +79,7 @@ impl LedgerApp {
             Dialog::InsertTable(spec) => {
                 let mut apply = false;
                 let problem = self.session.table_name_problem(&spec.name, None);
-                egui::Modal::new(egui::Id::unique("insert_table")).show(ctx, |ui| {
-                    ui.heading("Insert table");
+                crate::modal::show(ctx, "insert_table", "Insert table", |ui| {
                     insert_table_form(ui, spec);
                     ok_cancel(ui, problem, &mut apply, &mut close);
                 });
@@ -97,8 +95,7 @@ impl LedgerApp {
                 let id = *id;
                 let problem = self.session.table_name_problem(&props.name, Some(id));
                 let was = self.session.table_props(id).map(|p| p.kind);
-                egui::Modal::new(egui::Id::unique("table_props")).show(ctx, |ui| {
-                    ui.heading("Table properties");
+                crate::modal::show(ctx, "table_props", "Table properties", |ui| {
                     table_props_form(ui, props);
                     if was == Some(TableKind::Computational) && props.kind == TableKind::Presentation {
                         ui.colored_label(
@@ -117,8 +114,7 @@ impl LedgerApp {
             }
             Dialog::TableStyle(id, style) => {
                 let mut apply = false;
-                egui::Modal::new(egui::Id::unique("table_style")).show(ctx, |ui| {
-                    ui.heading("Table style");
+                crate::modal::show(ctx, "table_style", "Table style", |ui| {
                     table_style_form(ui, style);
                     ok_cancel(ui, None, &mut apply, &mut close);
                 });
@@ -132,8 +128,7 @@ impl LedgerApp {
             Dialog::NumberFormat(draft) => {
                 let mut apply = false;
                 let problem = draft.problem();
-                egui::Modal::new(egui::Id::unique("number_format")).show(ctx, |ui| {
-                    ui.heading("Number format");
+                crate::modal::show(ctx, "number_format", "Number format", |ui| {
                     draft.form(ui);
                     ok_cancel(ui, problem, &mut apply, &mut close);
                 });
@@ -153,8 +148,7 @@ impl LedgerApp {
             Dialog::UnsavedChanges(next) => {
                 let next = *next;
                 let mut choice = None;
-                egui::Modal::new(egui::Id::unique("unsaved")).show(ctx, |ui| {
-                    ui.heading("Save changes?");
+                crate::modal::show(ctx, "unsaved", "Save changes?", |ui| {
                     ui.label("This document has changes that are not saved.");
                     ui.horizontal(|ui| {
                         if ui.button("Save").clicked() {
@@ -201,10 +195,11 @@ fn ok_cancel(ui: &mut Ui, problem: Option<String>, apply: &mut bool, close: &mut
 
 fn name_and_kind(ui: &mut Ui, name: &mut String, kind: &mut TableKind) {
     let label = ui.label("Table name");
-    ui.text_edit_singleline(name).labelled_by(label.id);
+    ui.add(egui::TextEdit::singleline(name).desired_width(220.0)).labelled_by(label.id);
     ui.end_row();
     ui.label("Kind");
     ui.vertical(|ui| {
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         ui.radio_value(kind, TableKind::Computational, "Computational")
             .on_hover_text("A live spreadsheet: numbers and formulas");
         ui.radio_value(kind, TableKind::Presentation, "Presentation")
@@ -263,6 +258,12 @@ fn table_style_form(ui: &mut Ui, style: &mut TableStyle) {
         let label = ui.label("Shading");
         let shading = [(Shading::Header, "Header rows"), (Shading::Banded, "Header and banded rows"), (Shading::None, "None")];
         pick(ui, "shading", &mut style.shading, &shading).labelled_by(label.id);
+        ui.end_row();
+        ui.label("Totals");
+        ui.vertical(|ui| {
+            ui.checkbox(&mut style.total_row, "Last row is a totals row (shaded, bold)");
+            ui.checkbox(&mut style.total_col, "Last column is a totals column (shaded, bold)");
+        });
         ui.end_row();
         let label = ui.label("Unit caption");
         let mut unit = style.unit.clone().unwrap_or_default();

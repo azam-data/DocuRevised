@@ -72,6 +72,9 @@ fn base_format(t: &Table, row: usize, col: usize, code: Option<&str>) -> Format 
     } else if t.style.shading == Shading::Banded && (row - t.header_rows as usize) % 2 == 1 {
         f = f.set_background_color(0xF5F5F5);
     }
+    if t.style.is_total(t.rows.len(), t.columns.len(), row, col) {
+        f = f.set_bold().set_background_color(0xD6D6D6);
+    }
     match t.style.borders {
         Borders::Grid => f = f.set_border(FormatBorder::Thin),
         Borders::Rows => f = f.set_border_bottom(if header { FormatBorder::Medium } else { FormatBorder::Hair }),

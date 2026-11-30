@@ -23,6 +23,7 @@ const TABLE_PT: f32 = 10.0;
 const FONT: &str = "Libertinus Serif";
 const BODY_HALF_PT: usize = 22;
 const HEADER_FILL: &str = "E7E6E6";
+const TOTAL_FILL: &str = "D6D6D6";
 const BAND_FILL: &str = "F2F2F2";
 const ERROR_COLOR: &str = "C00000";
 
@@ -207,7 +208,8 @@ fn word_table(calc: &Calc, t: &ModelTable, text_w: i32) -> Table {
                 HAlign::Right => AlignmentType::Right,
             };
             let mut run = Run::new().add_text(text).size(half_pt);
-            if r < header {
+            let total = t.style.is_total(t.rows.len(), t.columns.len(), r, c + n - 1);
+            if r < header || total {
                 run = run.bold();
             }
             if error {
@@ -220,12 +222,12 @@ fn word_table(calc: &Calc, t: &ModelTable, text_w: i32) -> Table {
             if n > 1 {
                 cell = cell.grid_span(n);
             }
-            let fill = match t.style.shading {
+            let fill = if total { Some(TOTAL_FILL) } else { match t.style.shading {
                 Shading::Header if r < header => Some(HEADER_FILL),
                 Shading::Banded if r < header => Some(HEADER_FILL),
                 Shading::Banded if (r - header.min(r)) % 2 == 1 => Some(BAND_FILL),
                 _ => None,
-            };
+            } };
             if let Some(f) = fill {
                 cell = cell.shading(docx_rs::Shading::new().shd_type(docx_rs::ShdType::Clear).fill(f));
             }

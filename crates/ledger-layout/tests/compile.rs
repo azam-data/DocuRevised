@@ -33,3 +33,16 @@ fn the_sample_chart_is_vector_in_the_pdf() {
     let has_image = pdf.windows(13).any(|w| w == b"/Subtype /Ima") || pdf.windows(13).any(|w| w == b"/Subtype/Imag");
     assert!(!has_image, "no raster image: the chart is drawn as paths and text");
 }
+
+#[test]
+fn totals_row_and_column_compile_and_are_in_the_source() {
+    let mut doc = sample::document();
+    for t in doc.tables.values_mut() {
+        t.style.total_row = true;
+        t.style.total_col = true;
+    }
+    let calc = Calc::new(&doc);
+    let src = typst_source(&doc, &calc);
+    assert!(src.contains("total-row: true") && src.contains("total-col: true"));
+    Compiler::new().render(&src, 1.0).expect("compiles with totals");
+}

@@ -147,6 +147,46 @@ fn range_fields(ui: &mut Ui, session: &Session, spec: &mut ChartSpec) {
     {
         std::mem::swap(&mut r.left, &mut r.right);
     }
+    skip_boxes(ui, t, &spec.range, &mut spec.skip_rows, &mut spec.skip_cols);
+}
+
+/// Tick the body rows and series columns of the range to draw. Unticked ones
+/// are left out, so rows A and C can make a chart without B.
+fn skip_boxes(ui: &mut Ui, t: &Table, r: &ledger_model::ChartRange, skip_rows: &mut Vec<ledger_model::RowId>, skip_cols: &mut Vec<ledger_model::ColId>) {
+    let (Some(r0), Some(r1), Some(c0), Some(c1)) =
+        (t.row_index(r.top), t.row_index(r.bottom), t.col_index(r.left), t.col_index(r.right))
+    else {
+        return;
+    };
+    let first_body = r0.max(t.header_rows as usize);
+    ui.label("Rows to include");
+    ui.horizontal_wrapped(|ui| {
+        for i in first_body..=r1 {
+            let id = t.rows[i];
+            let mut on = !skip_rows.contains(&id);
+            if ui.checkbox(&mut on, (i + 1).to_string()).changed() {
+                skip_rows.retain(|x| *x != id);
+                if !on {
+                    skip_rows.push(id);
+                }
+            }
+        }
+    });
+    ui.end_row();
+    ui.label("Series columns to include");
+    ui.horizontal_wrapped(|ui| {
+        for i in c0 + 1..=c1 {
+            let id = t.columns[i].id;
+            let mut on = !skip_cols.contains(&id);
+            if ui.checkbox(&mut on, col_letters(i)).changed() {
+                skip_cols.retain(|x| *x != id);
+                if !on {
+                    skip_cols.push(id);
+                }
+            }
+        }
+    });
+    ui.end_row();
 }
 
 /// Chart menu entries and what they do.
@@ -229,8 +269,7 @@ pub(crate) fn run(app: &mut LedgerApp, a: ChartAction) {
 /// Show the dialog; true when OK was pressed (the caller applies and closes).
 pub(crate) fn show(ctx: &egui::Context, draft: &mut ChartDraft, session: &Session, close: &mut bool) -> bool {
     let mut apply = false;
-    egui::Modal::new(egui::Id::unique("chart_dialog")).show(ctx, |ui| {
-        ui.heading("Chart");
+    crate::modal::show(ctx, "chart_dialog", "Chart", |ui| {
         draft.form(ui, session);
         let problem = draft.problem(session);
         if let Some(p) = &problem {
