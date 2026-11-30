@@ -36,7 +36,7 @@ cargo run -p ledger-app --release -- --sample
 | `ledger-app` | eframe/egui 0.37 shell; the only crate that knows egui | `app.rs` window, menus; `dialogs.rs` modal dialogs; `doc_view.rs` editor column; `session.rs` open document, undo, dirty state, `calc()` values synced after every change (no egui, unit-testable); `grid.rs` table grid editor (selection, keys, cell editor, border drag); `table_layout.rs` cell positions and painting; `col_width.rs` column widths (no egui); `table_edit.rs`, `table_style.rs`, `number_format.rs` table operations on `Session` (no egui); `formula_edit.rs` reference pointing, Show formulas, error notes (no egui); `formula_bar.rs` formula bar and click-to-reference; `toolbar.rs`; `preview.rs` preview pane (worker thread, debounce, click to block); `rich.rs` styled text <-> runs; `fonts.rs` Libertinus Serif |
 | `ledger-numfmt` | Excel-style number format codes, lakh/crore, zero as dash | `lib.rs`, golden tests |
 | `ledger-layout` | Document as Typst source (P4-S1); `compile.rs` `Compiler` renders pages, block positions and PDF (P4-S2) | `lib.rs` (`typst_source`), `compile.rs`, `prelude.typ` (`ledger-table` helper), `text.rs` (escaping, runs), `table.rs`, snapshots in `tests/snapshots/` |
-| Planned | `ledger-chart` (P5) | |
+| `ledger-chart` | `ChartSpec` + table range -> `ChartData` (categories, series, labels in cell formats) -> SVG: column, bar, line, pie, combo, stacked, second axis, limit line | `data.rs`, `scale.rs` (round ticks), `svg.rs`, tests in `tests/chart.rs` |
 
 Rules that hold everywhere:
 

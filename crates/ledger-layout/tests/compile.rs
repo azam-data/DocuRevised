@@ -22,3 +22,14 @@ fn bad_source_is_an_error_not_a_panic() {
     assert!(c.render("#let x = ", 1.0).is_err());
     assert!(c.pdf("#let x = ").is_err());
 }
+
+#[test]
+fn the_sample_chart_is_vector_in_the_pdf() {
+    let doc = sample::document();
+    let calc = Calc::new(&doc);
+    let src = typst_source(&doc, &calc);
+    assert!(src.contains("#ledger-chart(\"<svg "), "the chart block carries its SVG");
+    let pdf = Compiler::new().pdf(&src).expect("compiles");
+    let has_image = pdf.windows(13).any(|w| w == b"/Subtype /Ima") || pdf.windows(13).any(|w| w == b"/Subtype/Imag");
+    assert!(!has_image, "no raster image: the chart is drawn as paths and text");
+}

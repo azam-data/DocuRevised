@@ -2660,6 +2660,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ledger-chart"
+version = "0.1.0"
+dependencies = [
+ "ledger-calc",
+ "ledger-model",
+ "ledger-numfmt",
+ "usvg",
+]
+
+[[package]]
 name = "ledger-io"
 version = "0.1.0"
 dependencies = [
@@ -2677,6 +2687,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "ledger-calc",
+ "ledger-chart",
  "ledger-model",
  "typst",
  "typst-kit",

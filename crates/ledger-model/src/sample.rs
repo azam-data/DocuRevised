@@ -1,7 +1,7 @@
 //! A small document with every block type, used in tests and demos. Dummy data.
 
 use crate::{
-    Block, BlockKind, Borders, Cell, CellInput, ChartSpec, Column, Command, Document, History, Merge, Paragraph,
+    Block, BlockKind, Borders, Cell, CellInput, ChartKind, ChartRange, ChartSpec, Column, Command, Document, History, Merge, Paragraph,
     Run, Shading, Table, TableKind, TableStyle, TextStyle,
 };
 
@@ -49,17 +49,9 @@ pub fn document() -> Document {
     .unwrap();
 
     let chart = doc.ids.chart();
-    doc.charts.insert(
-        chart,
-        ChartSpec {
-            id: chart,
-            title: "Deposits by branch".into(),
-            kind: "column".into(),
-            table: tid,
-            rows: rows[1..3].to_vec(),
-            cols: vec![cols[0].id, cols[1].id],
-        },
-    );
+    let range = ChartRange { table: tid, top: rows[1], bottom: rows[2], left: cols[0].id, right: cols[1].id };
+    let spec = ChartSpec { data_labels: true, ..ChartSpec::new(chart, "Deposits by branch", ChartKind::Column, range) };
+    h.apply(&mut doc, Command::SetChart { id: chart, chart: Some(Box::new(spec)) }).unwrap();
     let chart_block = doc.ids.block();
     h.apply(
         &mut doc,

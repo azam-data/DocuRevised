@@ -3,8 +3,8 @@
 //! [`typst_source`] turns every block into Typst: page setup, headings and
 //! paragraphs with styled runs and live fields, tables through the prelude's
 //! `ledger-table` helper (fit-to-content or weighted widths, repeated header
-//! rows, merged header cells, borders, shading, unit caption), chart
-//! placeholders and page breaks. Every value arrives already formatted by
+//! rows, merged header cells, borders, shading, unit caption), charts as
+//! SVG from `ledger-chart` (P5-S1) and page breaks. Every value arrives already formatted by
 //! `ledger_calc::show`, the same functions the editor uses, so screen and print
 //! agree. All text goes into Typst as string literals, so nothing the user
 //! types is read as Typst markup. Each block carries a label `<b{id}>` so the
@@ -105,8 +105,11 @@ pub fn block_source(doc: &Document, calc: &Calc, block: &Block) -> String {
             _ => format!("// table {} is missing or empty", table.0),
         },
         BlockKind::Chart { chart } => {
-            let title = doc.charts.get(chart).map_or("missing", |c| c.title.as_str());
-            format!("#ledger-chart({}) {label}", str_lit(title))
+            let (svg, title) = match doc.charts.get(chart) {
+                Some(c) => (ledger_chart::chart_svg(doc, calc, c), c.title.as_str()),
+                None => (ledger_chart::message("Chart missing", ledger_chart::WIDTH, ledger_chart::HEIGHT), "missing"),
+            };
+            format!("#ledger-chart({}, {}) {label}", str_lit(&svg), str_lit(title))
         }
         BlockKind::PageBreak => "#pagebreak()".into(),
     };

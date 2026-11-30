@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::chart::ChartSpec;
 use crate::document::{Block, BlockKind, Document, PageSetup};
-use crate::ids::{BlockId, ColId, RowId, TableId};
+use crate::ids::{BlockId, ChartId, ColId, RowId, TableId};
 use crate::table::{Cell, Column, Merge, Table, TableKind, TableStyle};
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -55,6 +56,9 @@ pub enum Command {
     SetMerges { id: TableId, merges: Vec<Merge> },
     /// `None` clears the cell back to blank.
     SetCell { table: TableId, row: RowId, col: ColId, cell: Option<Cell> },
+    /// Puts, replaces (`Some`) or removes (`None`) a chart's spec. Its block is
+    /// inserted and removed separately.
+    SetChart { id: ChartId, chart: Option<Box<ChartSpec>> },
     /// Several commands as one undoable step, applied in order. If one fails,
     /// those already applied are undone and the document is unchanged.
     Batch(Vec<Command>),
@@ -164,6 +168,13 @@ impl Command {
                 t.kind = kind;
                 t.header_rows = header_rows;
                 old
+            }
+            SetChart { id, chart } => {
+                let old = match chart {
+                    Some(c) => doc.charts.insert(id, ChartSpec { id, ..*c }),
+                    None => doc.charts.remove(&id),
+                };
+                SetChart { id, chart: old.map(Box::new) }
             }
             SetTableStyle { id, style } => {
                 let t = table_mut(doc, id)?;

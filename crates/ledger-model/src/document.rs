@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::chart::ChartSpec;
 use crate::ids::{BlockId, ChartId, ColId, IdGen, RowId, TableId};
 use crate::table::Table;
 
@@ -169,17 +170,6 @@ pub struct Block {
     pub id: BlockId,
     #[serde(flatten)]
     pub kind: BlockKind,
-}
-
-/// Placeholder until Phase 5: what a chart shows and where its data comes from.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ChartSpec {
-    pub id: ChartId,
-    pub title: String,
-    pub kind: String,
-    pub table: TableId,
-    pub rows: Vec<RowId>,
-    pub cols: Vec<ColId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

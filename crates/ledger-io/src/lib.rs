@@ -18,9 +18,10 @@ use thiserror::Error;
 use zip::write::SimpleFileOptions;
 
 /// Format written by this build. 2: formulas store references by id (P3-S1).
-pub const FORMAT_VERSION: u32 = 2;
+/// 3: charts read a range by corner ids, with kind, titles, legend (P5-S1).
+pub const FORMAT_VERSION: u32 = 3;
 /// Oldest app format that can still read what this build writes.
-pub const MINIMUM_READER_VERSION: u32 = 2;
+pub const MINIMUM_READER_VERSION: u32 = 3;
 /// Oldest format this build can migrate from.
 const OLDEST_READABLE: u32 = 1;
 
