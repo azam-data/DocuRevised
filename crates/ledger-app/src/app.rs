@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use eframe::egui::{self, Align, Button, ComboBox, Key, KeyboardShortcut, Layout, Modifiers, RichText, Ui};
+use eframe::egui::{self, Align, Button, Key, KeyboardShortcut, Layout, Modifiers, RichText, Ui};
 use ledger_model::{Alignment, Paper};
 
 use crate::dialogs::Dialog;
@@ -66,6 +66,7 @@ pub enum Action {
     TableProperties,
     TableStyle,
     NumberFormat,
+    ShowFormulas,
     Table(TableAction),
 }
 
@@ -150,6 +151,7 @@ impl LedgerApp {
 
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui, &mut actions));
         egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui, &mut actions));
+        egui::Panel::top("formula_bar").show(ui, |ui| crate::formula_bar::show(ui, &mut self.session, &mut self.editor));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(ui.visuals().extreme_bg_color))
@@ -180,7 +182,7 @@ impl LedgerApp {
         })
     }
 
-    fn shortcut_text(ctx: &egui::Context, action: Action) -> String {
+    pub(crate) fn shortcut_text(ctx: &egui::Context, action: Action) -> String {
         SHORTCUTS
             .iter()
             .find(|(a, _, _)| *a == action)
@@ -268,81 +270,10 @@ impl LedgerApp {
                 item(ui, "Zoom in", Action::ZoomIn, true, actions);
                 item(ui, "Zoom out", Action::ZoomOut, true, actions);
                 item(ui, "Actual size (100%)", Action::ZoomReset, true, actions);
-            });
-        });
-    }
-
-    /// Block type, bold, italic, underline, alignment, and block commands.
-    fn toolbar(&mut self, ui: &mut Ui, actions: &mut Vec<Action>) {
-        let writable = !self.session.is_read_only();
-        let current = self.editor.current.filter(|_| writable);
-        let text = current.and_then(|c| match c {
-            Caret::Text { block, start, end } => Some((block, start, end, self.session.text_block(block)?)),
-            Caret::Block(_) => None,
-        });
-        let has = |prop: StyleProp| match &text {
-            Some((block, start, end, tb)) if start == end => {
-                let style = match self.editor.typing_style {
-                    Some((b, pos, style)) if b == *block && pos == *start => style,
-                    _ => tb.text.style_for_insert_at(*start),
-                };
-                prop.get(&style)
-            }
-            Some((_, start, end, tb)) => tb.text.all_have(*start, *end, prop),
-            None => false,
-        };
-        let (bold, italic, underline) = (has(StyleProp::Bold), has(StyleProp::Italic), has(StyleProp::Underline));
-        let ctx = ui.ctx().clone();
-        let tip = |name: &str, action| format!("{name} ({})", Self::shortcut_text(&ctx, action));
-        ui.horizontal(|ui| {
-            ui.add_enabled_ui(text.is_some(), |ui| {
-                let kind = text.as_ref().map(|t| t.3.kind);
-                let selected =
-                    BLOCK_TYPES.iter().find(|(_, _, k)| Some(*k) == kind).map(|t| t.0).unwrap_or("Paragraph");
-                let style_label = ui.label("Style");
-                ComboBox::from_id_salt("block_type")
-                    .width(110.0)
-                    .selected_text(selected)
-                    .show_ui(ui, |ui| {
-                        for (label, action, k) in BLOCK_TYPES {
-                            if ui.selectable_label(kind == Some(k), label).clicked() {
-                                actions.push(action);
-                            }
-                        }
-                    })
-                    .response
-                    .labelled_by(style_label.id);
                 ui.separator();
-                for (label, on, action, name) in [
-                    (RichText::new("B").strong(), bold, Action::Bold, "Bold"),
-                    (RichText::new("I").italics(), italic, Action::Italic, "Italic"),
-                    (RichText::new("U").underline(), underline, Action::Underline, "Underline"),
-                ] {
-                    if ui.add(Button::selectable(on, label)).on_hover_text(tip(name, action)).clicked() {
-                        actions.push(action);
-                    }
-                }
-                ui.separator();
-                let align = text.as_ref().map(|t| t.3.align);
-                for ((label, action, a), short) in ALIGNMENTS.into_iter().zip(["Left", "Center", "Right", "Justify"]) {
-                    if ui.add(Button::selectable(align == Some(a), short)).on_hover_text(tip(label, action)).clicked() {
-                        actions.push(action);
-                    }
-                }
-            });
-            ui.separator();
-            ui.add_enabled_ui(current.is_some(), |ui| {
-                if ui.button("Page break").on_hover_text(tip("Insert page break", Action::PageBreak)).clicked() {
-                    actions.push(Action::PageBreak);
-                }
-                if ui.button("Move up").on_hover_text(tip("Move block up", Action::MoveBlockUp)).clicked() {
-                    actions.push(Action::MoveBlockUp);
-                }
-                if ui.button("Move down").on_hover_text(tip("Move block down", Action::MoveBlockDown)).clicked() {
-                    actions.push(Action::MoveBlockDown);
-                }
-                if ui.button("Delete block").clicked() {
-                    actions.push(Action::DeleteBlock);
+                if ui.checkbox(&mut self.session.show_formulas.clone(), "Show formulas").clicked() {
+                    actions.push(Action::ShowFormulas);
+                    ui.close();
                 }
             });
         });
@@ -433,6 +364,7 @@ impl LedgerApp {
                 }
             }
             Action::Table(a) => grid::table_action(&mut self.session, &mut self.editor, a),
+            Action::ShowFormulas => self.session.show_formulas = !self.session.show_formulas,
             Action::ZoomIn => self.session.zoom_in(),
             Action::ZoomOut => self.session.zoom_out(),
             Action::ZoomReset => self.session.zoom_reset(),
@@ -611,14 +543,14 @@ impl eframe::App for LedgerApp {
 }
 
 /// Menu label, action and block type for each kind of text block.
-const BLOCK_TYPES: [(&str, Action, BlockType); 4] = [
+pub(crate) const BLOCK_TYPES: [(&str, Action, BlockType); 4] = [
     ("Paragraph", Action::Paragraph, BlockType::Paragraph),
     ("Heading 1", Action::Heading1, BlockType::Heading(1)),
     ("Heading 2", Action::Heading2, BlockType::Heading(2)),
     ("Heading 3", Action::Heading3, BlockType::Heading(3)),
 ];
 
-const ALIGNMENTS: [(&str, Action, Alignment); 4] = [
+pub(crate) const ALIGNMENTS: [(&str, Action, Alignment); 4] = [
     ("Align left", Action::AlignLeft, Alignment::Left),
     ("Align center", Action::AlignCenter, Alignment::Center),
     ("Align right", Action::AlignRight, Alignment::Right),
