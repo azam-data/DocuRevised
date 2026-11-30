@@ -229,8 +229,7 @@ pub(crate) fn run(app: &mut LedgerApp, a: ChartAction) {
 /// Show the dialog; true when OK was pressed (the caller applies and closes).
 pub(crate) fn show(ctx: &egui::Context, draft: &mut ChartDraft, session: &Session, close: &mut bool) -> bool {
     let mut apply = false;
-    egui::Modal::new(egui::Id::unique("chart_dialog")).show(ctx, |ui| {
-        ui.heading("Chart");
+    crate::modal::show(ctx, "chart_dialog", "Chart", |ui| {
         draft.form(ui, session);
         let problem = draft.problem(session);
         if let Some(p) = &problem {

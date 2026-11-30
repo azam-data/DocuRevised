@@ -6,18 +6,18 @@
 //! Shift+Tab move along the row, Enter or F2 edits the cell, typing replaces it,
 //! Delete clears the selection, Escape selects the whole table. With the whole
 //! table selected the block keys apply (Delete removes it) and F2 goes back to
-//! the cells. While editing: Enter, Tab and the up and down arrows store the
-//! text and move; Escape cancels. Dragging a border between two columns resizes
+//! the cells. Dragging across cells selects them. While editing, see
+//! `cell_editor` for the keys. Dragging a border between two columns resizes
 //! them (see `col_width`); where cells go and how they look is `table_layout`.
 
 use eframe::egui::{
-    self, Color32, CursorIcon, Event, EventFilter, FontId, Key, Modifiers, Rect, Sense, Stroke, TextEdit, Ui,
+    self, Color32, CursorIcon, Event, EventFilter, Key, Modifiers, Sense, Stroke, Ui,
 };
 use ledger_model::{BlockId, ColId, HAlign, RowId, Table, TableId};
 
 use crate::col_width::to_weights;
 use crate::formula_bar;
-use crate::doc_view::{EditorState, INK, Op, SELECTED, block_id, block_keys};
+use crate::doc_view::{EditorState, Op, SELECTED, block_id, block_keys};
 use crate::number_format::effective_format;
 use crate::session::{Caret, Session};
 use crate::table_edit::{cell_name, edit_text};
@@ -46,6 +46,8 @@ pub struct CellEdit {
     pub(crate) in_bar: bool,
     /// The reference the last click put in, so the next click replaces or extends it.
     pub(crate) pointed: Option<Pointed>,
+    /// Started by typing over the cell: Left and Right store it and move.
+    pub(crate) typed: bool,
 }
 
 /// A reference put into a formula by clicking a cell.
@@ -141,11 +143,11 @@ impl GridSel {
 
     pub(crate) fn start_edit(&mut self, text: String) {
         let (row, col) = (self.cursor.row, self.cursor.col);
-        self.editing = Some(CellEdit { text, row, col, focused: false, in_bar: false, pointed: None });
+        self.editing = Some(CellEdit { text, row, col, focused: false, in_bar: false, pointed: None, typed: false });
     }
 
     /// Stop editing, and send the typed text to be stored.
-    fn commit(&mut self, ops: &mut Vec<Op>) {
+    pub(crate) fn commit(&mut self, ops: &mut Vec<Op>) {
         if let Some(e) = self.editing.take() {
             ops.push(Op::Grid(GridOp::SetCell(self.table, e.row, e.col, e.text)));
         }
@@ -334,44 +336,23 @@ pub(crate) fn table_block(
     let editing = sel.as_ref().and_then(|g| g.editing.as_ref()).map(|e| (e.row, e.col));
     lay.paint(&painter, t, session, editing);
 
-    // Column borders: drag to resize. The preview is kept while dragging and
-    // stored as weights (one undo step) when the drag ends.
-    if !read_only {
-        for c in 0..t.columns.len().saturating_sub(1) {
-            let id = wid.with(("border", c));
-            let resp = ui.interact(lay.border_strip(c), id, Sense::drag());
-            let name = cell_name(0, c);
-            resp.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Resize column {}", &name[..name.len() - 1]))
-            });
-            if resp.hovered() || resp.dragged() {
-                ui.ctx().set_cursor_icon(CursorIcon::ResizeColumn);
-            }
-            if resp.dragged() {
-                let dx = resize.filter(|r| r.0 == c).map_or(0.0, |r| r.1) + resp.drag_delta().x;
-                ui.data_mut(|d| d.insert_temp(drag_id, (c, dx)));
-            }
-            if resp.drag_stopped() {
-                ui.data_mut(|d| d.remove::<(usize, f32)>(drag_id));
-                let weights = to_weights(&lay.widths()).into_iter().map(Some).collect();
-                ops.push(Op::Grid(GridOp::Weights(t.id, weights)));
-            }
-        }
-    }
-
-    // Mouse: click selects a cell, Shift+click extends, double-click edits.
+    // Mouse: click selects a cell, Shift+click or a drag extends, double-click edits.
     let shift = ui.input(|i| i.modifiers.shift);
+    let typing_any = sel.as_ref().or(ed.grid.as_ref()).is_some_and(|g| g.editing.is_some());
+    let mut dragging = false;
     for (r, &row) in t.rows.iter().enumerate() {
         for (c, col) in t.columns.iter().enumerate() {
             if lay.anchor(r, c) != (r, c) {
                 continue;
             }
-            let mut resp = ui.interact(cell_rect(r, c), cell_id(t.id, row, col.id), Sense::CLICK);
+            let mut resp = ui.interact(cell_rect(r, c), cell_id(t.id, row, col.id), Sense::click_and_drag());
+            dragging |= resp.dragged() && !typing_any;
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Cell, true, format!("Cell {}", cell_name(r, c))));
             if let Some(note) = session.error_note(t.id, row, col.id) {
                 resp = resp.on_hover_text(note);
             }
-            if !(resp.clicked() || resp.double_clicked()) {
+            let drag_start = resp.drag_started() && !typing_any && !shift;
+            if !(resp.clicked() || resp.double_clicked() || drag_start) {
                 continue;
             }
             if editing == Some((row, col.id)) {
@@ -413,6 +394,40 @@ pub(crate) fn table_block(
         }
     }
 
+    if dragging
+        && let Some(g) = sel.as_mut()
+        && let Some(p) = ui.input(|i| i.pointer.interact_pos())
+        && let Some((r, c)) = cell_at(&lay, t, p)
+        && g.cursor() != (r, c)
+    {
+        g.go(t, r, c, true);
+    }
+
+    // Column borders: drag to resize (after the cells, so a border is above them). The preview is kept while dragging and
+    // stored as weights (one undo step) when the drag ends.
+    if !read_only {
+        for c in 0..t.columns.len().saturating_sub(1) {
+            let id = wid.with(("border", c));
+            let resp = ui.interact(lay.border_strip(c), id, Sense::drag());
+            let name = cell_name(0, c);
+            resp.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Resize column {}", &name[..name.len() - 1]))
+            });
+            if resp.hovered() || resp.dragged() {
+                ui.ctx().set_cursor_icon(CursorIcon::ResizeColumn);
+            }
+            if resp.dragged() {
+                let dx = resize.filter(|r| r.0 == c).map_or(0.0, |r| r.1) + resp.drag_delta().x;
+                ui.data_mut(|d| d.insert_temp(drag_id, (c, dx)));
+            }
+            if resp.drag_stopped() {
+                ui.data_mut(|d| d.remove::<(usize, f32)>(drag_id));
+                let weights = to_weights(&lay.widths()).into_iter().map(Some).collect();
+                ops.push(Op::Grid(GridOp::Weights(t.id, weights)));
+            }
+        }
+    }
+
     // Selection.
     if ed.current == Some(Caret::Block(block)) {
         match &sel {
@@ -435,7 +450,7 @@ pub(crate) fn table_block(
     if let Some(g) = sel.as_mut()
         && g.editing.is_some()
     {
-        cell_editor(ui, g, t, wid, &cell_rect(g.cursor.r, g.cursor.c), size, pad, ops);
+        crate::cell_editor::show(ui, g, t, wid, &cell_rect(g.cursor.r, g.cursor.c), size, pad, ops);
     }
     if sel.is_some() {
         ed.grid = sel;
@@ -519,6 +534,9 @@ fn grid_keys(
             let (r, c) = lay.anchor(r, c);
             g.go(t, r, c, false);
             g.start_edit(typed);
+            if let Some(e) = g.editing.as_mut() {
+                e.typed = true;
+            }
         }
     }
     true
@@ -535,74 +553,9 @@ fn take_paste(ui: &mut Ui) -> Option<String> {
     })
 }
 
-/// The text box over the cell being edited.
-#[allow(clippy::too_many_arguments)]
-fn cell_editor(
-    ui: &mut Ui,
-    g: &mut GridSel,
-    t: &Table,
-    wid: egui::Id,
-    rect: &Rect,
-    size: f32,
-    pad: f32,
-    ops: &mut Vec<Op>,
-) {
-    let eid = editor_id();
-    if ui.memory(|m| m.has_focus(eid)) {
-        let key = |ui: &mut Ui, m: Modifiers, k: Key| ui.input_mut(|i| i.consume_key(m, k));
-        let (r, c) = (g.cursor.r, g.cursor.c);
-        let to = if key(ui, Modifiers::NONE, Key::Escape) {
-            g.editing = None;
-            Some((r, c))
-        } else if key(ui, Modifiers::SHIFT, Key::Tab) {
-            Some((r, c.saturating_sub(1)))
-        } else if key(ui, Modifiers::NONE, Key::Tab) {
-            Some((r, c + 1))
-        } else if key(ui, Modifiers::NONE, Key::Enter) || key(ui, Modifiers::NONE, Key::ArrowDown) {
-            Some((r + 1, c))
-        } else if key(ui, Modifiers::NONE, Key::ArrowUp) {
-            Some((r.saturating_sub(1), c))
-        } else {
-            None
-        };
-        if let Some((r, c)) = to {
-            g.commit(ops);
-            g.go(t, r, c, false);
-            ui.memory_mut(|m| m.request_focus(wid));
-            return;
-        }
-    }
-    let Some(e) = g.editing.as_mut() else {
-        return;
-    };
-    ui.painter().rect_filled(*rect, 0.0, Color32::WHITE);
-    if e.in_bar {
-        // Typed in the formula bar: the cell shows the text as it is typed.
-        let pos = rect.left_center() + egui::vec2(pad, 0.0);
-        let clip = ui.painter().with_clip_rect(rect.shrink(1.0));
-        clip.text(pos, egui::Align2::LEFT_CENTER, &e.text, FontId::proportional(size), INK);
-        return;
-    }
-    let resp = ui.put(
-        rect.shrink(2.0),
-        TextEdit::singleline(&mut e.text)
-            .id(eid)
-            .font(FontId::proportional(size))
-            .text_color(INK)
-            .frame(egui::Frame::NONE)
-            .margin(egui::Margin::symmetric((pad - 2.0).max(0.0) as i8, 0))
-            .align(egui::Align2::LEFT_CENTER)
-            .event_filter(EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true }),
-    );
-    ui.ctx().accesskit_node_builder(eid, |n| n.set_label("Cell editor"));
-    if !e.focused {
-        resp.request_focus();
-        e.focused = true;
-    } else if resp.lost_focus() {
-        if formula_bar::keeps_focus(ui.ctx(), e, eid) {
-            resp.request_focus();
-        } else {
-            g.commit(ops);
-        }
-    }
+/// The cell (display position of its top-left) under a point.
+fn cell_at(lay: &Layout, t: &Table, p: egui::Pos2) -> Option<(usize, usize)> {
+    (0..t.rows.len())
+        .flat_map(|r| (0..t.columns.len()).map(move |c| (r, c)))
+        .find(|&(r, c)| lay.anchor(r, c) == (r, c) && lay.shown_rect(r, c).contains(p))
 }

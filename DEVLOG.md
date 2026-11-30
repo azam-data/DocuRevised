@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · Fix: editor and window issues from the Windows trial
+
+Result: justified paragraphs justify in the editor too (egui `LayoutJob::justify`; PDF already did). Canvas around the page (editor and preview) is light sky blue (`doc_view::CANVAS`). Dialogs go through `modal.rs`: at least 380 px wide, Kind radios never wrap, and dragging the title moves the dialog (all dialogs, Page setup and Chart included). Cell editor moved to `cell_editor.rs`: Left/Right store and move when the edit started by typing (not for a formula); after F2, Enter, double-click or a click in the text they move the caret and leave only at the text edge; the shared text box starts with the caret at the end. Dragging across cells selects them (column borders are hit-tested above the cells).
+
+| Item | Result |
+| --- | --- |
+| Left/Right leave a typed cell; F2 keeps them for the caret | pass (`tables.rs`) |
+| Drag A2 to B3 selects the range | pass (`tables.rs`) |
+| Page setup moves by its title; Insert table radios on one line | pass (`ui.rs`) |
+| Justified paragraph and sky canvas | checked by screenshot |
+
 ## 2026-11-30 · Fix: Windows exe closed at once
 
 Result: portable `ledger.exe` died at start with 0xC0000005 (access violation) and no text; with `WGPU_BACKEND=dx12` it opened. Cause: wgpu's default adapter search also starts Vulkan, and the Intel Vulkan driver on the user's machine (Windows 11 26300) crashes. Fix: wgpu on Windows uses DX12 only (`WGPU_BACKEND` still overrides); OpenGL (eframe `glow`) is the fallback.

@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod chart_edit;
+mod cell_editor;
 mod chart_dialog;
 pub mod chart_view;
 pub mod col_width;
@@ -19,6 +20,7 @@ mod format_dialog;
 mod formula_bar;
 pub mod formula_edit;
 mod grid;
+mod modal;
 pub mod number_format;
 pub mod preview;
 pub mod rich;

@@ -335,7 +335,8 @@ fn table_properties_convert_to_presentation_after_a_warning() {
     h.get_by_label("Presentation").click();
     h.run();
     assert!(
-        h.query(by().predicate(|n| n.value().is_some_and(|l| l.starts_with("Every cell keeps its content")))).is_some(),
+        // The label, and the text runs it wraps into.
+        h.query_all(by().predicate(|n| n.value().is_some_and(|l| l.starts_with("Every cell keeps its content")))).next().is_some(),
         "warning shown"
     );
     h.get_by_label("OK").click();
@@ -347,4 +348,61 @@ fn table_properties_convert_to_presentation_after_a_warning() {
     menu(&mut h, "Edit", "Undo");
     assert_eq!(first_table(&h).unwrap().kind, TableKind::Computational);
     assert_eq!(at(&h, 1, 1), Some(CellInput::Number(12_345_678.9)));
+}
+
+#[test]
+fn left_and_right_leave_a_cell_like_a_spreadsheet() {
+    let mut h = harness(Session::with_document(ledger_model::sample::document()));
+    let cursor = |h: &Harness<'_, LedgerApp>| h.state().editor.grid.as_ref().map(|g| g.cursor());
+    h.query_all_by_label("Cell A2").next().unwrap().click();
+    h.run();
+    // Typed over the cell: Right stores the text and moves on, and so does Left.
+    typ(&mut h, "North");
+    key(&mut h, Modifiers::NONE, Key::ArrowRight);
+    assert_eq!(at(&h, 1, 0), Some(CellInput::Text("North".into())));
+    assert_eq!(cursor(&h), Some((1, 1)));
+    typ(&mut h, "5");
+    key(&mut h, Modifiers::NONE, Key::ArrowLeft);
+    assert_eq!(at(&h, 1, 1), Some(CellInput::Number(5.0)));
+    assert_eq!(cursor(&h), Some((1, 0)));
+
+    // F2 edits in place: Left moves the caret, and leaves only from the start.
+    key(&mut h, Modifiers::NONE, Key::F2);
+    for _ in 0.."North".len() {
+        key(&mut h, Modifiers::NONE, Key::ArrowLeft);
+        assert!(h.query_by_label("Cell editor").is_some(), "the caret moves inside the text");
+    }
+    key(&mut h, Modifiers::NONE, Key::ArrowRight);
+    key(&mut h, Modifiers::NONE, Key::ArrowLeft);
+    key(&mut h, Modifiers::NONE, Key::ArrowLeft);
+    assert!(h.query_by_label("Cell editor").is_none(), "Left at the start leaves the cell");
+    assert_eq!(cursor(&h), Some((1, 0)), "column A has nothing to its left");
+
+    // A typed formula keeps the arrows for its text.
+    key(&mut h, Modifiers::NONE, Key::ArrowRight);
+    typ(&mut h, "=1+2");
+    key(&mut h, Modifiers::NONE, Key::ArrowLeft);
+    assert!(h.query_by_label("Cell editor").is_some());
+}
+
+#[test]
+fn dragging_across_cells_selects_them() {
+    let mut h = harness(Session::with_document(ledger_model::sample::document()));
+    let from = h.query_all_by_label("Cell A2").next().unwrap().rect().center();
+    let to = h.query_all_by_label("Cell B3").next().unwrap().rect().center();
+    h.hover_at(from);
+    h.run();
+    h.drag_at(from);
+    h.run();
+    for step in 1..=4 {
+        h.hover_at(from + (to - from) * step as f32 / 4.0);
+        h.run();
+    }
+    h.drop_at(to);
+    h.run();
+    let g = h.state().editor.grid.clone().expect("a cell selection");
+    let t = first_table(&h).unwrap();
+    let (rows, cols) = g.selected(&t);
+    assert_eq!((rows, cols), (t.rows[1..=2].to_vec(), vec![t.columns[0].id, t.columns[1].id]));
+    assert_eq!(g.cursor(), (2, 1));
 }
