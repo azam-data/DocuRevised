@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use chrono::Datelike;
-use ledger_calc::{Calc, Value};
+use ledger_calc::{Calc, ErrorKind, Value};
 use ledger_chart::chart_data;
 use ledger_model::{
     Borders, CellInput, ChartKind, ChartSpec, Document, HAlign, Shading, Table, formula,
@@ -126,15 +126,17 @@ fn write_table(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table) -> Re
                 }
                 CellInput::Formula(stored) => {
                     let a1 = formula::to_a1(doc, t.id, stored);
-                    let mut fo = Formula::new(a1);
-                    match calc.value(t.id, row, col.id) {
-                        Some(Value::Number(n)) => fo = fo.set_result(format_result(*n)),
-                        Some(Value::Text(s)) => fo = fo.set_result(s.clone()),
-                        Some(Value::Bool(b)) => fo = fo.set_result(if *b { "TRUE" } else { "FALSE" }),
-                        Some(Value::Error(e)) => fo = fo.set_result(e.kind.code()),
-                        None => {}
+                    let value = calc.value(t.id, row, col.id);
+                    match excel_formula(&a1, value) {
+                        Some(fo) => {
+                            ws.write_formula_with_format(r32, c16, fo, &f)?;
+                        }
+                        // Excel rejects the whole file over one formula it cannot read, so an
+                        // unfinished formula goes out as the text the user typed.
+                        None => {
+                            ws.write_string_with_format(r32, c16, a1.trim(), &f)?;
+                        }
                     }
-                    ws.write_formula_with_format(r32, c16, fo, &f)?;
                 }
             }
         }
@@ -159,8 +161,68 @@ fn write_table(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table) -> Re
     Ok(())
 }
 
-fn format_result(n: f64) -> String {
-    n.to_string()
+/// The formula as Excel reads it, with its cached result, or `None` when it cannot be
+/// written as a formula: empty (`= `) or a syntax error (`=B2+`).
+fn excel_formula(a1: &str, value: Option<&Value>) -> Option<Formula> {
+    let body = a1.trim().trim_start_matches('=').trim();
+    if body.is_empty() || matches!(value, Some(Value::Error(e)) if e.kind == ErrorKind::Syntax) {
+        return None;
+    }
+    let mut fo = Formula::new(upper_functions(body));
+    match value {
+        Some(Value::Number(n)) if n.is_finite() => fo = fo.set_result(n.to_string()),
+        Some(Value::Bool(b)) => fo = fo.set_result(if *b { "TRUE" } else { "FALSE" }),
+        // Only Excel's own error codes; IronCalc's `#ERROR!` and the like go out as text.
+        Some(Value::Error(e)) => fo = fo.set_result(e.kind.code()),
+        // The writer guesses the result type from its text, so a text result that looks
+        // like a number or a boolean ("1e5", "NaN", "TRUE") is left for Excel to calculate.
+        Some(Value::Text(s)) if s.parse::<f64>().is_err() && s != "TRUE" && s != "FALSE" => fo = fo.set_result(s.clone()),
+        _ => {}
+    }
+    Some(fo)
+}
+
+/// Function names in upper case (`sum(` -> `SUM(`), as Excel stores them. Text in
+/// double quotes and quoted sheet names are left alone.
+fn upper_functions(f: &str) -> String {
+    let chars: Vec<char> = f.chars().collect();
+    let mut out = String::with_capacity(f.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '"' || c == '\'' {
+            let mut j = i + 1;
+            while j < chars.len() {
+                if chars[j] == c {
+                    if chars.get(j + 1) == Some(&c) {
+                        j += 2;
+                        continue;
+                    }
+                    break;
+                }
+                j += 1;
+            }
+            let end = (j + 1).min(chars.len());
+            out.extend(&chars[i..end]);
+            i = end;
+        } else if c.is_ascii_alphabetic() || c == '_' {
+            let mut j = i;
+            while j < chars.len() && (chars[j].is_ascii_alphanumeric() || chars[j] == '_' || chars[j] == '.') {
+                j += 1;
+            }
+            let word: String = chars[i..j].iter().collect();
+            if chars.get(j) == Some(&'(') {
+                out.push_str(&word.to_ascii_uppercase());
+            } else {
+                out.push_str(&word);
+            }
+            i = j;
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    out
 }
 
 fn build_chart(doc: &Document, calc: &Calc, spec: &ChartSpec, t: &Table) -> Option<Chart> {

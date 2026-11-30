@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · Fix: Excel "problem with some content", Word "Untitled" title
+
+Result: .xlsx export writes only formulas Excel can parse. An unfinished formula (`=B2+`, IronCalc `#ERROR!`) or an empty one goes out as its text; function names are upper case; a text result that looks like a number or boolean (`"1e5"`, `"TRUE"`) is not cached with the wrong type; sheet names that read as R1C1 references (`R2C3`, `C5`) are quoted in formulas. .docx export no longer writes the document name as a Title paragraph (the PDF never did).
+New `scripts/ooxml_validate.py`: checks an .xlsx against the ECMA-376 transitional schemas (lxml).
+
+| Item | Result |
+| --- | --- |
+| Sample + stress workbook (all chart kinds, 7 charts on one sheet, error formulas) pass the schemas | pass |
+| Unreadable formulas written as text (`tests/xlsx_export.rs`) | pass |
+| No title paragraph in .docx (`tests/docx.rs`) | pass |
+| Opens in real Excel without the repair prompt | not verified (no Excel here) |
+
+Findings: the user's own file was not available, so the formula fix is the likely cause, not a proven one; schema validation found nothing else. docx-rs output fails the strict WML schema (element order) but Word opens it.
+
 ## 2026-11-30 · Fix: editor and window issues from the Windows trial
 
 Result: justified paragraphs justify in the editor too (egui `LayoutJob::justify`; PDF already did). Canvas around the page (editor and preview) is light sky blue (`doc_view::CANVAS`). Dialogs go through `modal.rs`: at least 380 px wide, Kind radios never wrap, and dragging the title moves the dialog (all dialogs, Page setup and Chart included). Cell editor moved to `cell_editor.rs`: Left/Right store and move when the edit started by typing (not for a formula); after F2, Enter, double-click or a click in the text they move the caret and leave only at the text edge; the shared text box starts with the caret at the end. Dragging across cells selects them (column borders are hit-tested above the cells).
