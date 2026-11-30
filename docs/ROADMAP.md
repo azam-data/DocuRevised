@@ -22,6 +22,8 @@ As of 2026-11-30. Phases 0 to 6 are done (see `DEVLOG.md`). This file replaces t
 - **D5 Editing on the page.** The owner edits directly on the rendered pages, as in Word. The block column goes. The speed measurements in P8-S1 and P8-S2 are a risk check, not a decision gate: if typing is too slow they choose the fix (see Risks), they do not reopen the choice.
 - **D6 LaTeX export, LaTeX-compatible formatting.** A `.tex` export that compiles with XeLaTeX (LuaLaTeX also works) and gives the same document. Model constraints are below.
 - **D7 PDF text keeps table layout.** Text extracted from an exported PDF keeps each table row on one line with columns aligned. `pdftotext -layout` works from glyph positions only (it ignores PDF tags), so this is met three ways: a table layout that extracts cleanly, the PDF's table tags for readers that use them, and the table data attached inside the PDF (Phase 10).
+- **D8 HTML templates import directly.** A template designed in HTML and CSS imports into Ledger looking as it does in a browser, within the D6 rules. Ledger reads the CSS itself (a real cascade), unlike Word, which drops most CSS on import; that is why such templates look poor in Word.
+- **D9 Markdown out.** File > Export Markdown writes a readable `.md`. As an option, the PDF also carries the document as Markdown, so a plain-text view of the PDF reads as a Markdown document (Phase 10).
 - **Priorities from the owner's answers.** Colleagues rarely edit Word files (Word export fidelity is low priority, PDF is high). Each month starts from last month's file (roll-forward, data refresh and the one-time Word import matter). Workbooks vary widely, so formula work covers the whole common Excel library, checked by a coverage suite.
 
 ### LaTeX compatibility rules (D6)
@@ -76,6 +78,7 @@ Priority: **Must** = a report cannot be finished or trusted without it; **Should
 | Captions with numbering, cross-references, footnotes, table of contents | none | Should | P9 |
 | Spell check | none | Should | P16 |
 | Open .docx (one-time move of the current Word report) | none | Must | P12 |
+| Import an HTML/CSS template with browser-like fidelity | none | Should | P12 |
 | Comments, track changes, collaboration | none | out of scope | |
 
 ### Against Excel, and finance report tools
@@ -99,8 +102,9 @@ Priority: **Must** = a report cannot be finished or trusted without it; **Should
 
 | Output | Today | Need | Phase |
 | --- | --- | --- | --- |
-| PDF | looks right, tagged by default | Tables survive `pdftotext -layout`; table data attached; title, language, alt text; PDF/A and PDF/UA options. Encryption: not in typst-pdf (see Risks) | P10 |
+| PDF | looks right, tagged by default | Tables survive `pdftotext -layout`; table data attached; title, language, alt text; PDF/A and PDF/UA options; optional Markdown text layer and attached `.md`. Encryption: not in typst-pdf (see Risks) | P10 |
 | LaTeX | none | `.tex` + chart PDFs that compile with XeLaTeX to the same document | P13 |
+| Markdown | none | `.md` with GitHub-style tables and chart images; optional Markdown text inside the PDF | P13, P10 |
 | Excel | native charts, formulas, schema-valid | opens in Excel without repair; recalculated values equal Ledger's | P14 |
 | Word | readable, charts as pictures | styles, lists, sections, header/footer; enough for occasional editing | P14 |
 
@@ -117,7 +121,7 @@ Priority: **Must** = a report cannot be finished or trusted without it; **Should
 
 ## Phases and sessions
 
-Model per session: **Sonnet** unless marked **Opus**. Every Opus session needs the owner's yes first (standing rule); the reason is given with it. 49 sessions in total, 5 of them Opus.
+Model per session: **Sonnet** unless marked **Opus**. Every Opus session needs the owner's yes first (standing rule); the reason is given with it. 54 sessions in total, 5 of them Opus. A clickable UI prototype of the finished app is being made in a separate thread to show where these sessions lead.
 
 ### Phase 7: Never lose work (4 sessions)
 
@@ -153,10 +157,16 @@ Each feature lands in the model, Typst output, page editor and the .docx export 
 - **P9-S8 Finance checks and display units.** Check cells (a cell marked "check" must be zero, shown green or red); footing check option on totals (sum of rounded values against the rounded total); export warns, with a list and click-to-go, when any check fails, an error is shown or a roll-forward input is blank. Display unit per table and per document (absolute, thousand, million, lakh, crore) that scales shown values only and updates the unit caption.
 - **P9-S9 Templates and find/replace.** `.ldgt` template (styles, page setup, sections, placeholder blocks); New from template; a "Monthly board memo" template from the reference layout with made-up content and a memo header block. Find and replace across text, captions and typed cell inputs (never calculated values).
 
-### Phase 10: PDF fidelity (2 sessions)
+### Phase 10: PDF fidelity (3 sessions)
 
 - **P10-S1 Table text in extracted PDF (D7).** Goal: `pdftotext -layout` prints each table row on one line, cells in column order, columns separated by at least two spaces and aligned across rows, numbers intact. Check what breaks today on the sample (wrapped cells, merged headers, tight columns, ligatures); fix in `prelude.typ` (minimum column gap, no hyphenation or ligatures in cells, no wrapping in numeric columns). Wrapped text cells will still break across lines, so as the guaranteed path: attach each table as CSV inside the PDF (Typst `pdf.attach`) and add File > Export text (the document as plain text with aligned tables). Golden tests: `pdftotext -layout` output of fixture reports under `crates/ledger-layout/tests/pdftext/`, compared in CI (poppler-utils). Copy from Edge, Acrobat Reader and SumatraPDF checked by hand once.
 - **P10-S2 Tagged PDF and standards.** The PDF is already tagged; check and enrich it: document title and language, header rows as TH (check merged headers), alt text for charts and images from caption or title, bookmarks from headings. Export dialog options: PDF/A-2b (archiving; PDF/A-3 if tables are attached), PDF/UA-1 (accessibility), page range. Tests: structure tree golden (`pdfinfo -struct-text` or `pikepdf`) and veraPDF in CI if it installs cleanly.
+- **P10-S3 Markdown inside the PDF (D9).** Export option "Markdown text layer", off by default, in two parts:
+  - Always (when on): the Markdown export (P13-S4) attached to the PDF as `report.md` next to the table CSVs. Exact and safe, but plain text viewers do not show attachments (`pdfdetach` and most PDF readers do).
+  - The text layer: invisible Markdown markers drawn at their place on the page in transparent text, so extraction reads `# Heading`, `- item`, `**bold**`, and tables as `| cell | cell |` with an invisible `|---|` row in the gap under the header. The markers are tagged as artifacts so screen readers and the PDF's structure tree skip them. This combines with D7: the pipes make `pdftotext -layout` columns clearer, not worse.
+  - Rejected: `ActualText` replacement (screen readers would read the markers, which breaks PDF/UA) and a second invisible copy of the whole text (doubles everything on copy).
+  - Trade-offs: copying text from a PDF reader also copies the markers; a page reflowed by a reader may show stray pipes. That is why it is an option.
+  - Tests: `pdftotext` and `pdftotext -layout` goldens of the sample with the option on, checked to be valid Markdown (parsed with `pulldown-cmark` back to the same headings, lists and table cells); the structure tree golden is unchanged by the option; copy from Edge and Acrobat checked by hand once.
 
 ### Phase 11: Spreadsheet depth (7 sessions)
 
@@ -170,18 +180,21 @@ IronCalc 0.9.1 already implements most of the Excel library, so the work is veri
 - **P11-S6 Spreadsheet editing.** Fill down/right, copy/paste of formulas with relative adjustment, sort rows (totals row stays), named ranges usable in formulas and fields, whole-column references. (Calc sync without a full workbook reload moves to P15-S2.)
 - **P11-S7 Conditional formatting.** Rules per range (negative red or in brackets, above/below a number or a limit cell, between); check whether IronCalc's conditional-formatting module can evaluate them; shown on screen, PDF, LaTeX (cell colour), .docx (direct formatting) and .xlsx (native rules).
 
-### Phase 12: Import and data refresh (4 sessions)
+### Phase 12: Import and data refresh (6 sessions)
 
 - **P12-S1 .docx import (one-time move of the current report).** Paragraphs and runs, styles mapped to Ledger styles, lists, tables as presentation tables with numbers detected so "make computational" works, images, sections, headers and footers, footnotes; anything outside the D6 rules (text boxes, wrapped images) becomes the nearest allowed form and is listed in an import report.
 - **P12-S2 .xlsx import, full.** Formulas (A1 to id references), cross-sheet references become cross-table references, number formats, merged header cells, column widths as weights, bold and shading; sheet chooser with a row range; import report of what was not brought in.
 - **P12-S3 Refresh data from a workbook.** A table keeps a saved link: workbook path pattern (for example `TB_*.xlsx`), sheet, range or a header row to match, and row/column mapping by label (not position, because the source layout shifts). Data > Refresh pulls this month's values into the input cells as one undo step, shows what changed, and lists rows or columns it could not match. Works with CSV too.
 - **P12-S4 Charts from Word and rich paste.** Embedded Word/Excel charts (chart XML with cached data) become a computational table plus a bound chart. Paste HTML from Word, Excel and browsers: styled text, lists and tables.
+- **P12-S5 HTML/CSS template import: styles and pages (D8).** File > Import HTML template reads an `.html` file with its CSS (linked, `<style>` and inline) using `html5ever`/`scraper` and `lightningcss`, computes the cascade per element, and turns it into a Ledger template: named styles from the computed styles of `h1`-`h4`, `p`, classes used on paragraphs; fonts (`@font-face` files shipped with the template are stored in it if their licence allows, otherwise the nearest bundled font), colours, sizes, spacing, alignment, borders; `@page` size and margins; `<header>`/`<footer>` as running header and footer; lists; images; a two-column `flex` or `grid` row becomes a two-column row block.
+- **P12-S6 HTML templates: tables, placeholders and the import report.** Tables with `thead`, `colspan` in header rows, cell backgrounds, borders and column widths (to weights); placeholders that make the template live: `{{field}}` text for document fields (title, report date, any named cell), `data-ledger-table="Deposits"` on a table to bind it to a computational table, `data-ledger-chart` for charts. Anything outside D6 (absolute positioning, floats with wrap, gradients, shadows, more than two columns) becomes the nearest allowed form and is listed in the import report. Test: a set of sample templates rendered by the pre-installed Chromium and by Ledger to PNG; a pixel-difference score per page is tracked (not an exact match) and a side-by-side image attached to the PR.
 
-### Phase 13: LaTeX export (3 sessions)
+### Phase 13: LaTeX and Markdown export (4 sessions)
 
 - **P13-S1 Text, structure and pages.** `ledger-latex` crate (no egui); File > Export LaTeX writes a folder: `report.tex`, `figures/` and a README with the compile command (`xelatex report.tex`, run twice for references). Preamble from the document's styles (a macro per style), `fontspec` with the document fonts, `geometry` per section, `pdflscape`, `fancyhdr`, `enumitem`, footnotes, `\label`/`\ref`, TOC, lists of tables and figures, watermark, `hyperref`. Escaping of `\ & % $ # _ { } ~ ^`. Readable source with a comment marking each block.
 - **P13-S2 Tables and charts.** `xltabular` with `p{..}` columns at the widths Typst measured or `X` columns at weight ratios, repeated header rows, `\multicolumn` for merged headers, `colortbl` shading, rules from border presets, totals row, unit caption and notes, numbers as shown values; charts and images as one-page PDFs compiled by Typst in `figures/`; two-column rows as `minipage`s.
 - **P13-S3 Compile check in CI.** CI compiles the exported sample and a stress document with XeLaTeX (Tectonic, which runs XeTeX, with its package cache kept between runs; or TeX Live from apt if Tectonic's downloads are blocked). Fails on any LaTeX error or overfull table. Same page count as the Typst PDF is not required; same `pdftotext -layout` table rows are.
+- **P13-S4 Markdown export (D9).** File > Export Markdown writes `report.md` and `report_files/` (GitHub-flavoured Markdown). Headings `#`, bold and italic, underline as `<u>` (option: drop), lists, footnotes `[^1]`, links and cross-references as anchor links ("Table 3"), TOC as a list of links, page breaks dropped. Tables as pipe tables with shown values (formats and display units applied, never formulas), numbers right-aligned (`---:`), columns padded so the raw file reads as aligned text, merged header cells flattened into the column header ("Outflow / Week 1"), totals row in bold, unit caption and notes as an italic line. Charts and images as PNG files with alt text; fields as their current text. Test: golden `.md` of the sample, parsed back with `pulldown-cmark` to the same structure.
 
 ### Phase 14: Excel and Word export completeness (3 sessions)
 
@@ -219,8 +232,8 @@ Lower priority than PDF: colleagues rarely edit Word files.
 | 3 | P10-S1 PDF table text, then P8-S6 to P8-S8 | The on-page table overlay is built on the final table layout |
 | 4 | P9 Structure and monthly cycle | Styles, sections, roll-forward, checks: the monthly report needs them |
 | 5 | P12-S1 Word import, P12-S3 data refresh | Move the current report in once; then each month's numbers come in without retyping |
-| 6 | P10-S2 Tagged PDF and standards | PDF is what readers get; cheap once structure exists |
-| 7 | P13 LaTeX export | Needs P9's structure; D6 rules keep it cheap |
+| 6 | P10-S2, P10-S3 Tagged PDF, standards, Markdown layer | PDF is what readers get; the Markdown layer needs P13-S4 first |
+| 7 | P13 LaTeX and Markdown export, P12-S5/S6 HTML templates | Need P9's structure (styles, sections, lists, images); D6 rules keep them cheap |
 | 8 | P12-S2, P12-S4, P15 Performance | P15-S2 once features settle; P8-S1 already gives early numbers |
 | 9 | P14 Word/Excel completeness | Rarely edited by others |
 | 10 | P16, P17 | Before others use it beyond the owner |
@@ -234,6 +247,8 @@ Lower priority than PDF: colleagues rarely edit Word files.
 | Layout | Typst source snapshots; page count and block positions; a few pages compared to reference PNGs with a pixel tolerance | `ledger-layout/tests` |
 | PDF text | `pdftotext -layout` goldens per fixture report (D7); attached CSVs equal the table values; structure tree goldens | `ledger-layout/tests/pdftext` |
 | LaTeX | Exported sample and stress document compile with XeLaTeX in CI; same table text as the Typst PDF | `ledger-latex/tests` |
+| Markdown | Golden `.md`; parsed back with `pulldown-cmark` to the same structure; same check on text extracted from a PDF with the Markdown layer | `ledger-markdown/tests`, `ledger-layout/tests/pdftext` |
+| HTML templates | Sample templates rendered by Chromium and by Ledger; pixel-difference score tracked per page | `ledger-app/tests/html_import` |
 | UI | `egui_kittest` by accessible name, including the page editor's AccessKit nodes; logic in `Session` so most tests need no window | `ledger-app/tests` |
 | Files | Fixture corpus per format version; fuzzed loader never panics; save failure paths | `ledger-io/tests`, `fuzz/` |
 | Interop | Round trips (ldg to xlsx to ldg, ldg to docx to ldg); OOXML schema check; LibreOffice headless; real-Office script on the owner's PC before each release | `ledger-app/tests`, `scripts/` |
@@ -258,15 +273,18 @@ The 7 prototype finish-line tests from the spec stay in the suite and are the fi
 | No PDF encryption or password in typst-pdf | Cannot password-protect a PDF from Ledger | State it in the export dialog; open question 4 |
 | Cache bugs show stale numbers | Wrong figures in a board memo | Debug-build comparison against a full rebuild |
 | .docx import long tail | Imported report looks off | One-time move only; import report lists everything changed |
+| HTML templates use CSS that D6 does not allow (flex layouts, absolute positions, gradients) | Imported template looks different from the browser | Nearest allowed form plus an import report; open question 9 decides whether to widen D6 |
+| Markdown text layer confuses copy-paste or reader reflow | Stray `#` and `|` when copying from a PDF reader | Off by default; markers tagged as artifacts; attached `.md` is the exact copy |
 | Scope creep toward a full Word clone | Never stable | Out-of-scope list; D6 rules; each phase has a finish line |
 
 ## Open questions for the owner
 
 1. **Bangla:** is Bangla text or digits needed anywhere in reports? It affects fonts, the LaTeX engine and number formats.
 2. **LaTeX use:** is the `.tex` for someone to edit by hand, for a journal or system that requires LaTeX (a specific class?), or for archiving? Which engine do its readers use (XeLaTeX is the plan)?
-3. **PDF text:** which tool reads text out of the PDF (a text viewer after `pdftotext`, copy from Adobe Reader, a bank system that parses PDFs)? The tests should match it.
+3. **PDF text:** which tool reads text out of the PDF (a text viewer after `pdftotext`, copy from Adobe Reader, a bank system that parses PDFs)? Should the Markdown text layer be on by default for you, given that copying from a PDF reader then also copies `#` and `|`?
 4. **PDF standards and security:** do reports need PDF/A for archiving, or a password? Password protection would need a separate tool after export.
 5. **Monthly data:** where do each month's numbers come from (trial balance export, a fixed workbook, a system CSV)? This shapes the refresh mapping in P12-S3.
 6. **Roll-forward:** besides input cells, should commentary text or chart titles be flagged for review each month?
 7. **Platforms and signing:** is Windows enough for now? Is a paid code-signing certificate acceptable, or do unsigned portable builds stay?
 8. **Others using it:** will colleagues install Ledger (raises P16/P17 and IT approval questions), or is it for you alone for now?
+9. **HTML templates:** where do they come from (bought or downloaded, made by a designer, made with an AI tool)? If one relies on layouts D6 does not allow (three columns, text wrapped round pictures), should D6 widen for templates, at the cost of a less clean LaTeX export?
