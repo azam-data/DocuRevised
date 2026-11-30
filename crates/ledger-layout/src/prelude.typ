@@ -48,6 +48,8 @@
   borders: "grid",
   shading: "header",
   unit: none,
+  total-row: false,
+  total-col: false,
 ) = layout(avail => {
   let n = widths.len()
   let nrows = rows.len()
@@ -68,15 +70,23 @@
   }
   let cols = ledger-widths(widths, natural(fs), avail.width)
   let aligns = (l: left, c: center, r: right)
-  let mk(c) = table.cell(
+  let mk(c, bold) = table.cell(
     colspan: span(c),
     align: aligns.at(c.at(1)) + horizon,
-    if c.at(3, default: false) { text(fill: ledger-error, c.at(0)) } else { c.at(0) },
+    {
+      let body = if c.at(3, default: false) { text(fill: ledger-error, c.at(0)) } else { c.at(0) }
+      if bold { strong(body) } else { body }
+    },
   )
-  let cells(r) = r.filter(c => c != none).map(mk)
+  // A cell is bold in a totals row or column (the last one).
+  let cells(r, y) = {
+    let last = r.len() - 1
+    r.enumerate().filter(((i, c)) => c != none).map(((i, c)) => mk(c, (total-row and y == nrows - 1) or (total-col and i == last)))
+  }
   let heavy = header > 0 and header < nrows and borders != "none"
-  let head = rows.slice(0, calc.min(header, nrows)).map(cells).flatten()
-  let body = rows.slice(calc.min(header, nrows)).map(cells).flatten()
+  let hn = calc.min(header, nrows)
+  let head = rows.slice(0, hn).enumerate().map(((y, r)) => cells(r, y)).flatten()
+  let body = rows.slice(hn).enumerate().map(((y, r)) => cells(r, y + hn)).flatten()
   let stroke = if borders == "grid" { ledger-line } else if borders == "rows" { (x, y) => (y: ledger-line) } else { none }
   let frame = if borders == "outline" {
     (
@@ -86,7 +96,13 @@
       table.hline(y: nrows, stroke: ledger-line),
     )
   } else { () }
-  let fill(x, y) = if shading != "none" and y < header { luma(232) } else if (
+  let total-lines = (
+    ..if total-row and nrows > 1 { (table.hline(y: nrows - 1, stroke: ledger-heavy),) } else { () },
+    ..if total-col and n > 1 { (table.vline(x: n - 1, stroke: ledger-heavy),) } else { () },
+  )
+  let fill(x, y) = if (total-row and y == nrows - 1 and nrows > 1) or (total-col and x == n - 1 and n > 1) {
+    luma(214)
+  } else if shading != "none" and y < header { luma(232) } else if (
     shading == "banded" and y >= header and calc.rem(y - header, 2) == 1
   ) { luma(246) }
   if unit != none {
@@ -102,6 +118,7 @@
     } else { () },
     ..body,
     ..frame,
+    ..total-lines,
   ))
 })
 

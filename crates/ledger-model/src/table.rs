@@ -113,9 +113,21 @@ pub struct TableStyle {
     /// Caption above the table's right edge, for example "figures in million".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
+    /// The last row is a totals row: shaded darker than the header, bold, with
+    /// a heavy line above it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub total_row: bool,
+    /// The last column is a totals column: shaded, bold, heavy line on its left.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub total_col: bool,
 }
 
 impl TableStyle {
+    /// Is the cell at (`r`, `c`) in a totals row or column?
+    pub fn is_total(&self, nrows: usize, ncols: usize, r: usize, c: usize) -> bool {
+        (self.total_row && nrows > 1 && r + 1 == nrows) || (self.total_col && ncols > 1 && c + 1 == ncols)
+    }
+
     pub const MIN_FONT_PT: f32 = 7.0;
     pub const MAX_FONT_PT: f32 = 24.0;
 }

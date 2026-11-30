@@ -74,13 +74,17 @@ pub fn chart_data(doc: &Document, calc: &Calc, spec: &ChartSpec) -> Result<Chart
     let (r0, r1) = (r0.min(r1), r0.max(r1));
     let (c0, c1) = (c0.min(c1), c0.max(c1));
     let header = t.header_rows as usize;
-    let rows: Vec<_> = (r0.max(header)..=r1).map(|i| t.rows[i]).collect();
+    let rows: Vec<_> = (r0.max(header)..=r1).map(|i| t.rows[i]).filter(|id| !spec.skip_rows.contains(id)).collect();
     if rows.is_empty() || c1 == c0 {
         return Err(DataError::Empty);
     }
     let cat_col = t.columns[c0].id;
     let categories = rows.iter().map(|&row| cell_text(calc, t, row, cat_col)).collect();
-    let series_cols: Vec<ColId> = t.columns[c0 + 1..=c1].iter().map(|c| c.id).collect();
+    let series_cols: Vec<ColId> =
+        t.columns[c0 + 1..=c1].iter().map(|c| c.id).filter(|id| !spec.skip_cols.contains(id)).collect();
+    if series_cols.is_empty() {
+        return Err(DataError::Empty);
+    }
     let line_of = |i: usize, col: ColId| match spec.kind {
         ChartKind::Line => true,
         ChartKind::Combo if spec.line_series.is_empty() => i + 1 == series_cols.len() && series_cols.len() > 1,

@@ -122,7 +122,7 @@ fn table(doc: &mut Document) -> Table {
     put(4, c(0), CellInput::Text("Broken".into()));
     put(4, c(1), CellInput::Formula("=1/0".into()));
     let merges = vec![Merge { row: rows[0], col: c(1), span: 2 }];
-    let style = TableStyle { font_pt: Some(9.5), borders: Borders::Outline, shading: Shading::None, unit: Some("in \"USD\"".into()) };
+    let style = TableStyle { font_pt: Some(9.5), borders: Borders::Outline, shading: Shading::None, unit: Some("in \"USD\"".into()), ..TableStyle::default() };
     Table { id, name: "Rates".into(), kind: TableKind::Computational, rows, columns, header_rows: 2, style, merges, cells }
 }
 

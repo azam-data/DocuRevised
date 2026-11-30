@@ -72,6 +72,14 @@ pub struct ChartSpec {
     pub title: String,
     pub kind: ChartKind,
     pub range: ChartRange,
+    /// Rows inside the range that the chart leaves out (not next to each other
+    /// in the table, for example rows A and C without B). Kept by id, so they
+    /// follow moves; an id that was deleted simply no longer matches.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skip_rows: Vec<RowId>,
+    /// Series columns inside the range that the chart leaves out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skip_cols: Vec<ColId>,
     /// Category (horizontal) axis title.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub x_title: String,
@@ -121,6 +129,8 @@ impl ChartSpec {
             title: title.into(),
             kind,
             range,
+            skip_rows: vec![],
+            skip_cols: vec![],
             x_title: String::new(),
             y_title: String::new(),
             legend: LegendPos::Bottom,
@@ -153,6 +163,10 @@ struct Current {
     title: String,
     kind: ChartKind,
     range: ChartRange,
+    #[serde(default)]
+    skip_rows: Vec<RowId>,
+    #[serde(default)]
+    skip_cols: Vec<ColId>,
     #[serde(default)]
     x_title: String,
     #[serde(default)]
@@ -197,6 +211,8 @@ impl From<ChartFile> for ChartSpec {
                     title: c.title,
                     kind: c.kind,
                     range: c.range,
+                    skip_rows: c.skip_rows,
+                    skip_cols: c.skip_cols,
                     x_title: c.x_title,
                     y_title: c.y_title,
                     legend: c.legend,
