@@ -23,7 +23,8 @@ cargo run -p ledger-app --release -- --sample
 
 - `cargo test` with no `--workspace` runs the three app crates only. The spikes (`spikes/`) pull in Typst and IronCalc and take minutes to build; build them only when you touch them (`-p typst-spike`, `-p calc-spike`).
 - Do not run `cargo fmt` on files you did not change: the repo is not rustfmt-formatted and it reflows everything.
-- Screenshots on the Linux cloud box need `apt-get install -y libxkbcommon-x11-0 libegl1 mesa-vulkan-drivers xvfb` and `xvfb-run`. Take one only when the session's acceptance needs it, at scale 1, and attach it to the PR rather than reading it back.
+- The cloud environment's setup script installs the screenshot libraries (`libxkbcommon-x11-0 libegl1 mesa-vulkan-drivers xvfb`) and pre-builds the crates; if they are missing, install them with `apt-get install -y`.
+- Screenshots: only in the last session of a phase (or when that session's acceptance item asks for one), with `xvfb-run`, at scale 1. Attach it to the PR; do not read it back more than once.
 
 ## Architecture map
 
@@ -41,6 +42,15 @@ Rules that hold everywhere:
 - Numbers: IronCalc `f64`, results rounded (fixed-decimal cells to their places, others 15 significant digits, half away from zero).
 - UI tests use `egui_kittest` and find widgets by accessible name (`tests/ui.rs`, `tests/writing.rs`). Logic goes in `session.rs` so most tests need no window.
 - The code is the truth where it differs from `docs/SPEC.md`; record the difference in the spec's deviations log.
+
+## Keeping files small
+
+- New features go in new modules, not into the big ones. `app.rs` (window) and `doc_view.rs` (editor column) only call into them. For example the P2 grid editor lives in `ledger-app/src/grid.rs`.
+- Files over about 600 lines (`app.rs` is one) do not grow further: move the part you change into its own module first.
+
+## Model per session
+
+Each brief marks sessions as **routine** (follows a clear spec: Sonnet is enough) or **design** (new architecture or tricky UI: use Opus). Start routine sessions on Sonnet.
 
 ## End of a session
 
