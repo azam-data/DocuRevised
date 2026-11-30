@@ -22,3 +22,8 @@ pub fn export_pdf(session: &Session, path: &Path) -> Result<usize, String> {
     })?;
     Ok(bytes.len())
 }
+
+/// Export every table (and chart) to an .xlsx workbook. Returns the number of sheets.
+pub fn export_xlsx(session: &Session, path: &Path) -> Result<usize, String> {
+    ledger_io::xlsx_export::export_xlsx(&session.doc, session.calc(), path)
+}

@@ -6,10 +6,15 @@ edition = "2024"
 [dependencies]
 calamine = { version = "0.39.0", features = ["dates"] }
 ledger-model = { version = "0.1.0", path = "../ledger-model" }
+rust_xlsxwriter = "0.105.0"
+ledger-calc = { version = "0.1.0", path = "../ledger-calc" }
+ledger-chart = { version = "0.1.0", path = "../ledger-chart" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
+chrono = "0.4.45"
+ledger-numfmt = { version = "0.1.0", path = "../ledger-numfmt" }
 
 [dev-dependencies]
 tempfile = "3.27.0"

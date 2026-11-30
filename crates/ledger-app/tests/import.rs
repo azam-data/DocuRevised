@@ -122,3 +122,14 @@ fn sheet_names_become_valid_table_names() {
     assert_eq!(table_name_from_sheet("2026"), "S2026");
     assert_eq!(table_name_from_sheet("ঢাকা"), "S____");
 }
+
+#[test]
+fn export_xlsx_round_trips_through_import() {
+    use ledger_app::{Session, export};
+    let session = Session::with_document(ledger_model::sample::document());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("book.xlsx");
+    let n = export::export_xlsx(&session, &path).unwrap();
+    assert_eq!(n, session.doc.tables.len());
+    assert_eq!(ledger_io::xlsx_import::read_xlsx(&path).unwrap().len(), n);
+}

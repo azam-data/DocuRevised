@@ -7,6 +7,7 @@
 //! - `tables/<id>.json`: one [`Table`] each
 //! - `charts/<id>.json`: one [`ChartSpec`] each
 
+pub mod xlsx_export;
 pub mod xlsx_import;
 
 use std::collections::BTreeMap;
