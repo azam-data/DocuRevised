@@ -64,6 +64,7 @@ pub enum Action {
     DeleteBlock,
     InsertTable,
     TableProperties,
+    NumberFormat,
     Table(TableAction),
 }
 
@@ -240,6 +241,7 @@ impl LedgerApp {
                 }
                 ui.separator();
                 let on_table = self.editor.current.and_then(|c| self.session.table_of_block(c.block())).is_some();
+                item(ui, "Number format…", Action::NumberFormat, in_grid, actions);
                 item(ui, "Table properties…", Action::TableProperties, writable && on_table, actions);
             });
             ui.menu_button("Format", |ui| {
@@ -425,6 +427,11 @@ impl LedgerApp {
                     && !self.session.is_read_only()
                 {
                     self.dialog = Some(Dialog::TableProps(id, props));
+                }
+            }
+            Action::NumberFormat => {
+                if let Some(d) = grid::format_draft(&self.session, &self.editor) {
+                    self.dialog = Some(Dialog::NumberFormat(d));
                 }
             }
             Action::Table(a) => grid::table_action(&mut self.session, &mut self.editor, a),

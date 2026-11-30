@@ -2638,6 +2638,7 @@ dependencies = [
  "egui_kittest",
  "ledger-io",
  "ledger-model",
+ "ledger-numfmt",
  "rfd",
  "serde_json",
  "tempfile",
@@ -2666,6 +2667,13 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ledger-numfmt"
+version = "0.1.0"
+dependencies = [
+ "chrono",
 ]
 
 [[package]]

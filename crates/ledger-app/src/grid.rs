@@ -16,6 +16,7 @@ use ledger_model::{BlockId, CellInput, ColId, RowId, Table, TableId, TableKind};
 
 use crate::doc_view::{EditorState, INK, FAINT, Op, SELECTED, block_id, block_keys};
 use crate::session::{Caret, Session};
+use crate::number_format::{display, effective_format};
 use crate::table_edit::{cell_name, edit_text};
 
 const HEADER_BG: Color32 = Color32::from_gray(235);
@@ -182,6 +183,24 @@ pub fn table_action(session: &mut Session, ed: &mut EditorState, action: TableAc
     ed.focus = Some(Caret::Block(g.block));
 }
 
+/// A number format dialog for the selected cells: the cursor cell's format to start from.
+pub(crate) fn format_draft(session: &Session, ed: &EditorState) -> Option<crate::format_dialog::FormatDraft> {
+    let g = ed.grid.as_ref()?;
+    if session.is_read_only() {
+        return None;
+    }
+    let t = session.doc.tables.get(&g.table)?;
+    let (rows, cols) = g.selected(t);
+    let code = effective_format(t, g.cursor.row, g.cursor.col).unwrap_or_default();
+    Some(crate::format_dialog::FormatDraft {
+        table: g.table,
+        rows,
+        cols,
+        scope: crate::number_format::FormatScope::Columns,
+        code,
+    })
+}
+
 /// The egui id of the cell editor (only one cell is edited at a time).
 pub fn editor_id() -> egui::Id {
     egui::Id::unique("ledger-cell-editor")
@@ -273,7 +292,7 @@ pub(crate) fn table_block(
                 continue;
             }
             if let Some(cell) = t.cell(row, col.id) {
-                let (text, right, color) = cell_text(&cell.input, t.kind);
+                let (text, right, color) = cell_text(&cell.input, t.kind, effective_format(t, row, col.id).as_deref());
                 let (pos, align) = if right {
                     (cr.right_center() - Vec2::new(pad, 0.0), egui::Align2::RIGHT_CENTER)
                 } else {
@@ -474,16 +493,14 @@ fn cell_editor(
     }
 }
 
-/// Display text for a cell before number formats (P2-S2) and calculation (P3):
+/// Display text for a cell under its number format (formulas show text until P3):
 /// the text, whether it is right-aligned, and its colour.
-fn cell_text(input: &CellInput, kind: TableKind) -> (String, bool, Color32) {
+fn cell_text(input: &CellInput, kind: TableKind, format: Option<&str>) -> (String, bool, Color32) {
     let right = kind == TableKind::Computational;
+    let text = display(input, format);
     match input {
-        CellInput::Blank => (String::new(), false, INK),
-        CellInput::Text(s) => (s.clone(), false, INK),
-        CellInput::Number(n) => (n.to_string(), right, INK),
-        CellInput::Bool(b) => (if *b { "TRUE" } else { "FALSE" }.into(), right, INK),
-        CellInput::Date(d) => (d.format("%d-%b-%Y").to_string(), right, INK),
-        CellInput::Formula(f) => (f.clone(), right, FAINT),
+        CellInput::Blank | CellInput::Text(_) => (text, false, INK),
+        CellInput::Formula(_) => (text, right, FAINT),
+        _ => (text, right, INK),
     }
 }

@@ -4,6 +4,7 @@ use eframe::egui::{self, Button, Color32, ComboBox, DragValue, Key, RichText, Ui
 use ledger_model::{PageSetup, Paper, TableId, TableKind};
 
 use crate::app::{LedgerApp, Next};
+use crate::format_dialog::FormatDraft;
 use crate::session::{Caret, Session};
 use crate::table_edit::{MAX_NEW_COLS, MAX_NEW_ROWS, NewTable, TableProps};
 
@@ -12,6 +13,7 @@ pub(crate) enum Dialog {
     UnsavedChanges(Next),
     InsertTable(NewTable),
     TableProps(TableId, TableProps),
+    NumberFormat(FormatDraft),
 }
 
 impl Dialog {
@@ -93,6 +95,22 @@ impl LedgerApp {
                 });
                 if apply {
                     self.session.set_table_props(id, props);
+                    if let Some(c) = self.editor.current {
+                        self.editor.focus = Some(c);
+                    }
+                }
+            }
+            Dialog::NumberFormat(draft) => {
+                let mut apply = false;
+                let problem = draft.problem();
+                egui::Modal::new(egui::Id::unique("number_format")).show(ctx, |ui| {
+                    ui.heading("Number format");
+                    draft.form(ui);
+                    ok_cancel(ui, problem, &mut apply, &mut close);
+                });
+                if apply {
+                    let code = Some(draft.code.as_str());
+                    self.session.set_number_format(draft.table, &draft.rows, &draft.cols, draft.scope, code);
                     if let Some(c) = self.editor.current {
                         self.editor.focus = Some(c);
                     }
