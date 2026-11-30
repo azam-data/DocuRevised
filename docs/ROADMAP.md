@@ -121,7 +121,7 @@ Priority: **Must** = a report cannot be finished or trusted without it; **Should
 
 ## Phases and sessions
 
-Model per session: **Sonnet** unless marked **Opus**. Every Opus session needs the owner's yes first (standing rule); the reason is given with it. 54 sessions in total, 5 of them Opus. A clickable UI prototype of the finished app is being made in a separate thread to show where these sessions lead.
+Model per session: **Sonnet** unless marked **Opus**. Every Opus session needs the owner's yes first (standing rule); the reason is given with it. 53 sessions in total, 5 of them Opus. A clickable UI prototype of the finished app is being made in a separate thread to show where these sessions lead.
 
 ### Phase 7: Never lose work (4 sessions)
 
@@ -163,7 +163,7 @@ Each feature lands in the model, Typst output, page editor and the .docx export 
 - **P10-S2 Tagged PDF and standards.** The PDF is already tagged; check and enrich it: document title and language, header rows as TH (check merged headers), alt text for charts and images from caption or title, bookmarks from headings. Export dialog options: PDF/A-2b (archiving; PDF/A-3 if tables are attached), PDF/UA-1 (accessibility), page range. Tests: structure tree golden (`pdfinfo -struct-text` or `pikepdf`) and veraPDF in CI if it installs cleanly.
 - **P10-S3 Markdown inside the PDF (D9).** Export option "Markdown text layer", off by default, in two parts:
   - Always (when on): the Markdown export (P13-S4) attached to the PDF as `report.md` next to the table CSVs. Exact and safe, but plain text viewers do not show attachments (`pdfdetach` and most PDF readers do).
-  - The text layer: invisible Markdown markers drawn at their place on the page in transparent text, so extraction reads `# Heading`, `- item`, `**bold**`, and tables as `| cell | cell |` with an invisible `|---|` row in the gap under the header. The markers are tagged as artifacts so screen readers and the PDF's structure tree skip them. This combines with D7: the pipes make `pdftotext -layout` columns clearer, not worse.
+  - The text layer (first check that `pdftotext` and the target viewers extract Typst text with a transparent fill): invisible Markdown markers drawn at their place on the page in transparent text, so extraction reads `# Heading`, `- item`, `**bold**`, and tables as `| cell | cell |` with an invisible `|---|` row in the gap under the header. The markers are tagged as artifacts so screen readers and the PDF's structure tree skip them. This combines with D7: the pipes make `pdftotext -layout` columns clearer, not worse.
   - Rejected: `ActualText` replacement (screen readers would read the markers, which breaks PDF/UA) and a second invisible copy of the whole text (doubles everything on copy).
   - Trade-offs: copying text from a PDF reader also copies the markers; a page reflowed by a reader may show stray pipes. That is why it is an option.
   - Tests: `pdftotext` and `pdftotext -layout` goldens of the sample with the option on, checked to be valid Markdown (parsed with `pulldown-cmark` back to the same headings, lists and table cells); the structure tree golden is unchanged by the option; copy from Edge and Acrobat checked by hand once.
