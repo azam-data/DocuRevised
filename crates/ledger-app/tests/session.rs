@@ -78,16 +78,16 @@ fn a_damaged_file_opens_from_backup_and_is_marked_unsaved() {
 #[test]
 fn page_setup_is_undoable_and_invalid_setups_are_refused() {
     let mut s = Session::default();
-    let mut page = s.doc.page;
+    let mut page = s.doc.page.clone();
     page.paper = Paper::Letter;
     page.landscape = true;
-    assert!(s.set_page(page));
+    assert!(s.set_page(page.clone()));
     assert_eq!(s.doc.page, page);
     assert!(s.is_dirty());
     s.undo();
     assert_eq!(s.doc.page, PageSetup::default());
 
-    let mut bad = s.doc.page;
+    let mut bad = s.doc.page.clone();
     bad.margins.left_mm = 90.0;
     bad.margins.right_mm = 90.0;
     assert!(!s.set_page(bad));

@@ -13,7 +13,7 @@ mod table;
 
 pub use command::{Command, CommandError, History, valid_name as valid_table_name};
 pub use document::{
-    Alignment, Block, BlockKind, ChartSpec, Document, Margins, Meta, PageSetup, Paper, Paragraph,
+    Alignment, Block, BlockKind, ChartSpec, Document, HeaderFooter, Margins, Meta, PageSetup, Paper, Paragraph,
     Run, TextStyle,
 };
 pub use ids::{BlockId, ChartId, ColId, IdGen, RowId, TableId};

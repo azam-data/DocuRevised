@@ -25,11 +25,30 @@ pub struct Margins {
     pub left_mm: f32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// Running header and footer text (P4-S3).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct HeaderFooter {
+    /// Text at the top of each page, left aligned. Empty: no header.
+    #[serde(default)]
+    pub header: String,
+    /// Text at the foot of each page, left aligned.
+    #[serde(default)]
+    pub footer: String,
+    /// "Page x of y" at the right of the footer.
+    #[serde(default)]
+    pub page_numbers: bool,
+    /// The first page shows no header.
+    #[serde(default)]
+    pub first_page_different: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PageSetup {
     pub paper: Paper,
     pub landscape: bool,
     pub margins: Margins,
+    #[serde(default)]
+    pub running: HeaderFooter,
 }
 
 impl Default for PageSetup {
@@ -39,6 +58,7 @@ impl Default for PageSetup {
             paper: Paper::A4,
             landscape: false,
             margins: Margins { top_mm: m, right_mm: m, bottom_mm: m, left_mm: m },
+            running: HeaderFooter::default(),
         }
     }
 }

@@ -72,7 +72,7 @@ impl LedgerApp {
                     });
                 });
                 if apply {
-                    let page = *draft;
+                    let page = draft.clone();
                     self.session.set_page(page);
                 }
             }
@@ -319,6 +319,20 @@ fn page_setup_form(ui: &mut Ui, page: &mut PageSetup) {
 
         ui.label("Text width");
         ui.label(RichText::new(format!("{:.1} mm", page.text_width_mm())).color(Color32::GRAY));
+        ui.end_row();
+
+        let r = &mut page.running;
+        let l = ui.label("Header text");
+        ui.add(egui::TextEdit::singleline(&mut r.header).desired_width(260.0)).labelled_by(l.id);
+        ui.end_row();
+        let l = ui.label("Footer text");
+        ui.add(egui::TextEdit::singleline(&mut r.footer).desired_width(260.0)).labelled_by(l.id);
+        ui.end_row();
+        ui.label("");
+        ui.checkbox(&mut r.page_numbers, "Page numbers (Page x of y)");
+        ui.end_row();
+        ui.label("");
+        ui.checkbox(&mut r.first_page_different, "No header on first page");
         ui.end_row();
     });
 }

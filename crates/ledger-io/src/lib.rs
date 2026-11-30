@@ -211,7 +211,7 @@ fn encode(doc: &Document) -> Result<Vec<u8>, FileError> {
         "document.json",
         &DocumentFile {
             meta: doc.meta.clone(),
-            page: doc.page,
+            page: doc.page.clone(),
             blocks: doc.blocks.clone(),
             ids: doc.ids.clone(),
         },
