@@ -10,7 +10,7 @@ Ledger (working name) is a Rust desktop document writer in which tables are live
 
 **Recommended approach in one line.** An egui block editor (paragraphs, headings, tables, charts) over a single document model, a spreadsheet engine where each table is one sheet, and Typst as the layout and PDF engine for pages, with .xlsx and .docx export later.
 
-**How to use this spec.** It follows the MicroParquet pattern: phases split into Claude Code sessions, each with tasks, acceptance items and tests, plus a log of accepted deviations. Start each session by pointing Claude Code at this spec and the session id (for example "Do P2-S1"). Items marked *(guess)* are assumptions to confirm in the Phase 0 spikes, not checked facts.
+**How to use this spec.** It follows the MicroParquet pattern: phases split into Claude Code sessions, each with tasks, acceptance items and tests, plus a log of accepted deviations. Start each session with the session id (for example "Do P2-S1"); Claude Code reads `CLAUDE.md` and the phase brief in `docs/briefs/`, and opens this spec only by section. Items marked *(guess)* are assumptions to confirm in the Phase 0 spikes, not checked facts.
 
 ## Goals, non-goals and MVP scope
 
@@ -188,7 +188,7 @@ The hardest problem is rich text editing in egui; the design avoids building a f
 
 ## Phased plan
 
-Eight phases, about 18 Claude Code sessions to the MVP (end of Phase 5) *(guess: session counts are estimates)*. Each session ends with `cargo test --workspace` and `cargo clippy -- -D warnings` passing, and a short note in `DEVLOG.md`.
+Eight phases, about 18 Claude Code sessions to the MVP (end of Phase 5) *(guess: session counts are estimates)*. Each session ends with `cargo test` and `cargo clippy --all-targets -- -D warnings` passing (commands in `CLAUDE.md`), and a short note in `DEVLOG.md`.
 
 ### Phase 0: Spikes and decisions (2 sessions)
 
