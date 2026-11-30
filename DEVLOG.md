@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · Fix: Windows exe closed at once
+
+Result: portable `ledger.exe` died at start with 0xC0000005 (access violation) and no text; with `WGPU_BACKEND=dx12` it opened. Cause: wgpu's default adapter search also starts Vulkan, and the Intel Vulkan driver on the user's machine (Windows 11 26300) crashes. Fix: wgpu on Windows uses DX12 only (`WGPU_BACKEND` still overrides); OpenGL (eframe `glow`) is the fallback.
+New `crash.rs` / `crash_win.rs`: `ledger-start.log` (steps of each start), `ledger-crash.log` (panics with backtrace, native crashes with code and DLL), message box; a native crash while wgpu opens the window restarts the app with OpenGL and remembers it in `ledger-renderer.txt`; a crash seen in the previous start log does the same. Release Windows build has no console (`windows_subsystem`). 8 MB main stack on Windows (`build.rs`), 16 MB preview thread.
+
+| Item | Result |
+| --- | --- |
+| wgpu and glow open, paint, close (`--smoke-test`, Linux xvfb) | pass |
+| Previous crash in log -> glow, remembered | pass (Linux) |
+| Windows build + smoke test | new CI job `windows-smoke` |
+| On the user's Windows machine | not yet run |
+
 ## 2026-11-30 · P6-S3 Export to .docx
 
 Result: File > Export Word writes the document as .docx (`ledger-app/src/docx_export.rs`, `docx-rs`; no egui).

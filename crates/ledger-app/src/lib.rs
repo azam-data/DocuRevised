@@ -5,6 +5,9 @@ pub mod chart_edit;
 mod chart_dialog;
 pub mod chart_view;
 pub mod col_width;
+pub mod crash;
+#[cfg(windows)]
+pub mod crash_win;
 mod dialogs;
 pub mod docx_export;
 mod doc_view;

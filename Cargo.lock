@@ -1250,6 +1250,7 @@ dependencies = [
  "egui-winit",
  "egui_glow",
  "egui_system_font_provider",
+ "glow",
  "glutin",
  "glutin-winit",
  "image",
@@ -2753,6 +2754,7 @@ dependencies = [
  "tempfile",
  "ttf-parser",
  "typst-assets",
+ "windows-sys 0.61.2",
  "zip 9.8.2",
 ]
 
