@@ -19,7 +19,7 @@ mod text;
 use std::fmt::Write as _;
 
 use ledger_calc::Calc;
-use ledger_model::{Alignment, Block, BlockKind, Document, PageSetup, Paper};
+use ledger_model::{Alignment, Block, BlockKind, Document, HeaderFooter, PageSetup, Paper};
 
 pub use compile::{BlockPos, Compiler, PageImage, Rendered};
 pub use text::str_lit;
@@ -48,13 +48,39 @@ pub fn page_setup(page: &PageSetup) -> String {
     };
     let m = page.margins;
     format!(
-        "#set page(paper: \"{paper}\", flipped: {}, margin: (top: {}, right: {}, bottom: {}, left: {}))\n",
+        "#set page(paper: \"{paper}\", flipped: {}, margin: (top: {}, right: {}, bottom: {}, left: {}){})\n",
         page.landscape,
         mm(m.top_mm),
         mm(m.right_mm),
         mm(m.bottom_mm),
         mm(m.left_mm),
+        running(&page.running),
     )
+}
+
+/// `, header: ..., footer: ...` arguments for the page, empty when nothing is set.
+/// The footer is the text on the left and "Page x of y" on the right (P4-S3).
+fn running(r: &HeaderFooter) -> String {
+    let mut s = String::new();
+    if !r.header.trim().is_empty() {
+        let text = format!("text(size: 9pt, fill: luma(90))[#{}]", str_lit(&r.header));
+        if r.first_page_different {
+            let _ = write!(s, ", header: context if counter(page).get().first() > 1 {{ {text} }}");
+        } else {
+            let _ = write!(s, ", header: {text}");
+        }
+    }
+    let left = r.footer.trim();
+    if !left.is_empty() || r.page_numbers {
+        let l = if left.is_empty() { "[]".to_string() } else { format!("[#{}]", str_lit(&r.footer)) };
+        let n = if r.page_numbers {
+            "context [Page #counter(page).display() of #counter(page).final().first()]"
+        } else {
+            "[]"
+        };
+        let _ = write!(s, ", footer: text(size: 9pt, fill: luma(90))[#grid(columns: (1fr, auto), {l}, {n})]");
+    }
+    s
 }
 
 /// One block, ending with a newline.

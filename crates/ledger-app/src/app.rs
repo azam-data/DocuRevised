@@ -16,6 +16,10 @@ use crate::session::{BlockType, Caret, NeedsName, Notice, Session, TextBlock};
 pub trait FilePicker {
     fn pick_open(&mut self) -> Option<PathBuf>;
     fn pick_save(&mut self, suggested_name: &str) -> Option<PathBuf>;
+    /// Where to write an exported PDF; `None` cancels.
+    fn pick_pdf(&mut self, _suggested_name: &str) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// Native file dialogs.
@@ -29,6 +33,10 @@ impl FilePicker for NativePicker {
     fn pick_save(&mut self, suggested_name: &str) -> Option<PathBuf> {
         rfd::FileDialog::new().add_filter("Ledger document", &["ldg"]).set_file_name(suggested_name).save_file()
     }
+
+    fn pick_pdf(&mut self, suggested_name: &str) -> Option<PathBuf> {
+        rfd::FileDialog::new().add_filter("PDF", &["pdf"]).set_file_name(suggested_name).save_file()
+    }
 }
 
 /// Something the user asked for from the menu or the keyboard.
@@ -39,6 +47,7 @@ pub enum Action {
     OpenSample,
     Save,
     SaveAs,
+    ExportPdf,
     Quit,
     Undo,
     Redo,
@@ -225,8 +234,7 @@ impl LedgerApp {
                 ui.separator();
                 item(ui, "Save", Action::Save, true, actions);
                 item(ui, "Save As…", Action::SaveAs, true, actions);
-                ui.add_enabled(false, Button::new("Export PDF…"))
-                    .on_disabled_hover_text("PDF export arrives with the page preview (Phase 4).");
+                item(ui, "Export PDF…", Action::ExportPdf, true, actions);
                 ui.separator();
                 item(ui, "Quit", Action::Quit, true, actions);
             });
@@ -297,7 +305,7 @@ impl LedgerApp {
     fn status_bar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let s = &self.session;
-            let page = s.doc.page;
+            let page = s.doc.page.clone();
             let paper = match page.paper {
                 Paper::A4 => "A4",
                 Paper::Letter => "Letter",
@@ -352,6 +360,7 @@ impl LedgerApp {
             Action::SaveAs => {
                 self.save(true);
             }
+            Action::ExportPdf => self.export_pdf(),
             Action::Undo => {
                 let before = self.session.doc.blocks.clone();
                 self.session.undo();
@@ -364,7 +373,7 @@ impl LedgerApp {
             }
             Action::PageSetup => {
                 if !self.session.is_read_only() {
-                    self.dialog = Some(Dialog::PageSetup(self.session.doc.page));
+                    self.dialog = Some(Dialog::PageSetup(self.session.doc.page.clone()));
                 }
             }
             Action::InsertTable => {
@@ -538,6 +547,16 @@ impl LedgerApp {
     }
 
     /// Save, asking for a name when needed. Returns true if the document was saved.
+    /// File > Export PDF: ask for a file name, lay the document out and write it.
+    pub(crate) fn export_pdf(&mut self) {
+        let suggested = format!("{}.pdf", file_stem_for(&self.session.doc.meta.title));
+        let Some(path) = self.picker.pick_pdf(&suggested) else { return };
+        self.session.notice = Some(match crate::export::export_pdf(&self.session, &path) {
+            Ok(_) => crate::session::Notice::Info(format!("Exported {}", path.display())),
+            Err(e) => crate::session::Notice::Error(e),
+        });
+    }
+
     pub(crate) fn save(&mut self, always_ask: bool) -> bool {
         if !always_ask {
             match self.session.save() {

@@ -88,7 +88,7 @@ pub fn start_id() -> egui::Id {
 
 pub fn show(ui: &mut Ui, session: &mut Session, ed: &mut EditorState) {
     let zoom = session.zoom();
-    let page = session.doc.page;
+    let page = session.doc.page.clone();
     let text_w = session.text_width_px();
     let side = |mm: f32| (mm * PX_PER_MM * zoom).round() as i8;
     // egui margins are i8: cap very wide margins on screen only (the page itself is unchanged).

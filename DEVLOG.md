@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · P4-S3 Print features (last session of Phase 4)
+
+**Result: File > Export PDF… compiles the document in-process and writes the PDF (temp file, then rename). Page setup gains header text, footer text, "Page x of y" and "No header on first page" (`PageSetup.running`, undoable, saved in `document.json`, old files load). `PageSetup` is no longer `Copy`. `ledger-app/src/export.rs`, 3 tests in `ledger-app/tests/export.rs`.**
+
+| Item | Result |
+| --- | --- |
+| Header, footer, page number and total | Pass: footer text left, "Page x of y" right, header left; none of it is emitted when empty, so old snapshots are unchanged |
+| First page different | Partly: first page has no header; the footer stays (no separate first-page footer) |
+| Keep heading with next block | Typst headings are sticky by default; no setting added |
+| Start block on new page | Not done as a block flag: the existing page break block does it |
+| 6 tables, 10+ pages export to PDF | Pass (6 tables of 90 rows give 10+ A4 pages, valid `%PDF`); header rows repeat via the prelude (P4-S1), not re-checked in the PDF text |
+
+Findings: export compiles on the UI thread (about a second for the sample). Screenshot: `docurevised/p4-s3-export-page1.png` (page 1 of the sample, rendered by Typst).
+
 ## 2026-11-30 · P4-S2 Preview pane
 
 **Result: View > Page preview opens a right-hand pane with the document as Typst lays it out. `ledger_layout::Compiler` compiles in-process (embedded fonts) to RGBA pages plus each block's start position (`<b{id}>` labels) and to PDF bytes. `ledger-app/src/preview.rs` runs a worker thread, waits for 300 ms of quiet, compiles only the newest source, shows page textures with zoom, and a click on a page puts the caret in (or selects) the block under it and scrolls the editor there. 2 tests in `ledger-layout/tests/compile.rs`, 2 in `ledger-app/tests/preview.rs`, 1 unit test.**
