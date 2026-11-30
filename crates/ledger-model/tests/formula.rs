@@ -87,4 +87,7 @@ fn names_that_look_like_cells_are_quoted() {
     assert_eq!(sheet_name("Rates"), "Rates");
     assert_eq!(sheet_name("Q1"), "'Q1'");
     assert_eq!(sheet_name("Branch data"), "'Branch data'");
+    assert_eq!(sheet_name("R2C3"), "'R2C3'");
+    assert_eq!(sheet_name("c5"), "'c5'");
+    assert_eq!(sheet_name("Credit"), "Credit");
 }

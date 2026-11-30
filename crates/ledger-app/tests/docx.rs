@@ -22,6 +22,8 @@ fn sample_exports_with_tables_text_and_chart_images() {
     let xml = String::from_utf8(part(&path, "word/document.xml").unwrap()).unwrap();
     assert_eq!(xml.matches("<w:tbl>").count(), session.doc.tables.len() + two_column_rows(&session));
     assert!(xml.contains("w:pStyle w:val=\"Heading1\""));
+    // The document name is not printed above the content.
+    assert!(!xml.contains(&session.doc.meta.title) && !xml.contains("w:val=\"Title\""));
     let doc = &session.doc;
     // Shown values (not raw inputs) appear in the table text.
     let t = doc.tables.values().next().unwrap();

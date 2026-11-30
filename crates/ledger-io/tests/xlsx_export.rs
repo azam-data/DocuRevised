@@ -54,3 +54,37 @@ fn no_tables_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     assert!(export_xlsx(&doc, &calc, &dir.path().join("x.xlsx")).is_err());
 }
+
+/// Excel refuses the whole workbook ("We found a problem with some content") over a
+/// formula it cannot read, so only formulas Excel can parse are written as formulas.
+#[test]
+fn formulas_excel_cannot_read_go_out_as_text() {
+    let mut doc = sample::document();
+    let t = doc.tables.values().find(|t| t.name == "Rates").unwrap().clone();
+    let col = t.columns[1].id;
+    let add = |doc: &mut Document, f: &str| {
+        let row = doc.ids.row();
+        let t = doc.tables.get_mut(&t.id).unwrap();
+        t.rows.push(row);
+        t.cells.insert((row, col), Cell::new(CellInput::Formula(f.into())));
+    };
+    for f in ["=B2+", "=sum(B2:B3)", "=\"1e5\"", "=\"TRUE\"", "=1/0", "=Maturity!B3*2"] {
+        add(&mut doc, f);
+    }
+    formula::convert_document_a1(&mut doc);
+    let mut calc = Calc::new(&doc);
+    calc.sync(&doc);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("out.xlsx");
+    export_xlsx(&doc, &calc, &path).unwrap();
+    let sheet = zip_text(&path, "xl/worksheets/sheet2.xml");
+    let strings = zip_text(&path, "xl/sharedStrings.xml");
+    assert!(!sheet.contains("<f>B2+</f>"), "unfinished formula written: {sheet}");
+    assert!(strings.contains("=B2+"), "unfinished formula kept as text");
+    assert!(sheet.contains("<f>SUM(B2:B3)</f>"));
+    // Text results that look like numbers or booleans are not cached with the wrong type.
+    assert!(!sheet.contains("<v>1e5</v>") && !sheet.contains("t=\"b\""));
+    assert!(sheet.contains("t=\"e\"><f>1/0</f><v>#DIV/0!</v>"));
+    assert!(sheet.contains("<f>Maturity!B3*2</f>"));
+    assert!(!sheet.contains("<f></f>") && !sheet.contains("<f> </f>"));
+}

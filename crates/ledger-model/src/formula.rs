@@ -204,7 +204,15 @@ pub fn sheet_name(name: &str) -> String {
     let plain = name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     let chars: Vec<char> = name.chars().collect();
-    let cellish = parse_ref(&chars, 0).is_some_and(|(end, _, _)| end == chars.len());
+    // Excel also reads R1C1 style names (`R2C3`, `R`, `C5`) as references, and then
+    // cannot load a formula that uses them unquoted.
+    let r1c1 = {
+        let u = name.to_ascii_uppercase();
+        let rest = u.strip_prefix('R').map(|r| r.trim_start_matches(|c: char| c.is_ascii_digit())).unwrap_or(&u);
+        let rest = rest.strip_prefix('C').map(|r| r.trim_start_matches(|c: char| c.is_ascii_digit())).unwrap_or(rest);
+        rest.is_empty()
+    };
+    let cellish = r1c1 || parse_ref(&chars, 0).is_some_and(|(end, _, _)| end == chars.len());
     if plain && !cellish { name.to_string() } else { format!("'{}'", name.replace('\'', "''")) }
 }
 

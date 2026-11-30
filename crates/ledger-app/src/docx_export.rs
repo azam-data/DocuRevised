@@ -67,13 +67,14 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
         .page_margin(
             PageMargin::new().top(twips(m.top_mm)).bottom(twips(m.bottom_mm)).left(twips(m.left_mm)).right(twips(m.right_mm)),
         );
-    for (id, name, half_pt) in [("Title", "Title", 40), ("Heading1", "heading 1", 32), ("Heading2", "heading 2", 28), ("Heading3", "heading 3", 24)] {
+    for (id, name, half_pt) in [("Heading1", "heading 1", 32), ("Heading2", "heading 2", 28), ("Heading3", "heading 3", 24)] {
         d = d.add_style(Style::new(id, StyleType::Paragraph).name(name).bold().size(half_pt));
     }
     for level in 4..=6 {
         d = d.add_style(Style::new(format!("Heading{level}"), StyleType::Paragraph).name(format!("heading {level}")).bold().size(BODY_HALF_PT));
     }
-    d = d.add_paragraph(Paragraph::new().style("Title").add_run(Run::new().add_text(doc.meta.title.clone())));
+    // No title paragraph: the document name is not content (the PDF never prints it, and
+    // Word showed "Untitled" above the text).
     for block in &doc.blocks {
         match &block.kind {
             BlockKind::Paragraph { para } => d = d.add_paragraph(paragraph(doc, calc, &para.runs, para.align, None)),
