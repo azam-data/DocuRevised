@@ -100,6 +100,17 @@ pub struct ChartSpec {
     pub dashed_series: Vec<ColId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<LimitLine>,
+    /// Width as a percentage of the text width (or of its column in a two-column row).
+    #[serde(default = "full_width", skip_serializing_if = "is_full_width")]
+    pub width_pct: u8,
+}
+
+fn full_width() -> u8 {
+    100
+}
+
+fn is_full_width(v: &u8) -> bool {
+    *v == 100
 }
 
 impl ChartSpec {
@@ -120,8 +131,11 @@ impl ChartSpec {
             secondary_axis: false,
             dashed_series: vec![],
             limit: None,
+            width_pct: 100,
         }
     }
+
+    pub const MIN_WIDTH_PCT: u8 = 20;
 }
 
 /// `charts/<id>.json` as written now, or as format 2 wrote it (a free-text
@@ -159,6 +173,8 @@ struct Current {
     dashed_series: Vec<ColId>,
     #[serde(default)]
     limit: Option<LimitLine>,
+    #[serde(default = "full_width")]
+    width_pct: u8,
 }
 
 #[derive(Deserialize)]
@@ -191,6 +207,7 @@ impl From<ChartFile> for ChartSpec {
                     secondary_axis: c.secondary_axis,
                     dashed_series: c.dashed_series,
                     limit: c.limit,
+                    width_pct: c.width_pct.clamp(Self::MIN_WIDTH_PCT, 100),
                 }
             }
             ChartFile::Legacy(l) => {

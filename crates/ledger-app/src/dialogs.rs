@@ -15,6 +15,7 @@ pub(crate) enum Dialog {
     TableProps(TableId, TableProps),
     TableStyle(TableId, TableStyle),
     NumberFormat(FormatDraft),
+    Chart(crate::chart_dialog::ChartDraft),
 }
 
 impl Dialog {
@@ -142,6 +143,11 @@ impl LedgerApp {
                     if let Some(c) = self.editor.current {
                         self.editor.focus = Some(c);
                     }
+                }
+            }
+            Dialog::Chart(draft) => {
+                if crate::chart_dialog::show(ctx, draft, &self.session, &mut close) {
+                    self.session.set_chart(draft.spec.clone());
                 }
             }
             Dialog::UnsavedChanges(next) => {

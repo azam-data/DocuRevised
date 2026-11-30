@@ -162,6 +162,9 @@ pub enum BlockKind {
     Heading { level: u8, para: Paragraph },
     Table { table: TableId },
     Chart { chart: ChartId },
+    /// Two charts side by side, each in half the text width (P5-S2). An empty
+    /// side is left blank.
+    Columns { left: Option<ChartId>, right: Option<ChartId> },
     PageBreak,
 }
 

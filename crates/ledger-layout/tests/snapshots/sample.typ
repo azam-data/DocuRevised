@@ -107,10 +107,10 @@
 
 // A chart drawn by ledger-chart as SVG (P5-S1), scaled to the text width.
 // Vector in the PDF. `alt` is the chart title.
-#let ledger-chart(svg, alt) = block(
+#let ledger-chart(svg, alt, pct: 100%) = block(
   width: 100%,
   breakable: false,
-  image(bytes(svg), format: "svg", width: 100%, alt: alt),
+  align(center, image(bytes(svg), format: "svg", width: pct, alt: alt)),
 )
 
 #set page(paper: "a4", flipped: false, margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm))
