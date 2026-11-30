@@ -227,3 +227,20 @@ fn combo_second_axis_dashed_line_and_limit_line() {
     spec.limit = Some(LimitLine { value: 150.0, label: String::new() });
     assert!(chart_svg(&doc, &calc, &spec).contains(">150.0<"), "an unnamed limit shows its value");
 }
+
+/// Issue 7: rows and series columns inside the range can be left out.
+#[test]
+fn skipped_rows_and_columns_are_left_out_of_the_chart() {
+    let (doc, spec) = doc_with(ChartKind::Column);
+    let calc = Calc::new(&doc);
+    let t = doc.tables.values().next().unwrap();
+    let skipped = ChartSpec { skip_rows: vec![t.rows[2]], skip_cols: vec![t.columns[2].id], ..spec.clone() };
+    let d = chart_data(&doc, &calc, &skipped).unwrap();
+    assert_eq!(d.categories, ["Q1", "Q3", "Q4 & year end"], "Q2 (row 3) is skipped");
+    let names: Vec<_> = d.series.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Income", "Margin"], "Cost is skipped");
+    assert_eq!(d.series[0].values, [Some(120.0), Some(90.0), Some(160.0)]);
+    // Skipping every series column leaves nothing to draw.
+    let none = ChartSpec { skip_cols: t.columns[1..].iter().map(|c| c.id).collect(), ..spec };
+    assert_eq!(chart_data(&doc, &calc, &none), Err(DataError::Empty));
+}

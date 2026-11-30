@@ -12,6 +12,8 @@ use crate::doc_view::{FAINT, INK};
 use crate::session::Session;
 
 const HEADER_BG: Color32 = Color32::from_gray(232);
+/// Totals row and column, darker than the header.
+const TOTAL_BG: Color32 = Color32::from_gray(214);
 const BAND_BG: Color32 = Color32::from_gray(246);
 const LINE: Color32 = Color32::from_gray(150);
 /// Lines that do not print, so cells can still be found while editing.
@@ -136,6 +138,7 @@ impl Layout {
             }
         }
         self.paint_lines(painter, t);
+        self.paint_totals(painter, t);
         for (r, &row) in t.rows.iter().enumerate() {
             for (c, col) in t.columns.iter().enumerate() {
                 if self.anchor(r, c) != (r, c) || editing == Some((row, col.id)) {
@@ -152,12 +155,37 @@ impl Layout {
                     HAlign::Center => (cr.center(), Align2::CENTER_CENTER),
                     HAlign::Right => (cr.right_center() - Vec2::new(self.pad, 0.0), Align2::RIGHT_CENTER),
                 };
-                painter.with_clip_rect(cr.shrink(1.0)).text(pos, anchor, text, FontId::proportional(self.size), color);
+                let font = FontId::proportional(self.size);
+                let clip = painter.with_clip_rect(cr.shrink(1.0));
+                if t.style.is_total(t.rows.len(), ncols, r, c) {
+                    // Bold by painting the text twice, a pixel apart (egui has no bold face here).
+                    clip.text(pos + Vec2::new(0.6, 0.0), anchor, &text, font.clone(), color);
+                }
+                clip.text(pos, anchor, text, font, color);
             }
         }
         if let Some(unit) = &t.style.unit {
             let pos = Pos2::new(self.origin.x + self.x[ncols], self.origin.y + self.caption_h * 0.45);
             painter.text(pos, Align2::RIGHT_CENTER, unit, FontId::proportional(self.size * 0.9), FAINT);
+        }
+    }
+
+    /// The totals row and column: darker shading and a heavy line before them.
+    fn paint_totals(&self, painter: &Painter, t: &Table) {
+        let (nrows, ncols) = (t.rows.len(), t.columns.len());
+        if nrows == 0 || ncols == 0 {
+            return;
+        }
+        let heavy = Stroke::new(1.6, Color32::from_gray(90));
+        if t.style.is_total(nrows, ncols, nrows - 1, 0) && t.style.total_row {
+            let band = self.cell_rect(nrows - 1, 0).union(self.cell_rect(nrows - 1, ncols - 1));
+            painter.rect_filled(band, 0.0, TOTAL_BG);
+            painter.hline(band.x_range(), band.top(), heavy);
+        }
+        if t.style.is_total(nrows, ncols, 0, ncols - 1) && t.style.total_col {
+            let band = self.cell_rect(0, ncols - 1).union(self.cell_rect(nrows - 1, ncols - 1));
+            painter.rect_filled(band, 0.0, TOTAL_BG);
+            painter.vline(band.left(), band.y_range(), heavy);
         }
     }
 

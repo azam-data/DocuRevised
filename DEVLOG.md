@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · Fix: table overlap, totals row/column, chart rows left out
+
+Result: three user-reported issues. (9) Typing in a cell moved the editor column's cursor up (`ui.put` in `cell_editor`), so the next block was drawn over the rest of the table; the editor is now a child Ui that allocates nothing. (6) `TableStyle.total_row` / `total_col` (Table > Style dialog, "Totals"): last row / column shaded darker than the header, bold, heavy line before it; in the editor, Typst/PDF, .docx and .xlsx. (7) `ChartSpec.skip_rows` / `skip_cols`: ids inside the range that the chart leaves out; dialog has "Rows to include" / "Series columns to include" ticks. Corners still follow deletes and moves; a deleted skipped id just stops matching.
+
+| Item | Result |
+| --- | --- |
+| Blocks below a table do not move while a cell is edited | pass (`tables.rs`) |
+| Skipped rows/columns left out of chart data, all skipped = empty | pass (`chart.rs`) |
+| Totals in Typst source and compile | pass (`compile.rs`); snapshots regenerated (prelude only) |
+| Old files without the new fields load | pass (serde defaults) |
+
+Findings: totals shading is not visually checked in Word/Excel (code only). Skipped rows are chosen in the chart dialog; there is no Ctrl+click multi-select in the grid yet.
+
 ## 2026-11-30 · Fix: Windows exe closed at once
 
 Result: portable `ledger.exe` died at start with 0xC0000005 (access violation) and no text; with `WGPU_BACKEND=dx12` it opened. Cause: wgpu's default adapter search also starts Vulkan, and the Intel Vulkan driver on the user's machine (Windows 11 26300) crashes. Fix: wgpu on Windows uses DX12 only (`WGPU_BACKEND` still overrides); OpenGL (eframe `glow`) is the fallback.

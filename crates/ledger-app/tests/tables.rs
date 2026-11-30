@@ -348,3 +348,20 @@ fn table_properties_convert_to_presentation_after_a_warning() {
     assert_eq!(first_table(&h).unwrap().kind, TableKind::Computational);
     assert_eq!(at(&h, 1, 1), Some(CellInput::Number(12_345_678.9)));
 }
+
+/// Issue 9: while a cell is being edited, the blocks below the table stay where
+/// they were (the cell editor used to move the column's cursor up to the cell,
+/// so the next table was drawn over the rest of this one).
+#[test]
+fn editing_a_cell_does_not_move_the_blocks_below() {
+    let mut h = harness(Session::with_document(ledger_model::sample::document()));
+    let tops = |h: &Harness<'_, LedgerApp>| h.query_all_by_label("Table block").map(|n| n.rect().top()).collect::<Vec<_>>();
+    let before = tops(&h);
+    assert!(before.len() >= 2, "the sample has several tables");
+    h.query_all_by_label("Cell A1").next().unwrap().click();
+    h.run();
+    typ(&mut h, "=");
+    assert!(h.query_by_label("Cell editor").is_some());
+    h.run();
+    assert_eq!(tops(&h), before);
+}

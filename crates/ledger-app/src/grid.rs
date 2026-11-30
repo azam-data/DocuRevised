@@ -583,8 +583,15 @@ fn cell_editor(
         clip.text(pos, egui::Align2::LEFT_CENTER, &e.text, FontId::proportional(size), INK);
         return;
     }
-    let resp = ui.put(
-        rect.shrink(2.0),
+    // A child Ui that is not allocated in the column: `ui.put` would move the
+    // column's cursor up to this cell, and the blocks below would be drawn over
+    // the rest of the table.
+    let mut cell_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.shrink(2.0))
+            .layout(egui::Layout::centered_and_justified(egui::Direction::TopDown)),
+    );
+    let resp = cell_ui.add(
         TextEdit::singleline(&mut e.text)
             .id(eid)
             .font(FontId::proportional(size))

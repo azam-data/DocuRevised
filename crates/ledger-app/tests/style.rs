@@ -54,6 +54,7 @@ fn style_is_clamped_and_one_step() {
         borders: Borders::Rows,
         shading: Shading::Banded,
         unit: Some("  figures in million ".into()),
+        ..TableStyle::default()
     };
     assert!(s.set_table_style(id, &style));
     let got = &t(&s, id).style;
