@@ -9,7 +9,7 @@ mod document;
 mod ids;
 mod table;
 
-pub use command::{Command, CommandError, History};
+pub use command::{Command, CommandError, History, valid_name as valid_table_name};
 pub use document::{
     Alignment, Block, BlockKind, ChartSpec, Document, Margins, Meta, PageSetup, Paper, Paragraph,
     Run, TextStyle,

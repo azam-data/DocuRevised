@@ -54,7 +54,8 @@ pub enum Command {
     Batch(Vec<Command>),
 }
 
-fn valid_name(name: &str) -> bool {
+/// Table names: a letter first, then letters, digits and `_`.
+pub fn valid_name(name: &str) -> bool {
     let mut chars = name.chars();
     matches!(chars.next(), Some(c) if c.is_ascii_alphabetic())
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')

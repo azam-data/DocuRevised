@@ -32,7 +32,7 @@ cargo run -p ledger-app --release -- --sample
 | --- | --- | --- |
 | `ledger-model` | Document, blocks, tables with stable ids (`RowId`, `ColId`, `TableId`), `Command` + `History` (undo = apply inverse; `Command::Batch` for multi-step) | `document.rs`, `table.rs`, `command.rs`, `ids.rs`, `sample.rs` (dummy data) |
 | `ledger-io` | `.ldg` zip (`manifest.json`, `document.json`, `tables/<id>.json`, `charts/<id>.json`), atomic save + `.bak`, version checks | `lib.rs`, tests in `tests/save.rs` |
-| `ledger-app` | eframe/egui 0.37 shell; the only crate that knows egui | `app.rs` window, menus, dialogs; `doc_view.rs` editor column; `session.rs` open document, undo, dirty state (no egui, unit-testable); `rich.rs` styled text <-> runs; `fonts.rs` Libertinus Serif |
+| `ledger-app` | eframe/egui 0.37 shell; the only crate that knows egui | `app.rs` window, menus; `dialogs.rs` modal dialogs; `doc_view.rs` editor column; `session.rs` open document, undo, dirty state (no egui, unit-testable); `grid.rs` table grid editor (selection, keys, cell editor); `table_edit.rs` table operations on `Session` (no egui); `rich.rs` styled text <-> runs; `fonts.rs` Libertinus Serif |
 | Planned | `ledger-numfmt` (P2-S2), `ledger-calc` IronCalc adapter (P3), `ledger-layout` Typst (P4), `ledger-chart` (P5) | |
 
 Rules that hold everywhere:
@@ -45,7 +45,7 @@ Rules that hold everywhere:
 
 ## Keeping files small
 
-- New features go in new modules, not into the big ones. `app.rs` (window) and `doc_view.rs` (editor column) only call into them. For example the P2 grid editor lives in `ledger-app/src/grid.rs`.
+- New features go in new modules, not into the big ones. `app.rs` (window) and `doc_view.rs` (editor column) only call into them. For example the P2 grid editor lives in `ledger-app/src/grid.rs`, its session operations in `table_edit.rs`.
 - Files over about 600 lines (`app.rs` is one) do not grow further: move the part you change into its own module first.
 
 ## Model per session

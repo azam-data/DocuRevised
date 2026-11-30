@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · P2-S1 Grid editor
+
+**Result: tables are edited in place as a grid. All P2-S1 items pass; 11 new tests in `ledger-app/tests/tables.rs` (8 session, 3 kittest).**
+
+| Item | Result |
+| --- | --- |
+| Insert presentation or computational table (name, rows, columns, header rows) | Pass. Insert > Table… dialog; name checked live (valid, unique ignoring case) |
+| Cell selection, keyboard and mouse | Pass. Click, Shift+arrows; arrows, Tab, Shift+Tab; arrows leave the table at its edges; Escape selects the whole table (Delete removes it), F2 goes back |
+| Edit cells | Pass. Typing replaces, Enter/F2 edits; Enter, Tab, up/down store and move; Escape cancels; Delete clears a range in one step |
+| Insert/delete rows and columns, header rows | Pass. Table menu; a table keeps one row and column; deleting a header row lowers the count |
+| Convert presentation ↔ computational | Pass. Table properties… (rename, header rows, kind) is one undo step; to presentation warns and keeps content as text |
+
+**Findings**: computational cells read `=…` as formula, numbers with digit-group commas, TRUE/FALSE, ISO dates; presentation cells are always text. `dialogs.rs` was split out of `app.rs` (726 → 650 lines); session table operations live in `table_edit.rs`. egui labels expose their text as the accesskit *value*, not label.
+
 ## 2026-11-26 · P1-S2 App shell
 
 **Result: the Ledger window opens, saves and reopens documents, has a page setup dialog, and shows the document in a column exactly as wide as the page's text area. All P1-S2 acceptance items pass.**

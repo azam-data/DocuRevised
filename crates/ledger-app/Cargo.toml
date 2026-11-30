@@ -8,6 +8,7 @@ name = "ledger"
 path = "src/main.rs"
 
 [dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 eframe = "0.37.0"
 ttf-parser = "0.25.1"
 typst-assets = { version = "=0.15.1", features = ["fonts"] }

@@ -1,0 +1,228 @@
+//! Modal dialogs: page setup, unsaved changes, insert table, table properties.
+
+use eframe::egui::{self, Button, Color32, ComboBox, DragValue, Key, RichText, Ui};
+use ledger_model::{PageSetup, Paper, TableId, TableKind};
+
+use crate::app::{LedgerApp, Next};
+use crate::session::{Caret, Session};
+use crate::table_edit::{MAX_NEW_COLS, MAX_NEW_ROWS, NewTable, TableProps};
+
+pub(crate) enum Dialog {
+    PageSetup(PageSetup),
+    UnsavedChanges(Next),
+    InsertTable(NewTable),
+    TableProps(TableId, TableProps),
+}
+
+impl Dialog {
+    pub(crate) fn insert_table(session: &Session) -> Self {
+        Dialog::InsertTable(NewTable {
+            name: session.suggest_table_name(),
+            kind: TableKind::Computational,
+            rows: 4,
+            cols: 3,
+            header_rows: 1,
+        })
+    }
+}
+
+impl LedgerApp {
+    pub(crate) fn dialogs(&mut self, ctx: &egui::Context) {
+        let Some(dialog) = &mut self.dialog else {
+            return;
+        };
+        let mut close = false;
+        match dialog {
+            Dialog::PageSetup(draft) => {
+                let mut apply = false;
+                egui::Modal::new(egui::Id::unique("page_setup")).show(ctx, |ui| {
+                    ui.heading("Page setup");
+                    page_setup_form(ui, draft);
+                    let valid = draft.is_valid();
+                    if !valid {
+                        ui.colored_label(
+                            ui.visuals().error_fg_color,
+                            format!("The text area must be at least {} mm each way.", PageSetup::MIN_TEXT_MM),
+                        );
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.add_enabled(valid, Button::new("OK")).clicked() {
+                            apply = true;
+                            close = true;
+                        }
+                        if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                            close = true;
+                        }
+                    });
+                });
+                if apply {
+                    let page = *draft;
+                    self.session.set_page(page);
+                }
+            }
+            Dialog::InsertTable(spec) => {
+                let mut apply = false;
+                let problem = self.session.table_name_problem(&spec.name, None);
+                egui::Modal::new(egui::Id::unique("insert_table")).show(ctx, |ui| {
+                    ui.heading("Insert table");
+                    insert_table_form(ui, spec);
+                    ok_cancel(ui, problem, &mut apply, &mut close);
+                });
+                if apply {
+                    let after = self.editor.current.map(|c| c.block());
+                    if let Some(block) = self.session.insert_table(after, spec) {
+                        self.editor.focus = Some(Caret::Block(block));
+                    }
+                }
+            }
+            Dialog::TableProps(id, props) => {
+                let mut apply = false;
+                let id = *id;
+                let problem = self.session.table_name_problem(&props.name, Some(id));
+                let was = self.session.table_props(id).map(|p| p.kind);
+                egui::Modal::new(egui::Id::unique("table_props")).show(ctx, |ui| {
+                    ui.heading("Table properties");
+                    table_props_form(ui, props);
+                    if was == Some(TableKind::Computational) && props.kind == TableKind::Presentation {
+                        ui.colored_label(
+                            ui.visuals().warn_fg_color,
+                            "Every cell keeps its content as plain text: numbers and formulas stop calculating.",
+                        );
+                    }
+                    ok_cancel(ui, problem, &mut apply, &mut close);
+                });
+                if apply {
+                    self.session.set_table_props(id, props);
+                    if let Some(c) = self.editor.current {
+                        self.editor.focus = Some(c);
+                    }
+                }
+            }
+            Dialog::UnsavedChanges(next) => {
+                let next = *next;
+                let mut choice = None;
+                egui::Modal::new(egui::Id::unique("unsaved")).show(ctx, |ui| {
+                    ui.heading("Save changes?");
+                    ui.label("This document has changes that are not saved.");
+                    ui.horizontal(|ui| {
+                        if ui.button("Save").clicked() {
+                            choice = Some(true);
+                        }
+                        if ui.button("Don't save").clicked() {
+                            choice = Some(false);
+                        }
+                        if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                            close = true;
+                        }
+                    });
+                });
+                if let Some(save) = choice {
+                    self.dialog = None;
+                    if !save || self.save(false) {
+                        self.continue_with(ctx, next);
+                    }
+                    return;
+                }
+            }
+        }
+        if close {
+            self.dialog = None;
+        }
+    }
+}
+
+/// OK (disabled while `problem` is shown) and Cancel; Escape cancels.
+fn ok_cancel(ui: &mut Ui, problem: Option<String>, apply: &mut bool, close: &mut bool) {
+    if let Some(p) = &problem {
+        ui.colored_label(ui.visuals().error_fg_color, p);
+    }
+    ui.horizontal(|ui| {
+        if ui.add_enabled(problem.is_none(), Button::new("OK")).clicked() {
+            *apply = true;
+            *close = true;
+        }
+        if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+            *close = true;
+        }
+    });
+}
+
+fn name_and_kind(ui: &mut Ui, name: &mut String, kind: &mut TableKind) {
+    let label = ui.label("Table name");
+    ui.text_edit_singleline(name).labelled_by(label.id);
+    ui.end_row();
+    ui.label("Kind");
+    ui.vertical(|ui| {
+        ui.radio_value(kind, TableKind::Computational, "Computational")
+            .on_hover_text("A live spreadsheet: numbers and formulas");
+        ui.radio_value(kind, TableKind::Presentation, "Presentation")
+            .on_hover_text("A plain table of text, like a word processor's");
+    });
+    ui.end_row();
+}
+
+fn insert_table_form(ui: &mut Ui, spec: &mut NewTable) {
+    egui::Grid::new("insert_table_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+        name_and_kind(ui, &mut spec.name, &mut spec.kind);
+        let label = ui.label("Rows");
+        ui.add(DragValue::new(&mut spec.rows).range(1..=MAX_NEW_ROWS)).labelled_by(label.id);
+        ui.end_row();
+        let label = ui.label("Columns");
+        ui.add(DragValue::new(&mut spec.cols).range(1..=MAX_NEW_COLS)).labelled_by(label.id);
+        ui.end_row();
+        let label = ui.label("Header rows");
+        ui.add(DragValue::new(&mut spec.header_rows).range(0..=spec.rows as u32)).labelled_by(label.id);
+        ui.end_row();
+    });
+}
+
+fn table_props_form(ui: &mut Ui, props: &mut TableProps) {
+    egui::Grid::new("table_props_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+        name_and_kind(ui, &mut props.name, &mut props.kind);
+        let label = ui.label("Header rows");
+        ui.add(DragValue::new(&mut props.header_rows).range(0..=20)).labelled_by(label.id);
+        ui.end_row();
+    });
+}
+
+/// The fields of the page setup dialog.
+fn page_setup_form(ui: &mut Ui, page: &mut PageSetup) {
+    egui::Grid::new("page_setup_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+        let label = ui.label("Paper");
+        ComboBox::from_id_salt("paper")
+            .selected_text(match page.paper {
+                Paper::A4 => "A4 (210 × 297 mm)",
+                Paper::Letter => "Letter (8.5 × 11 in)",
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut page.paper, Paper::A4, "A4 (210 × 297 mm)");
+                ui.selectable_value(&mut page.paper, Paper::Letter, "Letter (8.5 × 11 in)");
+            })
+            .response
+            .labelled_by(label.id);
+        ui.end_row();
+
+        ui.label("Orientation");
+        ui.horizontal(|ui| {
+            ui.radio_value(&mut page.landscape, false, "Portrait");
+            ui.radio_value(&mut page.landscape, true, "Landscape");
+        });
+        ui.end_row();
+
+        let m = &mut page.margins;
+        for (label, v) in [
+            ("Top margin", &mut m.top_mm),
+            ("Bottom margin", &mut m.bottom_mm),
+            ("Left margin", &mut m.left_mm),
+            ("Right margin", &mut m.right_mm),
+        ] {
+            ui.label(label);
+            ui.add(DragValue::new(v).range(0.0..=100.0).speed(0.5).suffix(" mm"));
+            ui.end_row();
+        }
+
+        ui.label("Text width");
+        ui.label(RichText::new(format!("{:.1} mm", page.text_width_mm())).color(Color32::GRAY));
+        ui.end_row();
+    });
+}

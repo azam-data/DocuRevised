@@ -1,23 +1,24 @@
 //! The editor column: a strip of paper as wide as the page's text, where
 //! paragraphs and headings are typed in place. Tables, charts and page breaks
-//! are blocks that can be selected, moved and deleted; editing a table's grid
-//! comes in P2-S1.
+//! are blocks that can be selected, moved and deleted; a table's cells are
+//! edited by the grid editor in `grid.rs`.
 
 use eframe::egui::{
     self, Align, Color32, FontFamily, FontId, Key, Margin, Modifiers, Rect, RichText, Sense, Stroke, TextEdit, Ui,
     Vec2,
     text::{CCursor, CCursorRange, LayoutJob, TextFormat},
 };
-use ledger_model::{Alignment, BlockId, BlockKind, CellInput, Table, TextStyle};
+use ledger_model::{Alignment, BlockId, BlockKind, TextStyle};
 
 use crate::fonts;
+use crate::grid::{self, GridOp, GridSel};
 use crate::rich::{Attr, StyledText};
 use crate::session::{BlockType, Caret, PX_PER_MM, PX_PER_PT, Session, TextBlock};
 
 const PAPER: Color32 = Color32::WHITE;
-const INK: Color32 = Color32::from_gray(20);
-const FAINT: Color32 = Color32::from_gray(140);
-const SELECTED: Color32 = Color32::from_rgb(40, 110, 220);
+pub(crate) const INK: Color32 = Color32::from_gray(20);
+pub(crate) const FAINT: Color32 = Color32::from_gray(140);
+pub(crate) const SELECTED: Color32 = Color32::from_rgb(40, 110, 220);
 const FIELD_FG: Color32 = Color32::from_rgb(30, 90, 170);
 const FIELD_BG: Color32 = Color32::from_rgb(225, 236, 250);
 const BODY_PT: f32 = 11.0;
@@ -41,6 +42,8 @@ pub struct EditorState {
     /// The style the next typed characters get, after Bold, Italic or Underline
     /// with nothing selected: the block, the caret position, and the style.
     pub typing_style: Option<(BlockId, usize, TextStyle)>,
+    /// The selected cells, while a table is the current block and not selected as a whole.
+    pub grid: Option<GridSel>,
     /// Whether the caret was on the first or last row of its block last frame.
     nav: Option<Nav>,
 }
@@ -53,7 +56,8 @@ struct Nav {
 }
 
 /// Changes found while drawing, carried out once all blocks are drawn.
-enum Op {
+pub(crate) enum Op {
+    Grid(GridOp),
     Type(BlockId, StyledText, usize),
     StartWriting(String, usize),
     JoinBackward(BlockId),
@@ -131,6 +135,10 @@ pub fn show(ui: &mut Ui, session: &mut Session, ed: &mut EditorState) {
 
 fn run(ctx: &egui::Context, session: &mut Session, ed: &mut EditorState, op: Op) {
     let caret = match op {
+        Op::Grid(g) => {
+            grid::run(session, g);
+            None
+        }
         Op::Type(id, text, caret) => session.type_text(id, text, caret),
         Op::StartWriting(text, caret) => session.insert_paragraph_after(None).and_then(|c| {
             session.type_text(c.block(), StyledText::plain(&text), caret).or(Some(Caret::at(c.block(), caret)))
@@ -172,12 +180,13 @@ fn blocks(ui: &mut Ui, session: &Session, ed: &mut EditorState, width: f32, ops:
                 ui.add_space(px(6.0));
             }
             text_block(ui, session, ed, id, &tb, &families, width, ops);
+        } else if let BlockKind::Table { table } = &block.kind
+            && let Some(t) = session.doc.tables.get(table)
+        {
+            grid::table_block(ui, session, ed, id, t, px(BODY_PT - 1.0), width, ops);
         } else {
             let rect = match &block.kind {
-                BlockKind::Table { table } => match session.doc.tables.get(table) {
-                    Some(t) => table_view(ui, t, px(BODY_PT - 1.0), width),
-                    None => missing(ui, "table", px(BODY_PT)),
-                },
+                BlockKind::Table { .. } => missing(ui, "table", px(BODY_PT)),
                 BlockKind::Chart { chart } => {
                     let title = session.doc.charts.get(chart).map(|c| c.title.as_str()).unwrap_or("Chart");
                     chart_placeholder(ui, title, px(BODY_PT), width)
@@ -352,13 +361,20 @@ fn object_block(ui: &mut Ui, session: &Session, ed: &mut EditorState, id: BlockI
     if selected {
         ui.painter().rect_stroke(rect.expand(3.0), 2.0, Stroke::new(2.0, SELECTED), egui::StrokeKind::Outside);
     }
-    if !selected || session.is_read_only() || !ui.memory(|m| m.has_focus(wid)) {
+    if !selected || !ui.memory(|m| m.has_focus(wid)) {
         return;
     }
+    block_keys(ui, session, id, ops);
+}
+
+/// Keys for a block selected as a whole: Delete removes it, Enter adds a
+/// paragraph after it, and the arrows move to the blocks around it.
+pub(crate) fn block_keys(ui: &mut Ui, session: &Session, id: BlockId, ops: &mut Vec<Op>) {
     let key = |k: Key| ui.input_mut(|i| i.consume_key(Modifiers::NONE, k));
-    if key(Key::Delete) || key(Key::Backspace) {
+    let writable = !session.is_read_only();
+    if writable && (key(Key::Delete) || key(Key::Backspace)) {
         ops.push(Op::Delete(id));
-    } else if key(Key::Enter) {
+    } else if writable && key(Key::Enter) {
         ops.push(Op::ParagraphAfter(id));
     } else if key(Key::ArrowUp) || key(Key::ArrowLeft) {
         if let Some(up) = session.neighbour(id, true) {
@@ -434,57 +450,6 @@ fn layout_job(st: &StyledText, fonts: &DocFonts, size: f32, heading: bool, halig
         None => job.append("", 0.0, format(&Attr::default())),
     }
     job
-}
-
-/// Table shown as a plain grid with equal columns. Fit-to-content widths come in P2-S3,
-/// formatted values in P2-S2 and calculated values in P3.
-fn table_view(ui: &mut Ui, t: &Table, size: f32, width: f32) -> Rect {
-    let ncols = t.columns.len().max(1);
-    let col_w = width / ncols as f32;
-    let row_h = size * 1.7;
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, row_h * t.rows.len().max(1) as f32), Sense::hover());
-    let painter = ui.painter_at(rect.expand(1.0));
-    let line = Stroke::new(1.0, Color32::from_gray(170));
-    for (r, _) in t.rows.iter().enumerate() {
-        let y = rect.top() + r as f32 * row_h;
-        if r < t.header_rows as usize {
-            painter.rect_filled(
-                egui::Rect::from_min_size(egui::pos2(rect.left(), y), Vec2::new(width, row_h)),
-                0.0,
-                Color32::from_gray(235),
-            );
-        }
-        for c in 0..ncols {
-            let cell_rect =
-                egui::Rect::from_min_size(egui::pos2(rect.left() + c as f32 * col_w, y), Vec2::new(col_w, row_h));
-            painter.rect_stroke(cell_rect, 0.0, line, egui::StrokeKind::Inside);
-            let Some(cell) = t.cell_at(r, c) else {
-                continue;
-            };
-            let (text, right, color) = cell_text(&cell.input);
-            let pad = size * 0.4;
-            let (pos, align) = if right {
-                (cell_rect.right_center() - Vec2::new(pad, 0.0), egui::Align2::RIGHT_CENTER)
-            } else {
-                (cell_rect.left_center() + Vec2::new(pad, 0.0), egui::Align2::LEFT_CENTER)
-            };
-            let clip = painter.with_clip_rect(cell_rect.shrink(1.0));
-            clip.text(pos, align, text, FontId::proportional(size), color);
-        }
-    }
-    rect
-}
-
-/// Display text for a cell before number formats and calculation exist.
-fn cell_text(input: &CellInput) -> (String, bool, Color32) {
-    match input {
-        CellInput::Blank => (String::new(), false, INK),
-        CellInput::Number(n) => (n.to_string(), true, INK),
-        CellInput::Text(s) => (s.clone(), false, INK),
-        CellInput::Bool(b) => (if *b { "TRUE" } else { "FALSE" }.into(), true, INK),
-        CellInput::Date(d) => (d.format("%d-%b-%Y").to_string(), true, INK),
-        CellInput::Formula(f) => (f.clone(), true, FAINT),
-    }
 }
 
 fn chart_placeholder(ui: &mut Ui, title: &str, size: f32, width: f32) -> Rect {
