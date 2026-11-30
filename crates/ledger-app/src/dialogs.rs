@@ -259,6 +259,12 @@ fn table_style_form(ui: &mut Ui, style: &mut TableStyle) {
         let shading = [(Shading::Header, "Header rows"), (Shading::Banded, "Header and banded rows"), (Shading::None, "None")];
         pick(ui, "shading", &mut style.shading, &shading).labelled_by(label.id);
         ui.end_row();
+        ui.label("Totals");
+        ui.vertical(|ui| {
+            ui.checkbox(&mut style.total_row, "Last row is a totals row (shaded, bold)");
+            ui.checkbox(&mut style.total_col, "Last column is a totals column (shaded, bold)");
+        });
+        ui.end_row();
         let label = ui.label("Unit caption");
         let mut unit = style.unit.clone().unwrap_or_default();
         let resp = ui.add(egui::TextEdit::singleline(&mut unit).hint_text("figures in million")).labelled_by(label.id);

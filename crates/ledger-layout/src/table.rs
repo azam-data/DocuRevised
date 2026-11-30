@@ -31,6 +31,12 @@ pub fn table(calc: &Calc, t: &Table) -> String {
         Shading::Banded => "banded",
     };
     s.push_str(&format!("  borders: \"{borders}\",\n  shading: \"{shading}\",\n"));
+    if t.style.total_row && t.rows.len() > 1 {
+        s.push_str("  total-row: true,\n");
+    }
+    if t.style.total_col && t.columns.len() > 1 {
+        s.push_str("  total-col: true,\n");
+    }
     if let Some(unit) = &t.style.unit {
         s.push_str(&format!("  unit: {},\n", str_lit(unit)));
     }

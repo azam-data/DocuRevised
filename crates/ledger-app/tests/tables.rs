@@ -406,3 +406,20 @@ fn dragging_across_cells_selects_them() {
     assert_eq!((rows, cols), (t.rows[1..=2].to_vec(), vec![t.columns[0].id, t.columns[1].id]));
     assert_eq!(g.cursor(), (2, 1));
 }
+
+/// Issue 9: while a cell is being edited, the blocks below the table stay where
+/// they were (the cell editor used to move the column's cursor up to the cell,
+/// so the next table was drawn over the rest of this one).
+#[test]
+fn editing_a_cell_does_not_move_the_blocks_below() {
+    let mut h = harness(Session::with_document(ledger_model::sample::document()));
+    let tops = |h: &Harness<'_, LedgerApp>| h.query_all_by_label("Table block").map(|n| n.rect().top()).collect::<Vec<_>>();
+    let before = tops(&h);
+    assert!(before.len() >= 2, "the sample has several tables");
+    h.query_all_by_label("Cell A1").next().unwrap().click();
+    h.run();
+    typ(&mut h, "=");
+    assert!(h.query_by_label("Cell editor").is_some());
+    h.run();
+    assert_eq!(tops(&h), before);
+}
