@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · P5-S2 Chart editor and two-column row
+
+**Result: charts are drawn in the editor (SVG rasterised with `resvg`, Libertinus loaded), a Chart menu inserts a chart from the selected cells and edits it in a dialog with a live preview, and two charts can sit side by side in a new two-column row block (Typst `grid`). Chart width is a percentage of the text width.**
+
+| Item | Result |
+| --- | --- |
+| Insert chart from selected range | Pass: Chart > Chart from selected cells (one cell = whole table); one undo step |
+| Series and category picker, size | Pass: table, first and last row, categories column, last series column, width % |
+| Preview in the editor | Pass: `chart_view` texture cache keyed by SVG; dialog shows the same picture |
+| Two-column row | Pass for charts: join with the chart below, split back; vector in the PDF |
+| `cargo test`, clippy | Pass (`ledger-app/tests/charts.rs`, 8 tests) |
+
+Findings: undo does not rewind the id counter, so tests compare blocks, charts and tables, not the whole document. `BlockKind::Columns { left, right }` holds charts only; text beside a chart (signature block) and sans-serif font are still open. The `ledger-chart` prelude call gained `pct:`; snapshots changed only in the prelude.
+
 ## 2026-11-30 · P5-S1 Chart spec and SVG
 
 **Result: new crate `ledger-chart` reads a `ChartSpec` against its table and draws SVG: column, bar, line, pie and line-plus-column combo, with stacked bars, a second value axis, dashed lines and a limit line. `ChartSpec` now holds a range by corner ids (`ChartRange`), a kind enum, axis titles, legend and data labels; `Command::SetChart` makes chart edits undoable. Charts print as vector SVG through `#ledger-chart(svg, alt)`. File format 3 (format 2 charts still load). 11 tests in `ledger-chart/tests/chart.rs`, 2 unit tests, 1 in `ledger-layout/tests/compile.rs`.**

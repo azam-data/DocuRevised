@@ -78,6 +78,7 @@ pub enum Action {
     NumberFormat,
     ShowFormulas,
     Table(TableAction),
+    Chart(crate::chart_dialog::ChartAction),
 }
 
 /// What to do once unsaved changes are dealt with.
@@ -256,6 +257,7 @@ impl LedgerApp {
                 let can_field = writable && self.editor.grid.is_some() && self.editor.last_text.is_some();
                 item(ui, "Field from selected cell", Action::InsertField, can_field, actions);
             });
+            ui.menu_button("Chart", |ui| crate::chart_dialog::menu(ui, &self.session, &self.editor, actions));
             let in_grid = writable && self.editor.grid.is_some();
             ui.menu_button("Table", |ui| {
                 for (label, action) in crate::table_style::MENU_ITEMS {
@@ -392,6 +394,7 @@ impl LedgerApp {
                     self.dialog = Some(Dialog::NumberFormat(d));
                 }
             }
+            Action::Chart(a) => crate::chart_dialog::run(self, a),
             Action::Table(a) => grid::table_action(&mut self.session, &mut self.editor, a),
             Action::ShowFormulas => self.session.show_formulas = !self.session.show_formulas,
             Action::ZoomIn => self.session.zoom_in(),

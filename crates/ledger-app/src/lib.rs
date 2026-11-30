@@ -1,6 +1,9 @@
 //! The Ledger desktop app. The only crate that knows about egui.
 
 pub mod app;
+pub mod chart_edit;
+mod chart_dialog;
+pub mod chart_view;
 pub mod col_width;
 mod dialogs;
 mod doc_view;

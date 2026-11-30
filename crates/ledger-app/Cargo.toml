@@ -12,11 +12,14 @@ chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 eframe = "0.37.0"
 ttf-parser = "0.25.1"
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
+ledger-chart = { path = "../ledger-chart" }
 ledger-layout = { path = "../ledger-layout" }
 ledger-calc = { path = "../ledger-calc" }
 ledger-io = { path = "../ledger-io" }
 ledger-model = { path = "../ledger-model" }
 ledger-numfmt = { path = "../ledger-numfmt" }
+# Rasterises chart SVG for the editor (already in the tree through Typst).
+resvg = { version = "=0.47.0", default-features = false, features = ["text"] }
 rfd = "0.18.0"
 
 [dev-dependencies]

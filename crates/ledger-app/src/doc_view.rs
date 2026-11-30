@@ -193,10 +193,7 @@ fn blocks(ui: &mut Ui, session: &Session, ed: &mut EditorState, width: f32, ops:
         } else {
             let rect = match &block.kind {
                 BlockKind::Table { .. } => missing(ui, "table", px(BODY_PT)),
-                BlockKind::Chart { chart } => {
-                    let title = session.doc.charts.get(chart).map(|c| c.title.as_str()).unwrap_or("Chart");
-                    chart_placeholder(ui, title, px(BODY_PT), width)
-                }
+                BlockKind::Chart { .. } | BlockKind::Columns { .. } => crate::chart_view::block(ui, session, &block.kind, width),
                 _ => page_break(ui, px(BODY_PT - 2.0), width),
             };
             object_block(ui, session, ed, id, rect, ops);
@@ -363,6 +360,7 @@ fn object_block(ui: &mut Ui, session: &Session, ed: &mut EditorState, id: BlockI
     let label = match session.doc.block_index(id).map(|i| &session.doc.blocks[i].kind) {
         Some(BlockKind::Table { .. }) => "Table block",
         Some(BlockKind::Chart { .. }) => "Chart block",
+        Some(BlockKind::Columns { .. }) => "Two-column row block",
         _ => "Page break block",
     };
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
@@ -476,20 +474,6 @@ fn layout_job(
         None => job.append("", 0.0, format(&Attr::default())),
     }
     job
-}
-
-fn chart_placeholder(ui: &mut Ui, title: &str, size: f32, width: f32) -> Rect {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, width * 0.45), Sense::hover());
-    let p = ui.painter_at(rect);
-    p.rect(
-        rect.shrink(0.5),
-        4.0,
-        Color32::from_gray(248),
-        Stroke::new(1.0, Color32::from_gray(200)),
-        egui::StrokeKind::Inside,
-    );
-    p.text(rect.center(), egui::Align2::CENTER_CENTER, format!("Chart: {title}"), FontId::proportional(size), FAINT);
-    rect
 }
 
 fn page_break(ui: &mut Ui, size: f32, width: f32) -> Rect {

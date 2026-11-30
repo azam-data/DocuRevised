@@ -104,17 +104,28 @@ pub fn block_source(doc: &Document, calc: &Calc, block: &Block) -> String {
             Some(t) if !t.rows.is_empty() && !t.columns.is_empty() => format!("{} {label}", table::table(calc, t)),
             _ => format!("// table {} is missing or empty", table.0),
         },
-        BlockKind::Chart { chart } => {
-            let (svg, title) = match doc.charts.get(chart) {
-                Some(c) => (ledger_chart::chart_svg(doc, calc, c), c.title.as_str()),
-                None => (ledger_chart::message("Chart missing", ledger_chart::WIDTH, ledger_chart::HEIGHT), "missing"),
+        BlockKind::Chart { chart } => format!("{} {label}", chart_call(doc, calc, *chart)),
+        BlockKind::Columns { left, right } => {
+            let side = |c: &Option<ledger_model::ChartId>| match c {
+                Some(c) => format!("[{}]", chart_call(doc, calc, *c)),
+                None => "[]".to_string(),
             };
-            format!("#ledger-chart({}, {}) {label}", str_lit(&svg), str_lit(title))
+            format!("#grid(columns: (1fr, 1fr), column-gutter: 5mm, {}, {}) {label}", side(left), side(right))
         }
         BlockKind::PageBreak => "#pagebreak()".into(),
     };
     s.push('\n');
     s
+}
+
+/// `#ledger-chart(svg, alt)` for one chart, with its width when it is not the full width.
+fn chart_call(doc: &Document, calc: &Calc, chart: ledger_model::ChartId) -> String {
+    let (svg, title, pct) = match doc.charts.get(&chart) {
+        Some(c) => (ledger_chart::chart_svg(doc, calc, c), c.title.as_str(), c.width_pct),
+        None => (ledger_chart::message("Chart missing", ledger_chart::WIDTH, ledger_chart::HEIGHT), "missing", 100),
+    };
+    let width = if pct < 100 { format!(", pct: {pct}%") } else { String::new() };
+    format!("#ledger-chart({}, {}{width})", str_lit(&svg), str_lit(title))
 }
 
 /// `#expr`, wrapped in `align` when centred or right-aligned.
