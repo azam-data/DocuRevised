@@ -93,11 +93,27 @@ pub fn to_a1(doc: &Document, own: TableId, stored: &str) -> String {
 
 /// `B4` or `B2:B5` for a reference into `t`, or `None` if a corner is gone.
 pub fn range_a1(t: &Table, r: &Ref) -> Option<String> {
-    let at = |(row, col): (RowId, ColId)| Some(cell_name(t.row_index(row)?, t.col_index(col)?));
+    let rows: Vec<RowId> = t.rows.clone();
+    let cols: Vec<ColId> = t.columns.iter().map(|c| c.id).collect();
+    range_at(&rows, &cols, r)
+}
+
+/// `B4` or `B2:B5` for a reference, given a table's rows and columns in
+/// display order, or `None` if a corner is gone. A range's corners can change
+/// sides when rows or columns move; the text always runs top left to bottom right.
+pub fn range_at(rows: &[RowId], cols: &[ColId], r: &Ref) -> Option<String> {
+    let at = |(row, col): (RowId, ColId)| {
+        Some((rows.iter().position(|x| *x == row)?, cols.iter().position(|x| *x == col)?))
+    };
     let a = at(r.start)?;
     match r.end {
-        Some(e) => Some(format!("{a}:{}", at(e)?)),
-        None => Some(a),
+        Some(e) => {
+            let b = at(e)?;
+            let (r0, r1) = (a.0.min(b.0), a.0.max(b.0));
+            let (c0, c1) = (a.1.min(b.1), a.1.max(b.1));
+            Some(format!("{}:{}", cell_name(r0, c0), cell_name(r1, c1)))
+        }
+        None => Some(cell_name(a.0, a.1)),
     }
 }
 

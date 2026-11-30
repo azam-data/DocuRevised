@@ -4,7 +4,7 @@
 
 use chrono::NaiveDate;
 use ledger_model::{
-    BlockId, BlockKind, Cell, CellInput, ColId, Column, Command, Document, RowId, Table, TableId, TableKind, formula,
+    BlockId, BlockKind, Cell, CellInput, ColId, Column, Command, Document, RowId, Table, TableId, TableKind, formula, restructure,
     valid_table_name,
 };
 
@@ -214,7 +214,8 @@ impl Session {
             return false;
         }
         let header_gone = rows.iter().filter(|r| t.row_index(**r).is_some_and(|i| i < t.header_rows as usize)).count();
-        let mut cmds: Vec<Command> = rows.iter().map(|&row| Command::DeleteRow { table, row }).collect();
+        let mut cmds = restructure::on_delete(&self.doc, table, rows, &[]);
+        cmds.extend(rows.iter().map(|&row| Command::DeleteRow { table, row }));
         if header_gone > 0 {
             let header_rows = t.header_rows - header_gone as u32;
             cmds.push(Command::SetTableProps { id: table, kind: t.kind, header_rows });
@@ -231,7 +232,47 @@ impl Session {
             self.notice = Some(Notice::Error("A table needs at least one column: delete the table instead.".into()));
             return false;
         }
-        let cmds = cols.iter().map(|&col| Command::DeleteColumn { table, col }).collect();
+        let mut cmds = restructure::on_delete(&self.doc, table, &[], cols);
+        cmds.extend(cols.iter().map(|&col| Command::DeleteColumn { table, col }));
+        self.apply(Command::Batch(cmds)).is_ok()
+    }
+
+    /// Move the rows at display positions `top..=bottom` one place up or down,
+    /// as one step. Header rows move only among header rows, body rows among
+    /// body rows. References stay on the moved data.
+    pub fn move_rows(&mut self, table: TableId, top: usize, bottom: usize, up: bool) -> bool {
+        let Some(t) = self.doc.tables.get(&table) else {
+            return false;
+        };
+        let h = t.header_rows as usize;
+        let Some(other) = neighbour(top, bottom, t.rows.len(), up).filter(|&n| (n < h) == (top < h) && (bottom < h) == (top < h)) else {
+            return false;
+        };
+        let (row, to) = (t.rows[other], if up { bottom } else { top });
+        let mut order = t.rows.clone();
+        order.remove(other);
+        order.insert(to, row);
+        let mut cmds = restructure::on_move_rows(&self.doc, table, &t.rows[top..=bottom], &order);
+        cmds.push(Command::MoveRow { table, row, to });
+        self.apply(Command::Batch(cmds)).is_ok()
+    }
+
+    /// Move the columns at display positions `left..=right` one place left or
+    /// right, as one step. References stay on the moved data.
+    pub fn move_columns(&mut self, table: TableId, left: usize, right: usize, back: bool) -> bool {
+        let Some(t) = self.doc.tables.get(&table) else {
+            return false;
+        };
+        let Some(other) = neighbour(left, right, t.columns.len(), back) else {
+            return false;
+        };
+        let (col, to) = (t.columns[other].id, if back { right } else { left });
+        let mut order: Vec<ColId> = t.columns.iter().map(|c| c.id).collect();
+        let moved = order[left..=right].to_vec();
+        order.remove(other);
+        order.insert(to, col);
+        let mut cmds = restructure::on_move_columns(&self.doc, table, &moved, &order);
+        cmds.push(Command::MoveColumn { table, col, to });
         self.apply(Command::Batch(cmds)).is_ok()
     }
 
@@ -276,5 +317,17 @@ impl Session {
             }
         }
         !cmds.is_empty() && self.apply(Command::Batch(cmds)).is_ok()
+    }
+}
+
+/// The line just before `first` (`back`) or just after `last`, if any. Moving
+/// a block of lines one place is moving that neighbour to the block's other end.
+fn neighbour(first: usize, last: usize, len: usize, back: bool) -> Option<usize> {
+    if first > last || last >= len {
+        None
+    } else if back {
+        first.checked_sub(1)
+    } else {
+        Some(last + 1).filter(|&n| n < len)
     }
 }

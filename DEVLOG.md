@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · P3-S3 Structural edits
+
+**Result: `Command::MoveRow` / `MoveColumn` and Table menu items Move rows up/down, Move columns left/right (selection follows). New `ledger-model/src/restructure.rs` rewrites range corners on delete and move, in the same undo step. 6 tests in `ledger-app/tests/structure.rs` (5 session, 1 kittest).**
+
+| Item | Result |
+| --- | --- |
+| Finish-line test 3: insert above or inside a referenced range | Pass. Same-table and cross-table references keep their data; `SUM(B2:B5)` → `SUM(B3:B7)`, a value typed in the new row counts |
+| Delete | Pass. Corner row deleted → range shrinks (`SUM(B2:B4)`); lost single cell or whole range → `#REF!` |
+| Move rows and columns | Pass. Reorder inside a range keeps it; a row moved out past the end leaves it; a whole range moved follows |
+| Rename updates shown references; undo of each step | Pass |
+
+**Findings**: id corners alone would let a moved corner drag a range over the total row (a cycle), hence the rewrite on move. Ranges whose corners swap sides now show and calculate top-left to bottom-right (`formula::range_at`).
+
 ## 2026-11-30 · P3-S2 Formula editing
 
 **Result: formula bar (cell name + text, edit there or in the cell); clicking a cell or Shift+clicking a range, in this or another table, inserts its reference while a formula expects one; errors drawn red with a hover naming the origin cell and reason; View > Show formulas. 5 tests in `ledger-app/tests/formulas.rs` (2 session, 3 kittest), 2 unit tests in `formula_edit.rs`.**
