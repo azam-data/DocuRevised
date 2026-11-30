@@ -200,7 +200,7 @@ impl LedgerApp {
             });
         }
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(ui.visuals().extreme_bg_color))
+            .frame(egui::Frame::new().fill(doc_view::CANVAS))
             .show(ui, |ui| doc_view::show(ui, &mut self.session, &mut self.editor));
 
         self.dialogs(&ctx);

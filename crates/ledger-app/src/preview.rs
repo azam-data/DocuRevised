@@ -216,7 +216,7 @@ impl Preview {
             ui.colored_label(Color32::from_rgb(190, 40, 40), format!("Cannot lay out the document: {e}"));
         }
         let mut jump = None;
-        egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
+        egui::Frame::new().fill(crate::doc_view::CANVAS).show(ui, |ui| egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
             for (i, tex) in self.pages.iter().enumerate() {
                 let (w_pt, h_pt) = self.page_pt[i];
                 let size = Vec2::new(w_pt, h_pt) * SCREEN_PX_PER_PT * self.zoom;
@@ -232,7 +232,7 @@ impl Preview {
                 }
                 ui.add_space(8.0);
             }
-        });
+        }));
         if let Some(b) = jump {
             self.last_jump = Some(BlockId(b));
             go_to_block(session, ed, BlockId(b));

@@ -16,6 +16,8 @@ use crate::rich::{Attr, StyledText};
 use crate::session::{BlockType, Caret, PX_PER_MM, PX_PER_PT, Session, TextBlock};
 
 const PAPER: Color32 = Color32::WHITE;
+/// The area around the pages, in the editor and the preview: a light sky blue.
+pub(crate) const CANVAS: Color32 = Color32::from_rgb(214, 234, 248);
 pub(crate) const INK: Color32 = Color32::from_gray(20);
 pub(crate) const FAINT: Color32 = Color32::from_gray(140);
 pub(crate) const SELECTED: Color32 = Color32::from_rgb(40, 110, 220);
@@ -271,6 +273,7 @@ fn text_block(
     };
     let size = size * PX_PER_PT * zoom;
     let typing = ed.typing_style.filter(|t| t.0 == id).map(|t| t.2);
+    let justify = tb.align == Alignment::Justify;
     let halign = match tb.align {
         Alignment::Left | Alignment::Justify => Align::LEFT,
         Alignment::Center => Align::Center,
@@ -282,7 +285,7 @@ fn text_block(
     let mut layouter = |ui: &Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
         let mut st = tb.text.clone();
         st.update_text(buf.as_str(), typing);
-        let job = layout_job(&st, families, size, heading, halign, wrap, show_values.then_some(session));
+        let job = layout_job(&st, families, size, heading, (halign, justify), wrap, show_values.then_some(session));
         ui.ctx().fonts_mut(|f| f.layout_job(job))
     };
     let mut text = tb.text.text.clone();
@@ -430,14 +433,16 @@ fn layout_job(
     fonts: &DocFonts,
     size: f32,
     heading: bool,
-    halign: Align,
+    (halign, justify): (Align, bool),
     wrap: f32,
     values: Option<&Session>,
 ) -> LayoutJob {
     let mut job = LayoutJob::default();
     job.wrap.max_width = wrap;
     job.halign = halign;
-    job.keep_trailing_whitespace = true;
+    // Justified rows end flush right: the space where a row wraps is left out.
+    job.justify = justify;
+    job.keep_trailing_whitespace = !justify;
     let format = |a: &Attr| {
         let mut style = a.style;
         style.bold |= heading;
