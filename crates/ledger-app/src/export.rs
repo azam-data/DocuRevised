@@ -27,3 +27,8 @@ pub fn export_pdf(session: &Session, path: &Path) -> Result<usize, String> {
 pub fn export_xlsx(session: &Session, path: &Path) -> Result<usize, String> {
     ledger_io::xlsx_export::export_xlsx(&session.doc, session.calc(), path)
 }
+
+/// Export the document to a .docx file. Returns the number of blocks written.
+pub fn export_docx(session: &Session, path: &Path) -> Result<usize, String> {
+    crate::docx_export::export_docx(&session.doc, session.calc(), path)
+}
