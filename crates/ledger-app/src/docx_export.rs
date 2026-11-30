@@ -47,7 +47,7 @@ fn svg_png(svg: &str, px_width: u32) -> Option<Vec<u8>> {
     // does not depend on the page colour.
     let mut white = resvg::tiny_skia::Pixmap::new(pm.width(), pm.height())?;
     white.fill(resvg::tiny_skia::Color::WHITE);
-    for (dst, src) in pm.data_mut().chunks_exact_mut(4).zip(img.pixels.iter()) {
+    for (dst, src) in pm.data_mut().as_chunks_mut::<4>().0.iter_mut().zip(img.pixels.iter()) {
         dst.copy_from_slice(&[src.r(), src.g(), src.b(), src.a()]);
     }
     white.draw_pixmap(0, 0, pm.as_ref(), &resvg::tiny_skia::PixmapPaint::default(), Default::default(), None);

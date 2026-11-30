@@ -14,6 +14,16 @@ cargo run -p ledger-app --release -- --sample  # sample document with every bloc
 cargo run -p ledger-app --release -- report.ldg
 ```
 
+## Portable download (no install, no admin)
+
+Build it from GitHub: Actions > Portable build > Run workflow, choose Windows, macOS (Apple silicon) or Linux, then download the artifact. It holds one folder, `Ledger`, with a single `ledger` executable. Fonts and Typst assets are inside the executable, so the app needs no other files, installer, registry entry or system-wide setup. Unpack it anywhere, even a USB stick.
+
+- **Windows (x64):** unzip, double-click `ledger.exe`. If SmartScreen warns, choose More info > Run anyway. The C runtime is linked in, so no Visual C++ package is needed.
+- **macOS (Apple silicon):** unzip, then right-click `ledger` > Open > Open (needed once, because the app is not notarised). Or in Terminal: `xattr -d com.apple.quarantine ledger`, then `./ledger`. Neither needs admin rights.
+- **Linux (x64):** `tar xzf Ledger-linux-x64-portable.tar.gz && ./Ledger/ledger`. Needs a desktop session with X11 or Wayland, an OpenGL/Vulkan driver and glibc 2.35 or newer. Open/save dialogs use the desktop portal.
+
+Pull requests also run clippy and `cargo test` (CI workflow).
+
 Writing keys: Enter starts a new paragraph, Ctrl+Enter inserts a page break, Ctrl+Alt+1 to 3 make a heading and Ctrl+Alt+0 a paragraph, Ctrl+B/I/U style text, Ctrl+L/E/R/J align, Alt+Shift+Up/Down move a block. Click a table, chart or page break to select it; Delete removes it.
 
 On Linux the window needs `libxkbcommon-x11` and an OpenGL or Vulkan driver; file dialogs use the desktop portal. `cargo test --workspace` runs everything, including headless UI tests.
