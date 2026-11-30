@@ -156,12 +156,17 @@ impl Session {
         };
         let old = t.cell(row, col);
         let input = parse_input(text, t.kind);
-        if old.map(|c| &c.input) == input.as_ref() {
+        let old_input = old.map(|c| &c.input).filter(|i| **i != CellInput::Blank);
+        if old_input == input.as_ref() {
             return false;
         }
         // A cell keeps its own number format when its content changes.
         let format = old.and_then(|c| c.format.clone());
-        let cell = input.map(|input| Cell { input, format });
+        // Clearing a cell keeps its own format as a blank cell.
+        let cell = match input {
+            Some(input) => Some(Cell { input, format }),
+            None => format.map(|f| Cell { input: CellInput::Blank, format: Some(f) }),
+        };
         self.apply(Command::SetCell { table, row, col, cell }).is_ok()
     }
 
