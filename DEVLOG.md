@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · P6-S1 Paste from Excel and import .xlsx
+
+**Result: Ctrl+V of Excel text into a selected cell fills the grid from there, numbers and dates stay numbers and dates, and the table grows to fit (one undo step). File > Import Excel sheets reads an .xlsx/.xls/.ods with `calamine` and adds each sheet as a computational table, named from the sheet (made unique).**
+
+| Item | Result |
+| --- | --- |
+| Paste TSV (quotes, CRLF, `1,234.50`, `=` formulas, ISO dates) | Pass: `parse_tsv`, `Session::paste_tsv`; presentation tables keep text |
+| Paste larger than 500 x 30 | Cut off with a notice |
+| Import xlsx, two sheets, name clash | Pass: `Loans` -> `Loans_2`; one undo removes both |
+| Corrupt file | Error notice, document unchanged |
+| `cargo test`, clippy | Pass (`ledger-app/tests/import.rs`, 6 tests) |
+
+Findings: all sheets are imported (no chooser dialog yet); values only, so formulas arrive as their last calculated value; the first row becomes the header when it has text and no numbers. Excel date serials come in as dates only when the cell has a date format. The Ctrl+V path is not covered by a UI test (kittest has no clipboard); it is a thin call into `paste_tsv`.
+
 ## 2026-11-30 · P5-S3 Live binding (end of Phase 5)
 
 **Result: a chart's range follows row and column deletes and moves exactly like a formula range, in the same undo step. A deleted corner row or column moves the corner inward; the chart only shows "range no longer exists" when every line of its range is gone. Inserts inside the range already joined it (P5-S1). MVP complete.**

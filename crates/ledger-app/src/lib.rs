@@ -8,6 +8,7 @@ pub mod col_width;
 mod dialogs;
 mod doc_view;
 pub mod export;
+pub mod import;
 pub mod field;
 mod fonts;
 mod format_dialog;

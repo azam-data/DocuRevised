@@ -74,7 +74,7 @@ pub fn edit_text(doc: &Document, table: TableId, input: &CellInput) -> String {
 
 /// What typed text becomes in a cell of `table`: as [`parse_input`], with a
 /// formula's references stored by id.
-fn input_for(doc: &Document, table: TableId, kind: TableKind, text: &str) -> Option<CellInput> {
+pub(crate) fn input_for(doc: &Document, table: TableId, kind: TableKind, text: &str) -> Option<CellInput> {
     match parse_input(text, kind)? {
         CellInput::Formula(f) => Some(CellInput::Formula(formula::from_a1(doc, table, &f))),
         other => Some(other),
