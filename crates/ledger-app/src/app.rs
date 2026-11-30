@@ -20,6 +20,10 @@ pub trait FilePicker {
     fn pick_pdf(&mut self, _suggested_name: &str) -> Option<PathBuf> {
         None
     }
+    /// Where to write an exported Excel workbook; `None` cancels.
+    fn pick_xlsx_save(&mut self, _suggested_name: &str) -> Option<PathBuf> {
+        None
+    }
     /// The Excel workbook to import; `None` cancels.
     fn pick_xlsx(&mut self) -> Option<PathBuf> {
         None
@@ -42,6 +46,10 @@ impl FilePicker for NativePicker {
         rfd::FileDialog::new().add_filter("PDF", &["pdf"]).set_file_name(suggested_name).save_file()
     }
 
+    fn pick_xlsx_save(&mut self, suggested_name: &str) -> Option<PathBuf> {
+        rfd::FileDialog::new().add_filter("Excel workbook", &["xlsx"]).set_file_name(suggested_name).save_file()
+    }
+
     fn pick_xlsx(&mut self) -> Option<PathBuf> {
         rfd::FileDialog::new().add_filter("Excel workbook", &["xlsx", "xlsm", "xls", "ods"]).pick_file()
     }
@@ -56,6 +64,7 @@ pub enum Action {
     Save,
     SaveAs,
     ExportPdf,
+    ExportXlsx,
     ImportXlsx,
     Quit,
     Undo,
@@ -245,6 +254,7 @@ impl LedgerApp {
                 item(ui, "Save", Action::Save, true, actions);
                 item(ui, "Save As…", Action::SaveAs, true, actions);
                 item(ui, "Export PDF…", Action::ExportPdf, true, actions);
+                item(ui, "Export Excel…", Action::ExportXlsx, true, actions);
                 item(ui, "Import Excel sheets…", Action::ImportXlsx, !self.session.is_read_only(), actions);
                 ui.separator();
                 item(ui, "Quit", Action::Quit, true, actions);
@@ -373,6 +383,7 @@ impl LedgerApp {
                 self.save(true);
             }
             Action::ExportPdf => self.export_pdf(),
+            Action::ExportXlsx => self.export_xlsx(),
             Action::ImportXlsx => {
                 if let Some(path) = self.picker.pick_xlsx() {
                     let after = self.editor.current.map(|c| c.block());
@@ -572,6 +583,16 @@ impl LedgerApp {
         let Some(path) = self.picker.pick_pdf(&suggested) else { return };
         self.session.notice = Some(match crate::export::export_pdf(&self.session, &path) {
             Ok(_) => crate::session::Notice::Info(format!("Exported {}", path.display())),
+            Err(e) => crate::session::Notice::Error(e),
+        });
+    }
+
+    /// File > Export Excel: ask for a file name and write one sheet per table.
+    pub(crate) fn export_xlsx(&mut self) {
+        let suggested = format!("{}.xlsx", file_stem_for(&self.session.doc.meta.title));
+        let Some(path) = self.picker.pick_xlsx_save(&suggested) else { return };
+        self.session.notice = Some(match crate::export::export_xlsx(&self.session, &path) {
+            Ok(n) => crate::session::Notice::Info(format!("Exported {n} sheets to {}", path.display())),
             Err(e) => crate::session::Notice::Error(e),
         });
     }

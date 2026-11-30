@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · P6-S2 Export to .xlsx
+
+Result: File > Export Excel writes one sheet per table (`ledger-io/src/xlsx_export.rs`, `rust_xlsxwriter`).
+Formulas are A1 text via `formula::to_a1` with calculated results cached; number format codes pass through; header bold/shading, borders, alignment, merged headers and frozen header rows carry over; column/cell formats and dates kept. Charts become native Excel charts on their table's sheet (column, bar, line, pie, combo with second axis, stacked, dashed, labels, titles, legend).
+
+| Item | Result |
+| --- | --- |
+| Sheet per table, names kept | pass (`tests/xlsx_export.rs`) |
+| Formulas in A1, no id references | pass |
+| Native chart per spec | pass |
+| App export round trip | pass (`tests/import.rs`) |
+
+Findings: not opened in real Excel (no Excel here); only re-read with calamine. Limits: limit lines and lakh/crore codes are not mapped; table names invalid as sheet names (over 31 chars, `[]:*?/\`) fail with a message. Column widths use autofit, not weights.
+
 ## 2026-11-30 · P6-S1 Paste from Excel and import .xlsx
 
 **Result: Ctrl+V of Excel text into a selected cell fills the grid from there, numbers and dates stay numbers and dates, and the table grows to fit (one undo step). File > Import Excel sheets reads an .xlsx/.xls/.ods with `calamine` and adds each sheet as a computational table, named from the sheet (made unique).**

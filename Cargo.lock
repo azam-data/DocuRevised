@@ -2763,7 +2763,12 @@ name = "ledger-io"
 version = "0.1.0"
 dependencies = [
  "calamine",
+ "chrono",
+ "ledger-calc",
+ "ledger-chart",
  "ledger-model",
+ "ledger-numfmt",
+ "rust_xlsxwriter",
  "serde",
  "serde_json",
  "tempfile",
@@ -4331,6 +4336,15 @@ dependencies = [
  "serde",
  "serde_json",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "rust_xlsxwriter"
+version = "0.105.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2eedbb371a442ed16337a70bcbe143a1a4a2ecea6b0339dd0a62aa763a10604a"
+dependencies = [
+ "zip",
 ]
 
 [[package]]
