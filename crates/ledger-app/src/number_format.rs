@@ -1,13 +1,35 @@
 //! Number formats on the session: what a cell shows, and setting a format on a
 //! column (the default) or on cells (an override). No egui here.
 
+use ledger_calc::{Calc, Value};
 use ledger_model::{Cell, CellInput, ColId, Command, RowId, Table, TableId};
 use ledger_numfmt::{format_date, format_number, is_date_code};
 
 use crate::session::Session;
 
-/// What a cell shows. Blank shows nothing (never "0" or "-"). `format` is the
-/// effective format code, if any. Formulas show their text until P3.
+/// What the cell at (`row`, `col`) of `t` shows: its input under its effective
+/// format, or for a formula its computed value (an error shows its code).
+pub fn shown(calc: &Calc, t: &Table, row: RowId, col: ColId, input: &CellInput) -> String {
+    let format = effective_format(t, row, col);
+    match (input, calc.value(t.id, row, col)) {
+        (CellInput::Formula(_), Some(v)) => value_text(v, format.as_deref()),
+        _ => display(input, format.as_deref()),
+    }
+}
+
+/// A computed value under a format code.
+pub fn value_text(v: &Value, format: Option<&str>) -> String {
+    match v {
+        Value::Number(n) => format_number(*n, format.unwrap_or("General")),
+        Value::Text(s) => s.clone(),
+        Value::Bool(b) => if *b { "TRUE" } else { "FALSE" }.into(),
+        Value::Error(e) => e.kind.code().into(),
+    }
+}
+
+/// What a typed input shows. Blank shows nothing (never "0" or "-"). `format`
+/// is the effective format code, if any. A formula with no value (it is not in
+/// a computational table) shows nothing.
 pub fn display(input: &CellInput, format: Option<&str>) -> String {
     match input {
         CellInput::Blank => String::new(),
@@ -15,7 +37,7 @@ pub fn display(input: &CellInput, format: Option<&str>) -> String {
         CellInput::Date(d) => format_date(*d, format.filter(|f| is_date_code(f)).unwrap_or("dd-mmm-yyyy")),
         CellInput::Text(s) => s.clone(),
         CellInput::Bool(b) => if *b { "TRUE" } else { "FALSE" }.into(),
-        CellInput::Formula(f) => f.clone(),
+        CellInput::Formula(_) => String::new(),
     }
 }
 

@@ -238,7 +238,7 @@ pub(crate) fn table_block(
     let read_only = session.is_read_only();
     let drag_id = wid.with("resize");
     let resize: Option<(usize, f32)> = ui.data(|d| d.get_temp(drag_id));
-    let mut lay = Layout::measure(ui, t, size, min_size, width, resize);
+    let mut lay = Layout::measure(ui, t, session.calc(), size, min_size, width, resize);
     let (rect, _) = ui.allocate_exact_size(lay.size(), Sense::hover());
     lay.place(rect.min);
     let response = ui.interact(lay.grid(), wid, Sense::click());
@@ -291,7 +291,7 @@ pub(crate) fn table_block(
     // The cells.
     let painter = ui.painter_at(rect.expand(4.0));
     let editing = sel.as_ref().and_then(|g| g.editing.as_ref()).map(|e| (e.row, e.col));
-    lay.paint(&painter, t, editing);
+    lay.paint(&painter, t, session.calc(), editing);
 
     // Column borders: drag to resize. The preview is kept while dragging and
     // stored as weights (one undo step) when the drag ends.
@@ -345,7 +345,7 @@ pub(crate) fn table_block(
                 None => sel = GridSel::new(block, t, r, c),
             }
             if resp.double_clicked() && !read_only && let Some(g) = sel.as_mut() {
-                let text = t.cell(row, col.id).map(|c| edit_text(&c.input)).unwrap_or_default();
+                let text = t.cell(row, col.id).map(|c| edit_text(&session.doc, t.id, &c.input)).unwrap_or_default();
                 g.start_edit(text);
             }
             ui.memory_mut(|m| m.request_focus(wid));
@@ -434,7 +434,8 @@ fn grid_keys(
     } else if key(ui, Modifiers::NONE, Key::Enter) || key(ui, Modifiers::NONE, Key::F2) {
         let (r, c) = lay.anchor(r, c);
         g.go(t, r, c, false);
-        let text = t.cell(g.cursor.row, g.cursor.col).map(|c| edit_text(&c.input)).unwrap_or_default();
+        let text =
+            t.cell(g.cursor.row, g.cursor.col).map(|c| edit_text(&session.doc, t.id, &c.input)).unwrap_or_default();
         g.start_edit(text);
     } else if key(ui, Modifiers::NONE, Key::Delete) || key(ui, Modifiers::NONE, Key::Backspace) {
         let (rows, cols) = g.selected(t);

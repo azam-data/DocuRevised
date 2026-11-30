@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["spikes/typst-spike", "spikes/calc-spike", "crates/ledger-model", "crates/ledger-io", "crates/ledger-numfmt", "crates/ledger-app"]
+members = ["spikes/typst-spike", "spikes/calc-spike", "crates/ledger-model", "crates/ledger-io", "crates/ledger-numfmt", "crates/ledger-calc", "crates/ledger-app"]
 # Plain `cargo build/test/clippy` skips the spikes (Typst, IronCalc), which are slow to build.
 # Use --workspace or -p <spike> to include them.
-default-members = ["crates/ledger-model", "crates/ledger-io", "crates/ledger-numfmt", "crates/ledger-numfmt", "crates/ledger-app"]
+default-members = ["crates/ledger-model", "crates/ledger-io", "crates/ledger-numfmt", "crates/ledger-calc", "crates/ledger-app"]

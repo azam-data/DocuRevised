@@ -1,0 +1,257 @@
+//! The IronCalc side: sheets named by table id, cells placed by display
+//! position, formulas rewritten from ids to `'t_3'!B4` text when they are sent.
+
+use std::collections::{BTreeMap, HashMap};
+
+use chrono::NaiveDate;
+use ironcalc_base::Model;
+use ironcalc_base::expressions::token::Error;
+use ironcalc_base::types::{Cell, FormulaValue};
+use ledger_model::formula::{REF_ERROR, cell_name, map_refs};
+use ledger_model::{CellInput, ColId, Document, RowId, TableId, TableKind};
+
+use crate::{CalcError, CellAt, ErrorKind, Value, snap15};
+
+/// What was last sent to the engine for one cell.
+#[derive(Debug, Clone, PartialEq)]
+enum Sent {
+    Number(f64),
+    Text(String),
+    Bool(bool),
+    /// Engine formula text, with references as positions and the ROUND wrapper.
+    Formula(String),
+}
+
+/// A table's rows and columns in display order: its sheet's layout.
+type Layout = (Vec<RowId>, Vec<ColId>);
+
+pub(crate) struct Engine {
+    model: Model<'static>,
+    /// Sheet index and layout of each computational table, in table id order.
+    sheets: BTreeMap<TableId, (u32, Layout)>,
+    sent: HashMap<CellAt, Sent>,
+}
+
+fn new_model() -> Model<'static> {
+    Model::new_empty("ledger", "en", "UTC", "en").expect("IronCalc's built-in locale")
+}
+
+fn sheet_name(t: TableId) -> String {
+    format!("t_{}", t.0)
+}
+
+/// Excel's serial number of a date: days since 1899-12-30.
+pub fn serial(d: NaiveDate) -> f64 {
+    let base = NaiveDate::from_ymd_opt(1899, 12, 30).expect("valid date");
+    (d - base).num_days() as f64
+}
+
+impl Engine {
+    pub fn new() -> Self {
+        Self { model: new_model(), sheets: BTreeMap::new(), sent: HashMap::new() }
+    }
+
+    /// Bring the engine in line with `doc`; true if anything was sent.
+    pub fn sync(&mut self, doc: &Document) -> bool {
+        let layouts: BTreeMap<TableId, Layout> = doc
+            .tables
+            .values()
+            .filter(|t| t.kind == TableKind::Computational)
+            .map(|t| (t.id, (t.rows.clone(), t.columns.iter().map(|c| c.id).collect())))
+            .collect();
+        let wanted = wanted(doc, &layouts);
+        let same_layout = layouts.len() == self.sheets.len()
+            && layouts.iter().zip(&self.sheets).all(|((a, la), (b, (_, lb)))| a == b && la == lb);
+        if !same_layout {
+            self.reload(layouts, wanted);
+            return true;
+        }
+        let mut changed = false;
+        for (at, s) in &wanted {
+            if self.sent.get(at) != Some(s) {
+                self.send(*at, Some(s));
+                changed = true;
+            }
+        }
+        let gone: Vec<CellAt> = self.sent.keys().filter(|at| !wanted.contains_key(at)).copied().collect();
+        for at in gone {
+            self.send(at, None);
+            changed = true;
+        }
+        self.sent = wanted;
+        if changed {
+            self.model.evaluate();
+        }
+        changed
+    }
+
+    /// Start a new workbook with every table and cell.
+    fn reload(&mut self, layouts: BTreeMap<TableId, Layout>, wanted: HashMap<CellAt, Sent>) {
+        self.model = new_model();
+        self.sheets.clear();
+        for (i, (tid, layout)) in layouts.into_iter().enumerate() {
+            let name = sheet_name(tid);
+            let ok = if i == 0 { self.model.rename_sheet("Sheet1", &name) } else { self.model.add_sheet(&name) };
+            ok.expect("sheet names are unique");
+            self.sheets.insert(tid, (i as u32, layout));
+        }
+        for (at, s) in &wanted {
+            self.send(*at, Some(s));
+        }
+        self.sent = wanted;
+        self.model.evaluate();
+    }
+
+    /// Sheet index, row and column (1-based) of a cell.
+    fn place(&self, at: CellAt) -> Option<(u32, i32, i32)> {
+        let (sheet, (rows, cols)) = self.sheets.get(&at.table)?;
+        let r = rows.iter().position(|r| *r == at.row)?;
+        let c = cols.iter().position(|c| *c == at.col)?;
+        Some((*sheet, r as i32 + 1, c as i32 + 1))
+    }
+
+    fn send(&mut self, at: CellAt, s: Option<&Sent>) {
+        let Some((sheet, row, col)) = self.place(at) else {
+            return;
+        };
+        let m = &mut self.model;
+        // Positions come from the current layout, so these calls cannot fail.
+        let _ = match s {
+            None => m.set_user_input(sheet, row, col, String::new()),
+            Some(Sent::Number(n)) => m.update_cell_with_number(sheet, row, col, *n),
+            Some(Sent::Text(t)) => m.update_cell_with_text(sheet, row, col, t),
+            Some(Sent::Bool(b)) => m.update_cell_with_bool(sheet, row, col, *b),
+            Some(Sent::Formula(f)) => m.set_user_input(sheet, row, col, f.clone()),
+        };
+    }
+
+    /// The value of every formula cell.
+    pub fn formula_values(&self) -> HashMap<CellAt, Value> {
+        self.sent
+            .iter()
+            .filter(|(_, s)| matches!(s, Sent::Formula(_)))
+            .map(|(at, _)| (*at, self.read(*at)))
+            .collect()
+    }
+
+    fn read(&self, at: CellAt) -> Value {
+        let Some((sheet, row, col)) = self.place(at) else {
+            return Value::Text(String::new());
+        };
+        let Ok(ws) = self.model.workbook.worksheet(sheet) else {
+            return Value::Text(String::new());
+        };
+        let cell = ws.cell(row, col);
+        match cell.as_deref() {
+            Some(Cell::CellFormula { v, .. } | Cell::ArrayFormula { v, .. }) => match v {
+                FormulaValue::Number(n) => Value::Number(snap15(*n)),
+                FormulaValue::Text(t) => Value::Text(t.clone()),
+                FormulaValue::Boolean(b) => Value::Bool(*b),
+                FormulaValue::Error { ei, d } => Value::Error(CalcError {
+                    kind: kind(ei),
+                    origin: self.origin(&d.o),
+                    message: d.m.clone(),
+                }),
+                FormulaValue::Unevaluated => Value::Error(CalcError {
+                    kind: ErrorKind::Calc,
+                    origin: Some(at),
+                    message: "not calculated".into(),
+                }),
+            },
+            Some(Cell::ErrorCell { ei, .. }) => {
+                Value::Error(CalcError { kind: kind(ei), origin: Some(at), message: String::new() })
+            }
+            _ => Value::Text(String::new()),
+        }
+    }
+
+    /// The cell an engine reference such as `t_3!C4` names.
+    fn origin(&self, text: &str) -> Option<CellAt> {
+        let (sheet, cell) = text.rsplit_once('!')?;
+        let table = TableId(sheet.trim_matches('\'').strip_prefix("t_")?.parse().ok()?);
+        let (row, col) = parse_a1(cell)?;
+        let (_, (rows, cols)) = self.sheets.get(&table)?;
+        Some(CellAt { table, row: *rows.get(row.checked_sub(1)?)?, col: *cols.get(col.checked_sub(1)?)? })
+    }
+}
+
+/// `C4` (with or without `$`) to 1-based (row, column).
+fn parse_a1(s: &str) -> Option<(usize, usize)> {
+    let s = s.replace('$', "");
+    let split = s.find(|c: char| c.is_ascii_digit())?;
+    let (letters, digits) = s.split_at(split);
+    if letters.is_empty() || !letters.chars().all(|c| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    let col = letters.bytes().fold(0, |acc, b| acc * 26 + (b.to_ascii_uppercase() - b'A' + 1) as usize);
+    Some((digits.parse().ok()?, col))
+}
+
+fn kind(e: &Error) -> ErrorKind {
+    match e {
+        Error::REF => ErrorKind::Ref,
+        Error::NAME => ErrorKind::Name,
+        Error::VALUE => ErrorKind::Value,
+        Error::DIV => ErrorKind::Div0,
+        Error::NA => ErrorKind::NA,
+        Error::NUM => ErrorKind::Num,
+        Error::ERROR => ErrorKind::Syntax,
+        Error::NIMPL => ErrorKind::NotImplemented,
+        Error::SPILL => ErrorKind::Spill,
+        Error::CALC => ErrorKind::Calc,
+        Error::CIRC => ErrorKind::Cycle,
+        Error::NULL => ErrorKind::Null,
+    }
+}
+
+/// What every non-blank cell of the computational tables should hold in the engine.
+fn wanted(doc: &Document, layouts: &BTreeMap<TableId, Layout>) -> HashMap<CellAt, Sent> {
+    let mut out = HashMap::new();
+    for t in doc.tables.values().filter(|t| layouts.contains_key(&t.id)) {
+        for (&(row, col), cell) in &t.cells {
+            let sent = match &cell.input {
+                CellInput::Blank => continue,
+                CellInput::Number(n) => Sent::Number(*n),
+                CellInput::Text(s) => Sent::Text(s.clone()),
+                CellInput::Bool(b) => Sent::Bool(*b),
+                CellInput::Date(d) => Sent::Number(serial(*d)),
+                CellInput::Formula(f) => {
+                    let format = cell.format.as_deref().or_else(|| {
+                        t.columns.iter().find(|c| c.id == col).and_then(|c| c.format.as_deref())
+                    });
+                    let places = format.and_then(ledger_numfmt::fixed_places);
+                    Sent::Formula(engine_text(t.id, f, layouts, places))
+                }
+            };
+            out.insert(CellAt { table: t.id, row, col }, sent);
+        }
+    }
+    out
+}
+
+/// A stored formula as IronCalc reads it: `=SUM('t_3'!B2:B5)`. In a cell with
+/// fixed decimals a number result is rounded to them (text and errors pass).
+fn engine_text(own: TableId, stored: &str, layouts: &BTreeMap<TableId, Layout>, places: Option<i32>) -> String {
+    let body = map_refs(stored, |r| {
+        let tid = r.table.unwrap_or(own);
+        let Some((rows, cols)) = layouts.get(&tid) else {
+            return REF_ERROR.into();
+        };
+        let at = |(row, col): (RowId, ColId)| {
+            Some(cell_name(rows.iter().position(|x| *x == row)?, cols.iter().position(|x| *x == col)?))
+        };
+        let range = match r.end {
+            None => at(r.start),
+            Some(e) => at(r.start).zip(at(e)).map(|(a, b)| format!("{a}:{b}")),
+        };
+        match range {
+            Some(range) => format!("'{}'!{range}", sheet_name(tid)),
+            None => REF_ERROR.into(),
+        }
+    });
+    let body = body.trim().trim_start_matches('=');
+    match places {
+        Some(p) => format!("=IF(ISNUMBER({body}),ROUND({body},{p}),{body})"),
+        None => format!("={body}"),
+    }
+}

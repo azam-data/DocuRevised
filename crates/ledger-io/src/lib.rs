@@ -17,10 +17,10 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use zip::write::SimpleFileOptions;
 
-/// Format written by this build.
-pub const FORMAT_VERSION: u32 = 1;
+/// Format written by this build. 2: formulas store references by id (P3-S1).
+pub const FORMAT_VERSION: u32 = 2;
 /// Oldest app format that can still read what this build writes.
-pub const MINIMUM_READER_VERSION: u32 = 1;
+pub const MINIMUM_READER_VERSION: u32 = 2;
 /// Oldest format this build can migrate from.
 const OLDEST_READABLE: u32 = 1;
 
@@ -298,6 +298,10 @@ pub fn open_exact(path: &Path) -> Result<Opened, FileError> {
             let c: ChartSpec = serde_json::from_value(value)?;
             doc.charts.insert(c.id, c);
         }
+    }
+    if manifest.format_version < 2 {
+        // Format 1 kept formulas as A1 text; they are stored by id from format 2.
+        ledger_model::formula::convert_document_a1(&mut doc);
     }
     Ok(Opened {
         doc,

@@ -2636,6 +2636,7 @@ dependencies = [
  "chrono",
  "eframe",
  "egui_kittest",
+ "ledger-calc",
  "ledger-io",
  "ledger-model",
  "ledger-numfmt",
@@ -2645,6 +2646,16 @@ dependencies = [
  "ttf-parser",
  "typst-assets",
  "zip",
+]
+
+[[package]]
+name = "ledger-calc"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "ironcalc_base",
+ "ledger-model",
+ "ledger-numfmt",
 ]
 
 [[package]]

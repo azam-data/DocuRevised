@@ -4,7 +4,8 @@
 
 use chrono::NaiveDate;
 use ledger_model::{
-    BlockId, BlockKind, Cell, CellInput, ColId, Column, Command, RowId, Table, TableId, TableKind, valid_table_name,
+    BlockId, BlockKind, Cell, CellInput, ColId, Column, Command, Document, RowId, Table, TableId, TableKind, formula,
+    valid_table_name,
 };
 
 use crate::session::{Notice, Session};
@@ -74,28 +75,29 @@ fn parse_number(t: &str) -> Option<f64> {
     t.replace(',', "").parse::<f64>().ok().filter(|n| n.is_finite())
 }
 
-/// The text shown in a cell's editor: what the user typed, as near as it is stored.
-pub fn edit_text(input: &CellInput) -> String {
+/// The text shown in a cell's editor: what the user typed, as near as it is
+/// stored. Formulas show their references as `A1` text (`table` is the cell's).
+pub fn edit_text(doc: &Document, table: TableId, input: &CellInput) -> String {
     match input {
         CellInput::Blank => String::new(),
         CellInput::Number(n) => n.to_string(),
         CellInput::Text(s) => s.clone(),
         CellInput::Bool(b) => if *b { "TRUE" } else { "FALSE" }.into(),
         CellInput::Date(d) => d.format("%Y-%m-%d").to_string(),
-        CellInput::Formula(f) => f.clone(),
+        CellInput::Formula(f) => formula::to_a1(doc, table, f),
     }
 }
 
-/// Spreadsheet-style name of a cell at display position (row, col), 0-based: `B3`.
-pub fn cell_name(row: usize, col: usize) -> String {
-    let mut letters = String::new();
-    let mut c = col + 1;
-    while c > 0 {
-        letters.insert(0, (b'A' + ((c - 1) % 26) as u8) as char);
-        c = (c - 1) / 26;
+/// What typed text becomes in a cell of `table`: as [`parse_input`], with a
+/// formula's references stored by id.
+fn input_for(doc: &Document, table: TableId, kind: TableKind, text: &str) -> Option<CellInput> {
+    match parse_input(text, kind)? {
+        CellInput::Formula(f) => Some(CellInput::Formula(formula::from_a1(doc, table, &f))),
+        other => Some(other),
     }
-    format!("{letters}{}", row + 1)
 }
+
+pub use ledger_model::formula::cell_name;
 
 impl Session {
     /// The table that block `id` shows, if it is a table block.
@@ -157,7 +159,7 @@ impl Session {
             return false;
         };
         let old = t.cell(row, col);
-        let input = parse_input(text, t.kind);
+        let input = input_for(&self.doc, table, t.kind, text);
         let old_input = old.map(|c| &c.input).filter(|i| **i != CellInput::Blank);
         if old_input == input.as_ref() {
             return false;
@@ -261,9 +263,9 @@ impl Session {
         if props.kind != t.kind {
             for (&(row, col), cell) in &t.cells {
                 let input = match props.kind {
-                    TableKind::Presentation => Some(CellInput::Text(edit_text(&cell.input))),
+                    TableKind::Presentation => Some(CellInput::Text(edit_text(&self.doc, table, &cell.input))),
                     TableKind::Computational => match &cell.input {
-                        CellInput::Text(s) => parse_input(s, TableKind::Computational),
+                        CellInput::Text(s) => input_for(&self.doc, table, TableKind::Computational, s),
                         other => Some(other.clone()),
                     },
                 };

@@ -174,6 +174,25 @@ fn the_zip_holds_one_json_file_per_part() {
     assert_eq!(names, want);
 }
 
+/// Format 1 stored formulas as A1 text; opening converts them to id references.
+#[test]
+fn a_format_1_file_gets_its_formulas_stored_by_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("old.ldg");
+    let mut doc = sample::document();
+    let tid = doc.tables.values().find(|t| t.name == "Rates").unwrap().id;
+    let t = doc.tables.get_mut(&tid).unwrap();
+    let key = (t.rows[5], t.columns[1].id);
+    t.cells.get_mut(&key).unwrap().input = CellInput::Formula("=SUM(B2:B5)".into());
+    save(&doc, &path).unwrap();
+    rewrite_manifest(&path, 1, 1);
+    let opened = open(&path).unwrap();
+    let CellInput::Formula(f) = &opened.doc.tables[&tid].cells[&key].input else { panic!("formula expected") };
+    assert!(f.starts_with("=SUM([r"), "{f}");
+    assert_eq!(formula::to_a1(&opened.doc, tid, f), "=SUM(B2:B5)");
+    assert_eq!(opened.doc, sample::document(), "same as the sample, which stores by id");
+}
+
 /// Replace manifest.json inside an existing file, keeping everything else.
 fn rewrite_manifest(path: &Path, format_version: u32, minimum_reader_version: u32) {
     let bytes = std::fs::read(path).unwrap();

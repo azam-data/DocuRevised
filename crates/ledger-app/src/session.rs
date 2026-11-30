@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use ledger_calc::Calc;
 use ledger_io::FileError;
 use ledger_model::{
     Alignment, Block, BlockId, BlockKind, Command, CommandError, Document, History, PageSetup, Paragraph,
@@ -48,6 +49,8 @@ pub struct Session {
     pub notice: Option<Notice>,
     /// The block being typed into, while typing still adds to the same undo step.
     typing: Option<BlockId>,
+    /// Formula values, kept in step with `doc` after every change.
+    calc: Calc,
 }
 
 /// Where the caret goes after an edit.
@@ -125,6 +128,7 @@ impl Session {
     /// A session for a document that has never been saved.
     pub fn with_document(doc: Document) -> Self {
         Self {
+            calc: Calc::new(&doc),
             saved: doc.clone(),
             doc,
             history: History::default(),
@@ -147,6 +151,11 @@ impl Session {
 
     pub fn is_read_only(&self) -> bool {
         self.read_only
+    }
+
+    /// Computed values of the document's formulas.
+    pub fn calc(&self) -> &Calc {
+        &self.calc
     }
 
     pub fn can_undo(&self) -> bool {
@@ -450,7 +459,9 @@ impl Session {
         self.apply(Command::SetBlock { id, kind: tb.to_kind() }).is_ok()
     }
 
+    /// After every change to `doc`: recalculate and update the unsaved-changes flag.
     fn update_dirty(&mut self) {
+        self.calc.sync(&self.doc);
         // The id generator only moves forward, so it is not part of "changed".
         let (a, b) = (&self.doc, &self.saved);
         self.dirty = a.meta != b.meta
@@ -487,6 +498,7 @@ impl Session {
             None
         };
         *self = Self {
+            calc: Calc::new(&opened.doc),
             saved: opened.doc.clone(),
             doc: opened.doc,
             history: History::default(),
