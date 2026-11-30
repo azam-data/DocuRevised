@@ -107,7 +107,8 @@ impl Preview {
         let (tx, jobs) = mpsc::channel::<(u64, String)>();
         let (done_tx, rx) = mpsc::channel::<Done>();
         let ctx = ctx.clone();
-        std::thread::spawn(move || {
+        // Typst recurses deeply; the default 2 MB thread stack is tight for big documents.
+        let spawned = std::thread::Builder::new().name("preview".into()).stack_size(16 << 20).spawn(move || {
             let compiler = Compiler::new();
             while let Ok(mut job) = jobs.recv() {
                 while let Ok(newer) = jobs.try_recv() {
@@ -121,6 +122,9 @@ impl Preview {
                 ctx.request_repaint();
             }
         });
+        if let Err(e) = spawned {
+            self.error = Some(format!("Could not start the preview: {e}"));
+        }
         self.tx = Some(tx);
         self.rx = Some(rx);
     }

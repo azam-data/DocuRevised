@@ -9,7 +9,8 @@ path = "src/main.rs"
 
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
-eframe = "0.37.0"
+# Both back ends: wgpu first, OpenGL (glow) as the fallback when wgpu cannot start.
+eframe = { version = "0.37.0", features = ["glow"] }
 ttf-parser = "0.25.1"
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
 ledger-chart = { path = "../ledger-chart" }
@@ -22,6 +23,10 @@ ledger-numfmt = { path = "../ledger-numfmt" }
 resvg = { version = "=0.47.0", default-features = false, features = ["text"] }
 rfd = "0.18.0"
 docx-rs = "0.4.22"
+
+# Native crash catcher and message box (crash_win.rs); already in the tree through winit.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 egui_kittest = "0.37.0"

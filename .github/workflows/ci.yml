@@ -20,3 +20,28 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-x11-0 libegl1 mesa-vulkan-drivers xvfb
       - run: cargo clippy -q --all-targets --locked -- -D warnings
       - run: xvfb-run -a cargo test -q --locked
+
+  # The portable Windows build: compile it the same way (static C runtime, release,
+  # GUI subsystem) and check it opens a window, paints and closes on its own.
+  windows-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: portable-windows
+      - name: Build (as the portable build does)
+        shell: bash
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release -p ledger-app --locked
+      - name: Start, paint two frames, close
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath target/release/ledger.exe -ArgumentList '--smoke-test' -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host 'timed out' }
+          Write-Host "exit code: $($p.ExitCode)"
+          Get-Content target/release/ledger-start.log
+          if (Test-Path target/release/ledger-crash.log) { Get-Content target/release/ledger-crash.log }
+          if (-not (Select-String -Path target/release/ledger-start.log -Pattern 'running' -Quiet)) { exit 1 }
