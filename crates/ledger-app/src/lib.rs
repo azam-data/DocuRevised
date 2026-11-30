@@ -11,6 +11,7 @@ pub mod crash;
 pub mod crash_win;
 mod dialogs;
 pub mod docx_export;
+mod docx_running;
 mod doc_view;
 pub mod export;
 pub mod import;

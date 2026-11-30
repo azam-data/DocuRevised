@@ -211,3 +211,27 @@ fn errors_name_their_origin() {
     assert_eq!(ErrorKind::Cycle.code(), "#CYCLE!");
     assert_eq!(error(&calc, &doc, t, "B3"), ErrorKind::Name);
 }
+
+#[test]
+fn formulas_read_only_in_part_are_errors() {
+    let mut doc = Document::new("t");
+    let t = table(&mut doc, "Rates", 3, 3);
+    set(&mut doc, t, "A1", "=1,21,654*2", None);
+    set(&mut doc, t, "B1", "=A1+1", None);
+    set(&mut doc, t, "C1", "=2*3)", Some("0.00"));
+    set(&mut doc, t, "A2", "5", None);
+    set(&mut doc, t, "B2", "=sum(A2:A3", None); // unclosed: still read whole
+    let mut calc = Calc::new(&doc);
+    let Value::Error(e) = value(&calc, &doc, t, "A1") else { panic!("error expected, not 1") };
+    assert_eq!(e.kind, ErrorKind::Syntax);
+    assert_eq!(e.message, ledger_calc::partial::CUT_MESSAGE);
+    let Value::Error(e) = value(&calc, &doc, t, "B1") else { panic!("error expected") };
+    let (row, col) = ids(&doc, t, "A1");
+    assert_eq!(e.origin.map(|o| (o.table, o.row, o.col)), Some((t, row, col)), "points at A1");
+    assert_eq!(error(&calc, &doc, t, "C1"), ErrorKind::Syntax);
+    assert_eq!(num(&calc, &doc, t, "B2"), 5.0);
+    // Fixing the formula clears the error.
+    set(&mut doc, t, "A1", "=121654*2", None);
+    calc.sync(&doc);
+    assert_eq!(num(&calc, &doc, t, "B1"), 243309.0);
+}

@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · Fix: Word headers and page numbers, digits wrapping in Word, half-read formulas
+
+Result: .docx export writes the running header, footer and "Page x of y" (Word PAGE/NUMPAGES fields), with no header on the first page when set. Word column widths follow content like the editor, and no column is narrower than its longest number or word (others give up room; the font shrinks only if even that does not fit). A formula IronCalc would read only in part (`=1,21,654*2` read as `=1`) is now `#ERROR!` with the note "only the first part of this formula can be read…", and cells using it show the error from it.
+
+| Item | Result |
+| --- | --- |
+| Header, footer, page fields, first page different (`tests/docx.rs`; LibreOffice PDF: no header on page 1, "Page 2 of 3" right aligned) | pass |
+| Nine-column table of 8-digit amounts: no number split over two lines (LibreOffice; unit tests in `docx_export.rs`) | pass |
+| `=1,21,654*2`, `=2*3)` are errors with origin; `=sum(A2:A3` still reads whole (`tests/calc.rs`) | pass |
+| Opens in real Word | not verified (no Word here) |
+
+Findings: widths are estimated (0.6 em per digit), not measured, because Word draws a fallback font where Libertinus Serif is not installed. Overlaps PR #28 (xlsx writes such formulas as text); the two do not touch the same files except DEVLOG.md.
+
 ## 2026-11-30 · Fix: Excel "problem with some content", Word "Untitled" title
 
 Result: .xlsx export writes only formulas Excel can parse. An unfinished formula (`=B2+`, IronCalc `#ERROR!`) or an empty one goes out as its text; function names are upper case; a text result that looks like a number or boolean (`"1e5"`, `"TRUE"`) is not cached with the wrong type; sheet names that read as R1C1 references (`R2C3`, `C5`) are quoted in formulas. .docx export no longer writes the document name as a Title paragraph (the PDF never did).

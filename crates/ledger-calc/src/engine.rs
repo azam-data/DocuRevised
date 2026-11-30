@@ -10,6 +10,7 @@ use ironcalc_base::types::{Cell, FormulaValue};
 use ledger_model::formula::{REF_ERROR, map_refs, range_at};
 use ledger_model::{CellInput, ColId, Document, RowId, TableId, TableKind};
 
+use crate::partial::{CUT_MESSAGE, is_cut};
 use crate::{CalcError, CellAt, ErrorKind, Value, snap15};
 
 /// What was last sent to the engine for one cell.
@@ -20,6 +21,9 @@ enum Sent {
     Bool(bool),
     /// Engine formula text, with references as positions and the ROUND wrapper.
     Formula(String),
+    /// A formula IronCalc would read only in part (`partial`), sent wrapped in
+    /// parentheses so that it is a syntax error, also for the cells that use it.
+    Cut(String),
 }
 
 /// A table's rows and columns in display order: its sheet's layout.
@@ -121,7 +125,7 @@ impl Engine {
             Some(Sent::Number(n)) => m.update_cell_with_number(sheet, row, col, *n),
             Some(Sent::Text(t)) => m.update_cell_with_text(sheet, row, col, t),
             Some(Sent::Bool(b)) => m.update_cell_with_bool(sheet, row, col, *b),
-            Some(Sent::Formula(f)) => m.set_user_input(sheet, row, col, f.clone()),
+            Some(Sent::Formula(f) | Sent::Cut(f)) => m.set_user_input(sheet, row, col, f.clone()),
         };
     }
 
@@ -129,12 +133,15 @@ impl Engine {
     pub fn formula_values(&self) -> HashMap<CellAt, Value> {
         self.sent
             .iter()
-            .filter(|(_, s)| matches!(s, Sent::Formula(_)))
+            .filter(|(_, s)| matches!(s, Sent::Formula(_) | Sent::Cut(_)))
             .map(|(at, _)| (*at, self.read(*at)))
             .collect()
     }
 
     fn read(&self, at: CellAt) -> Value {
+        if matches!(self.sent.get(&at), Some(Sent::Cut(_))) {
+            return Value::Error(CalcError { kind: ErrorKind::Syntax, origin: Some(at), message: CUT_MESSAGE.into() });
+        }
         let Some((sheet, row, col)) = self.place(at) else {
             return Value::Text(String::new());
         };
@@ -220,7 +227,7 @@ fn wanted(doc: &Document, layouts: &BTreeMap<TableId, Layout>) -> HashMap<CellAt
                         t.columns.iter().find(|c| c.id == col).and_then(|c| c.format.as_deref())
                     });
                     let places = format.and_then(ledger_numfmt::fixed_places);
-                    Sent::Formula(engine_text(t.id, f, layouts, places))
+                    engine_text(t.id, f, layouts, places)
                 }
             };
             out.insert(CellAt { table: t.id, row, col }, sent);
@@ -231,7 +238,8 @@ fn wanted(doc: &Document, layouts: &BTreeMap<TableId, Layout>) -> HashMap<CellAt
 
 /// A stored formula as IronCalc reads it: `=SUM('t_3'!B2:B5)`. In a cell with
 /// fixed decimals a number result is rounded to them (text and errors pass).
-fn engine_text(own: TableId, stored: &str, layouts: &BTreeMap<TableId, Layout>, places: Option<i32>) -> String {
+/// A formula IronCalc would read only in part becomes `Sent::Cut`.
+fn engine_text(own: TableId, stored: &str, layouts: &BTreeMap<TableId, Layout>, places: Option<i32>) -> Sent {
     let body = map_refs(stored, |r| {
         let tid = r.table.unwrap_or(own);
         let Some((rows, cols)) = layouts.get(&tid) else {
@@ -243,8 +251,12 @@ fn engine_text(own: TableId, stored: &str, layouts: &BTreeMap<TableId, Layout>, 
         }
     });
     let body = body.trim().trim_start_matches('=');
-    match places {
+    let sheets: Vec<String> = layouts.keys().map(|t| sheet_name(*t)).collect();
+    if is_cut(body, &sheets) {
+        return Sent::Cut(format!("=({body})"));
+    }
+    Sent::Formula(match places {
         Some(p) => format!("=IF(ISNUMBER({body}),ROUND({body},{p}),{body})"),
         None => format!("={body}"),
-    }
+    })
 }

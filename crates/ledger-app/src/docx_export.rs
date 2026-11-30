@@ -74,6 +74,7 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
     for level in 4..=6 {
         d = d.add_style(Style::new(format!("Heading{level}"), StyleType::Paragraph).name(format!("heading {level}")).bold().size(BODY_HALF_PT));
     }
+    d = crate::docx_running::add_running(d, &doc.page.running, text_w);
     // No title paragraph: the document name is not content (the PDF never prints it, and
     // Word showed "Untitled" above the text).
     for block in &doc.blocks {
@@ -177,14 +178,72 @@ fn chart_paragraph(doc: &Document, calc: &Calc, chart: ChartId, avail_twips: i32
     }
 }
 
+/// Twips a cell's text needs, padding included (Word's default 0.08" each side,
+/// plus a little room). Digits get 0.6 em, more than Libertinus Serif's 0.5 em:
+/// where that font is not installed, Word draws another one, and digits differ
+/// (Times New Roman 0.5 em, Inter 0.62 em). Bold is a few percent wider.
+fn text_twips(text: &str, half_pt: usize, bold: bool) -> f32 {
+    let em = half_pt as f32 * 10.0; // twips per em: pt × 20
+    let w: f32 = text.chars().map(|c| if ",.:;' ".contains(c) { 0.3 } else { 0.6 }).sum();
+    w * em * if bold { 1.06 } else { 1.0 } + 216.0 + 60.0
+}
+
+/// Column widths in twips that fill `text_w`, as in the editor (`col_width`): columns
+/// without a weight follow their widest text. Then no column is narrower than its
+/// longest word or number, so Word never breaks digits over two lines: columns with
+/// room to spare give it up. Also returns the font size, smaller when even that does
+/// not fit.
+pub(crate) fn docx_widths(texts: &[Vec<(String, bool)>], weights: &[Option<u32>], half_pt: usize, text_w: i32) -> (Vec<usize>, usize) {
+    let n = weights.len();
+    let width = text_w.max(1) as f32;
+    let measure = |hp: usize| -> (Vec<f32>, Vec<f32>) {
+        let mut natural = vec![1.0f32; n];
+        let mut min = vec![0.0f32; n];
+        for (c, col) in texts.iter().enumerate().take(n) {
+            for (text, bold) in col {
+                natural[c] = natural[c].max(text_twips(text, hp, *bold));
+                let word = text.split_whitespace().map(|w| text_twips(w, hp, *bold)).fold(0.0, f32::max);
+                min[c] = min[c].max(word);
+            }
+        }
+        (natural, min)
+    };
+    let mut hp = half_pt;
+    let (mut natural, mut min) = measure(hp);
+    while min.iter().sum::<f32>() > width && hp > 12 {
+        hp -= 1;
+        (natural, min) = measure(hp);
+    }
+    let mut w = crate::col_width::column_widths(weights, &natural, width);
+    let short: f32 = w.iter().zip(&min).map(|(a, m)| (m - a).max(0.0)).sum();
+    let spare: f32 = w.iter().zip(&min).map(|(a, m)| (a - m).max(0.0)).sum();
+    if short > 0.0 && spare > 0.0 {
+        let (give, take) = ((spare / short).min(1.0), (short / spare).min(1.0));
+        for (a, m) in w.iter_mut().zip(&min) {
+            *a = if *a < *m { *a + (*m - *a) * give } else { *a - (*a - *m) * take };
+        }
+    }
+    (w.iter().map(|x| x.floor().max(1.0) as usize).collect(), hp)
+}
+
 fn word_table(calc: &Calc, t: &ModelTable, text_w: i32) -> Table {
     let spans = t.merged_spans();
-    let given: Vec<u32> = t.columns.iter().filter_map(|c| c.weight).collect();
-    let fallback = if given.is_empty() { 1.0 } else { given.iter().sum::<u32>() as f32 / given.len() as f32 };
-    let weights: Vec<f32> = t.columns.iter().map(|c| c.weight.map_or(fallback, |w| w as f32).max(0.1)).collect();
-    let total: f32 = weights.iter().sum();
-    let grid: Vec<usize> = weights.iter().map(|w| (w / total * text_w as f32).floor() as usize).collect();
-    let half_pt = (t.style.font_pt.unwrap_or(TABLE_PT) * 2.0).round() as usize;
+    let header_rows = t.header_rows as usize;
+    // Each column's texts (single-column cells only) and whether they are bold.
+    let mut texts = vec![vec![]; t.columns.len()];
+    for (r, &row) in t.rows.iter().enumerate() {
+        for (c, col) in t.columns.iter().enumerate() {
+            if spans.iter().any(|&(mr, a, b)| mr == r && (a..=b).contains(&c) && b > a) {
+                continue;
+            }
+            if let Some(cell) = t.cell(row, col.id) {
+                let bold = r < header_rows || t.style.is_total(t.rows.len(), t.columns.len(), r, c);
+                texts[c].push((show::shown(calc, t, row, col.id, &cell.input), bold));
+            }
+        }
+    }
+    let weights: Vec<Option<u32>> = t.columns.iter().map(|c| c.weight).collect();
+    let (grid, half_pt) = docx_widths(&texts, &weights, (t.style.font_pt.unwrap_or(TABLE_PT) * 2.0).round() as usize, text_w);
     let header = t.header_rows as usize;
     let mut rows = vec![];
     for (r, &row) in t.rows.iter().enumerate() {
@@ -254,4 +313,44 @@ fn word_table(calc: &Calc, t: &ModelTable, text_w: i32) -> Table {
             .set(none(TableBorderPosition::InsideV)),
     };
     Table::new(rows).set_grid(grid).set_borders(borders).align(TableAlignmentType::Center)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{docx_widths, text_twips};
+
+    fn col(texts: &[&str]) -> Vec<(String, bool)> {
+        texts.iter().map(|t| (t.to_string(), false)).collect()
+    }
+
+    #[test]
+    fn numbers_get_room_for_their_digits() {
+        // A long label column and seven number columns, all with equal weights:
+        // equal shares would leave the numbers too narrow for "1,23,45,678.00".
+        let mut texts = vec![col(&["A long row label that could wrap over two lines"])];
+        texts.extend((0..7).map(|_| col(&["1,23,45,678.00", "12"])));
+        let weights = vec![Some(1); 8];
+        let text_w = 9638; // A4 text width with 2 cm margins
+        let (w, hp) = docx_widths(&texts, &weights, 20, text_w);
+        let need = text_twips("1,23,45,678.00", hp, false);
+        assert!(w[1..].iter().all(|&x| x as f32 >= need.floor()), "{w:?} need {need}");
+        assert!(w.iter().sum::<usize>() <= text_w as usize);
+        assert!(w[0] < w[1] * 2, "the label gives up room: {w:?}");
+    }
+
+    #[test]
+    fn too_many_numbers_shrink_the_font() {
+        let texts: Vec<_> = (0..7).map(|_| col(&["1,23,45,678.00"])).collect();
+        let (w, hp) = docx_widths(&texts, &[None; 7], 20, 9638);
+        assert!(hp < 20);
+        assert!(w.iter().sum::<usize>() <= 9638);
+        assert!(w.iter().all(|&x| x as f32 >= text_twips("1,23,45,678.00", hp, false).floor()));
+    }
+
+    #[test]
+    fn widths_without_need_follow_weights() {
+        let texts = vec![col(&["a"]), col(&["b"])];
+        let (w, hp) = docx_widths(&texts, &[Some(1), Some(3)], 20, 8000);
+        assert_eq!((w, hp), (vec![2000, 6000], 20));
+    }
 }
