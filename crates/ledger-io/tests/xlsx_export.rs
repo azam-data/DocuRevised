@@ -68,7 +68,7 @@ fn formulas_excel_cannot_read_go_out_as_text() {
         t.rows.push(row);
         t.cells.insert((row, col), Cell::new(CellInput::Formula(f.into())));
     };
-    for f in ["=B2+", "=sum(B2:B3)", "=\"1e5\"", "=\"TRUE\"", "=1/0", "=Maturity!B3*2"] {
+    for f in ["=B2+", "=1,21,654*2", "=B2)", "=sum(B2:B3)", "=sum(C2:C3", "=\"1e5\"", "=\"TRUE\"", "=1/0", "=Maturity!B3*2"] {
         add(&mut doc, f);
     }
     formula::convert_document_a1(&mut doc);
@@ -81,7 +81,12 @@ fn formulas_excel_cannot_read_go_out_as_text() {
     let strings = zip_text(&path, "xl/sharedStrings.xml");
     assert!(!sheet.contains("<f>B2+</f>"), "unfinished formula written: {sheet}");
     assert!(strings.contains("=B2+"), "unfinished formula kept as text");
+    // IronCalc reads only the first expression of these; Excel reads none of them.
+    assert!(strings.contains("=1,21,654*2") && strings.contains("=B2)"));
+    assert!(!sheet.contains("<f>1,21,654*2</f>") && !sheet.contains("<f>B2)</f>"));
     assert!(sheet.contains("<f>SUM(B2:B3)</f>"));
+    // A missing `)` at the end is added, as Excel does when the formula is typed.
+    assert!(sheet.contains("<f>SUM(C2:C3)</f>") && !sheet.contains("<f>SUM(C2:C3</f>"));
     // Text results that look like numbers or booleans are not cached with the wrong type.
     assert!(!sheet.contains("<v>1e5</v>") && !sheet.contains("t=\"b\""));
     assert!(sheet.contains("t=\"e\"><f>1/0</f><v>#DIV/0!</v>"));
