@@ -51,6 +51,8 @@ pub struct Session {
     typing: Option<BlockId>,
     /// Formula values, kept in step with `doc` after every change.
     calc: Calc,
+    /// View > Show formulas: formula cells show their text instead of their value.
+    pub show_formulas: bool,
 }
 
 /// Where the caret goes after an edit.
@@ -138,6 +140,7 @@ impl Session {
             zoom: 1.0,
             notice: None,
             typing: None,
+            show_formulas: false,
         }
     }
 
@@ -475,12 +478,12 @@ impl Session {
 
     /// Replace the session with a new, empty document.
     pub fn new_document(&mut self) {
-        *self = Self { zoom: self.zoom, ..Self::default() };
+        *self = Self { zoom: self.zoom, show_formulas: self.show_formulas, ..Self::default() };
     }
 
     /// Replace the session with `doc`, unsaved (used for the sample document).
     pub fn replace_with(&mut self, doc: Document) {
-        *self = Self { zoom: self.zoom, ..Self::with_document(doc) };
+        *self = Self { zoom: self.zoom, show_formulas: self.show_formulas, ..Self::with_document(doc) };
     }
 
     pub fn open(&mut self, path: &Path) -> Result<(), FileError> {
@@ -508,6 +511,7 @@ impl Session {
             zoom: self.zoom,
             notice,
             typing: None,
+            show_formulas: self.show_formulas,
         };
         // A document recovered from backup differs from what is on disk.
         self.dirty = opened.recovered_from_backup;

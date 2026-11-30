@@ -16,6 +16,7 @@ use eframe::egui::{
 use ledger_model::{BlockId, ColId, HAlign, RowId, Table, TableId};
 
 use crate::col_width::to_weights;
+use crate::formula_bar;
 use crate::doc_view::{EditorState, INK, Op, SELECTED, block_id, block_keys};
 use crate::number_format::effective_format;
 use crate::session::{Caret, Session};
@@ -37,9 +38,24 @@ struct Pos {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CellEdit {
     pub text: String,
-    row: RowId,
-    col: ColId,
-    focused: bool,
+    pub(crate) row: RowId,
+    pub(crate) col: ColId,
+    /// Whether the text box has been given the keyboard focus.
+    pub(crate) focused: bool,
+    /// Typing happens in the formula bar instead of the cell.
+    pub(crate) in_bar: bool,
+    /// The reference the last click put in, so the next click replaces or extends it.
+    pub(crate) pointed: Option<Pointed>,
+}
+
+/// A reference put into a formula by clicking a cell.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Pointed {
+    /// The chars of the formula text it covers.
+    pub span: std::ops::Range<usize>,
+    pub table: TableId,
+    /// The first cell clicked (display position), where Shift+click ranges start.
+    pub from: (usize, usize),
 }
 
 /// The selected cells of one table: from `anchor` to `cursor`, inclusive.
@@ -107,7 +123,7 @@ impl GridSel {
     }
 
     /// Put the cursor on (r, c), clamped to the table. `extend` keeps the anchor.
-    fn go(&mut self, t: &Table, r: usize, c: usize, extend: bool) {
+    pub(crate) fn go(&mut self, t: &Table, r: usize, c: usize, extend: bool) {
         let r = r.min(t.rows.len().saturating_sub(1));
         let c = c.min(t.columns.len().saturating_sub(1));
         if let (Some(&row), Some(col)) = (t.rows.get(r), t.columns.get(c)) {
@@ -118,8 +134,9 @@ impl GridSel {
         }
     }
 
-    fn start_edit(&mut self, text: String) {
-        self.editing = Some(CellEdit { text, row: self.cursor.row, col: self.cursor.col, focused: false });
+    pub(crate) fn start_edit(&mut self, text: String) {
+        let (row, col) = (self.cursor.row, self.cursor.col);
+        self.editing = Some(CellEdit { text, row, col, focused: false, in_bar: false, pointed: None });
     }
 
     /// Stop editing, and send the typed text to be stored.
@@ -238,10 +255,11 @@ pub(crate) fn table_block(
     let read_only = session.is_read_only();
     let drag_id = wid.with("resize");
     let resize: Option<(usize, f32)> = ui.data(|d| d.get_temp(drag_id));
-    let mut lay = Layout::measure(ui, t, session.calc(), size, min_size, width, resize);
+    let mut lay = Layout::measure(ui, t, session, size, min_size, width, resize);
     let (rect, _) = ui.allocate_exact_size(lay.size(), Sense::hover());
     lay.place(rect.min);
     let response = ui.interact(lay.grid(), wid, Sense::click());
+    formula_bar::note_grid(ui.ctx(), lay.grid());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Table block"));
     let (size, pad) = (lay.size, lay.pad);
     let cell_rect = |r: usize, c: usize| lay.shown_rect(r, c);
@@ -291,7 +309,7 @@ pub(crate) fn table_block(
     // The cells.
     let painter = ui.painter_at(rect.expand(4.0));
     let editing = sel.as_ref().and_then(|g| g.editing.as_ref()).map(|e| (e.row, e.col));
-    lay.paint(&painter, t, session.calc(), editing);
+    lay.paint(&painter, t, session, editing);
 
     // Column borders: drag to resize. The preview is kept while dragging and
     // stored as weights (one undo step) when the drag ends.
@@ -325,13 +343,31 @@ pub(crate) fn table_block(
             if lay.anchor(r, c) != (r, c) {
                 continue;
             }
-            let resp = ui.interact(cell_rect(r, c), cell_id(t.id, row, col.id), Sense::CLICK);
+            let mut resp = ui.interact(cell_rect(r, c), cell_id(t.id, row, col.id), Sense::CLICK);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Cell, true, format!("Cell {}", cell_name(r, c))));
+            if let Some(note) = session.error_note(t.id, row, col.id) {
+                resp = resp.on_hover_text(note);
+            }
             if !(resp.clicked() || resp.double_clicked()) {
                 continue;
             }
             if editing == Some((row, col.id)) {
                 continue;
+            }
+            // A formula being typed, here or in another table, takes the click as a reference.
+            let typing = match sel.as_mut() {
+                Some(g) if g.editing.is_some() => Some(g),
+                _ => ed.grid.as_mut().filter(|g| g.editing.is_some()),
+            };
+            if let Some(g) = typing
+                && formula_bar::point(ui.ctx(), session, g, t, (r, c), shift)
+            {
+                continue;
+            }
+            if sel.is_none()
+                && let Some(other) = ed.grid.as_mut()
+            {
+                other.commit(ops);
             }
             match sel.as_mut() {
                 Some(g) if shift => {
@@ -503,6 +539,13 @@ fn cell_editor(
         return;
     };
     ui.painter().rect_filled(*rect, 0.0, Color32::WHITE);
+    if e.in_bar {
+        // Typed in the formula bar: the cell shows the text as it is typed.
+        let pos = rect.left_center() + egui::vec2(pad, 0.0);
+        let clip = ui.painter().with_clip_rect(rect.shrink(1.0));
+        clip.text(pos, egui::Align2::LEFT_CENTER, &e.text, FontId::proportional(size), INK);
+        return;
+    }
     let resp = ui.put(
         rect.shrink(2.0),
         TextEdit::singleline(&mut e.text)
@@ -519,6 +562,10 @@ fn cell_editor(
         resp.request_focus();
         e.focused = true;
     } else if resp.lost_focus() {
-        g.commit(ops);
+        if formula_bar::keeps_focus(ui.ctx(), e, eid) {
+            resp.request_focus();
+        } else {
+            g.commit(ops);
+        }
     }
 }

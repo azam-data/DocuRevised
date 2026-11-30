@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · P3-S2 Formula editing
+
+**Result: formula bar (cell name + text, edit there or in the cell); clicking a cell or Shift+clicking a range, in this or another table, inserts its reference while a formula expects one; errors drawn red with a hover naming the origin cell and reason; View > Show formulas. 5 tests in `ledger-app/tests/formulas.rs` (2 session, 3 kittest), 2 unit tests in `formula_edit.rs`.**
+
+| Item | Result |
+| --- | --- |
+| Formula bar, `=` entry | Pass. Bar shows the cursor cell's text (`=SUM(B2:B5)`) and `Rates!B6`; Enter stores and moves down, Tab right, Escape cancels |
+| Click a cell or range, also in another table | Pass. `=SUM(` + click Deposits B2 → `=SUM(Deposits!B2`; next click replaces, Shift+click → `B2:B3`; works into tables drawn before and after the edited one |
+| Errors `#DIV/0!`, `#REF!`, `#CYCLE!`, `#NAME?` with origin and reason | Pass. e.g. `#DIV/0! from Rates!F6: …`; red ink in the grid |
+| Show formulas toggle | Pass. Formula cells show A1 text, left-aligned; numbers keep their format |
+
+**Findings**: egui gives up a text box's focus on any click elsewhere, so pointing keeps it when the click lands on a table grid (rects noted per frame). Toolbar moved out of `app.rs` into `toolbar.rs` (app.rs 646 → 578 lines).
+
 ## 2026-11-30 · P3-S1 Engine adapter
 
 **Result: new crate `ledger-calc` (IronCalc 0.9.1, one sheet per computational table); formulas stored by id and shown as A1 text; grid shows values under the cell's format. Tests: 5 in `ledger-calc/tests/calc.rs`, 6 in `ledger-model/tests/formula.rs`, 2 in `ledger-app/tests/values.rs`, 1 migration test, 1 golden.**

@@ -6,12 +6,15 @@ mod dialogs;
 mod doc_view;
 mod fonts;
 mod format_dialog;
+mod formula_bar;
+pub mod formula_edit;
 mod grid;
 pub mod number_format;
 pub mod rich;
 pub mod session;
 pub mod table_edit;
 mod table_layout;
+mod toolbar;
 pub mod table_style;
 
 pub use app::{Action, FilePicker, LedgerApp, NativePicker};
