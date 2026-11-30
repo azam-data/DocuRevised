@@ -1,0 +1,248 @@
+//! Where a table's cells go and how they look: column widths that fill the text
+//! width (see `col_width`), the font shrunk when content cannot fit, merged
+//! header cells, the unit caption, borders, shading and alignment. `grid` uses
+//! this for both drawing and hit testing.
+
+use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2};
+use ledger_model::{Borders, CellInput, ColId, HAlign, RowId, Shading, Table, TableKind};
+
+use crate::col_width::{column_widths, drag, fit_scale};
+use crate::doc_view::{FAINT, INK};
+use crate::number_format::{display, effective_format};
+use crate::table_edit::parse_input;
+
+const HEADER_BG: Color32 = Color32::from_gray(232);
+const BAND_BG: Color32 = Color32::from_gray(246);
+const LINE: Color32 = Color32::from_gray(150);
+/// Lines that do not print, so cells can still be found while editing.
+const GUIDE: Color32 = Color32::from_gray(228);
+
+pub(crate) struct Layout {
+    /// Top-left of the whole block (caption included).
+    origin: Pos2,
+    /// Column edges from the left of the table, `columns + 1` of them.
+    x: Vec<f32>,
+    rows: usize,
+    pub row_h: f32,
+    /// Height of the caption line above the cells (0 without a caption).
+    caption_h: f32,
+    /// Font size in pixels after any shrink to fit.
+    pub size: f32,
+    pub pad: f32,
+    /// Merged header cells: (row, first column, last column).
+    spans: Vec<(usize, usize, usize)>,
+}
+
+impl Layout {
+    /// Measure `t` at font `size` (pixels), shrinking down to `min_size` when its
+    /// content cannot fit `width`. `resize` previews a border drag: (column, dx).
+    pub fn measure(ui: &Ui, t: &Table, size: f32, min_size: f32, width: f32, resize: Option<(usize, f32)>) -> Self {
+        let spans = t.merged_spans();
+        let weights: Vec<Option<u32>> = t.columns.iter().map(|c| c.weight).collect();
+        let natural = natural_widths(ui, t, &spans, size);
+        let size = (size * fit_scale(&weights, &natural, width)).max(min_size.min(size));
+        let pad = size * 0.4;
+        let natural = natural_widths(ui, t, &spans, size);
+        let mut widths = column_widths(&weights, &natural, width);
+        if let Some((i, dx)) = resize {
+            widths = drag(&widths, i, dx, size * 1.5);
+        }
+        let mut x = vec![0.0];
+        for w in &widths {
+            x.push(x.last().unwrap() + w);
+        }
+        let caption_h = if t.style.unit.is_some() { size * 1.5 } else { 0.0 };
+        Self { origin: Pos2::ZERO, x, rows: t.rows.len(), row_h: size * 1.7, caption_h, size, pad, spans }
+    }
+
+    pub fn size(&self) -> Vec2 {
+        Vec2::new(*self.x.last().unwrap_or(&0.0), self.caption_h + self.row_h * self.rows.max(1) as f32)
+    }
+
+    pub fn place(&mut self, origin: Pos2) {
+        self.origin = origin;
+    }
+
+    /// Current column widths in pixels.
+    pub fn widths(&self) -> Vec<f32> {
+        self.x.windows(2).map(|w| w[1] - w[0]).collect()
+    }
+
+    /// The cells area (without the caption).
+    pub fn grid(&self) -> Rect {
+        Rect::from_min_size(self.origin + Vec2::new(0.0, self.caption_h), self.size() - Vec2::new(0.0, self.caption_h))
+    }
+
+    /// One cell, ignoring merges.
+    pub fn cell_rect(&self, r: usize, c: usize) -> Rect {
+        let top = self.origin.y + self.caption_h + r as f32 * self.row_h;
+        let c = c.min(self.x.len().saturating_sub(2));
+        Rect::from_min_max(
+            Pos2::new(self.origin.x + self.x[c], top),
+            Pos2::new(self.origin.x + self.x[c + 1], top + self.row_h),
+        )
+    }
+
+    /// The merge that covers (r, c): its first and last column.
+    pub fn merge_at(&self, r: usize, c: usize) -> Option<(usize, usize)> {
+        self.spans.iter().find(|&&(mr, a, b)| mr == r && (a..=b).contains(&c)).map(|&(_, a, b)| (a, b))
+    }
+
+    /// The cell as shown: a merged cell covers its whole span.
+    pub fn shown_rect(&self, r: usize, c: usize) -> Rect {
+        match self.merge_at(r, c) {
+            Some((a, b)) => self.cell_rect(r, a).union(self.cell_rect(r, b)),
+            None => self.cell_rect(r, c),
+        }
+    }
+
+    /// The cell that holds the content at (r, c): the first of its merge.
+    pub fn anchor(&self, r: usize, c: usize) -> (usize, usize) {
+        (r, self.merge_at(r, c).map_or(c, |(a, _)| a))
+    }
+
+    /// The border on the right of column `c`, as a thin strip to drag.
+    pub fn border_strip(&self, c: usize) -> Rect {
+        let g = self.grid();
+        let x = self.origin.x + self.x[c + 1];
+        Rect::from_min_max(Pos2::new(x - 3.0, g.top()), Pos2::new(x + 3.0, g.bottom()))
+    }
+
+    /// Shading, text, borders and the caption. The cell being edited is left empty.
+    pub fn paint(&self, painter: &Painter, t: &Table, editing: Option<(RowId, ColId)>) {
+        let ncols = t.columns.len();
+        if ncols == 0 {
+            return;
+        }
+        let header = t.header_rows as usize;
+        for r in 0..t.rows.len() {
+            let fill = match t.style.shading {
+                Shading::Header | Shading::Banded if r < header => Some(HEADER_BG),
+                Shading::Banded if (r - header) % 2 == 1 => Some(BAND_BG),
+                _ => None,
+            };
+            if let Some(fill) = fill {
+                painter.rect_filled(self.cell_rect(r, 0).union(self.cell_rect(r, ncols - 1)), 0.0, fill);
+            }
+        }
+        self.paint_lines(painter, t);
+        for (r, &row) in t.rows.iter().enumerate() {
+            for (c, col) in t.columns.iter().enumerate() {
+                if self.anchor(r, c) != (r, c) || editing == Some((row, col.id)) {
+                    continue;
+                }
+                let Some(cell) = t.cell(row, col.id) else {
+                    continue;
+                };
+                let merged = self.merge_at(r, c).is_some();
+                let (text, align, color) = cell_look(t, r, c, &cell.input, merged);
+                let cr = self.shown_rect(r, c);
+                let (pos, anchor) = match align {
+                    HAlign::Left => (cr.left_center() + Vec2::new(self.pad, 0.0), Align2::LEFT_CENTER),
+                    HAlign::Center => (cr.center(), Align2::CENTER_CENTER),
+                    HAlign::Right => (cr.right_center() - Vec2::new(self.pad, 0.0), Align2::RIGHT_CENTER),
+                };
+                painter.with_clip_rect(cr.shrink(1.0)).text(pos, anchor, text, FontId::proportional(self.size), color);
+            }
+        }
+        if let Some(unit) = &t.style.unit {
+            let pos = Pos2::new(self.origin.x + self.x[ncols], self.origin.y + self.caption_h * 0.45);
+            painter.text(pos, Align2::RIGHT_CENTER, unit, FontId::proportional(self.size * 0.9), FAINT);
+        }
+    }
+
+    /// Borders by preset, with faint guides where the preset draws nothing.
+    fn paint_lines(&self, painter: &Painter, t: &Table) {
+        let g = self.grid();
+        let (nrows, ncols) = (t.rows.len(), t.columns.len());
+        let header = (t.header_rows as usize).min(nrows);
+        let line = Stroke::new(1.0, LINE);
+        let heavy = Stroke::new(1.6, Color32::from_gray(90));
+        let guide = Stroke::new(1.0, GUIDE);
+        let y = |r: usize| g.top() + r as f32 * self.row_h;
+        let hline = |r: usize, s: Stroke| painter.hline(g.x_range(), y(r), s);
+        // Vertical lines, broken where a merged cell spans them.
+        let vline = |c: usize, s: Stroke| {
+            let x = self.origin.x + self.x[c];
+            for r in 0..nrows {
+                if self.merge_at(r, c).is_none_or(|(a, _)| a == c) {
+                    painter.vline(x, y(r)..=y(r + 1), s);
+                }
+            }
+        };
+        let outer = matches!(t.style.borders, Borders::Grid | Borders::Outline);
+        for c in 1..ncols {
+            vline(c, if t.style.borders == Borders::Grid { line } else { guide });
+        }
+        for r in 1..nrows {
+            let s = match t.style.borders {
+                _ if r == header && t.style.borders != Borders::None => heavy,
+                Borders::Grid | Borders::Rows => line,
+                _ => guide,
+            };
+            hline(r, s);
+        }
+        if outer {
+            painter.rect_stroke(g, 0.0, line, StrokeKind::Inside);
+        } else {
+            let edge = if t.style.borders == Borders::Rows { line } else { guide };
+            hline(0, edge);
+            hline(nrows, edge);
+            painter.vline(g.left(), g.y_range(), guide);
+            painter.vline(g.right(), g.y_range(), guide);
+        }
+    }
+}
+
+/// Width each column needs for its widest cell on one line, padding included.
+/// Merged cells are left out: they span several columns.
+fn natural_widths(ui: &Ui, t: &Table, spans: &[(usize, usize, usize)], size: f32) -> Vec<f32> {
+    let font = FontId::proportional(size);
+    let pad = size * 0.4;
+    let painter = ui.painter();
+    t.columns
+        .iter()
+        .enumerate()
+        .map(|(c, col)| {
+            let widest = t
+                .rows
+                .iter()
+                .enumerate()
+                .filter(|(r, _)| !spans.iter().any(|&(mr, a, b)| mr == *r && (a..=b).contains(&c)))
+                .filter_map(|(_, &row)| t.cell(row, col.id).map(|cell| (row, cell)))
+                .map(|(row, cell)| {
+                    let text = display(&cell.input, effective_format(t, row, col.id).as_deref());
+                    painter.layout_no_wrap(text, font.clone(), INK).size().x
+                })
+                .fold(0.0_f32, f32::max);
+            widest.max(size * 2.0) + 2.0 * pad
+        })
+        .collect()
+}
+
+/// A cell's shown text, alignment and colour. Automatic alignment: header rows
+/// and merged cells centred, numbers right (in presentation tables, text that
+/// reads as a number too), everything else left. A column's own alignment wins
+/// except for merged cells. Formulas show their text, faint, until P3.
+pub(crate) fn cell_look(t: &Table, r: usize, c: usize, input: &CellInput, merged: bool) -> (String, HAlign, Color32) {
+    let col = &t.columns[c];
+    let text = display(input, effective_format(t, t.rows[r], col.id).as_deref());
+    let numeric = match input {
+        CellInput::Number(_) | CellInput::Date(_) | CellInput::Bool(_) | CellInput::Formula(_) => true,
+        CellInput::Text(s) => {
+            t.kind == TableKind::Presentation
+                && matches!(parse_input(s, TableKind::Computational), Some(CellInput::Number(_)))
+        }
+        CellInput::Blank => false,
+    };
+    let auto = if merged || r < t.header_rows as usize {
+        HAlign::Center
+    } else if numeric {
+        HAlign::Right
+    } else {
+        HAlign::Left
+    };
+    let align = if merged { HAlign::Center } else { col.align.unwrap_or(auto) };
+    let color = if matches!(input, CellInput::Formula(_)) { FAINT } else { INK };
+    (text, align, color)
+}

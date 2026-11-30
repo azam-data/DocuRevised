@@ -53,6 +53,80 @@ pub struct Column {
     /// Default number format for the column's cells.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+    /// Horizontal alignment. `None` = automatic: numbers right, text left,
+    /// header rows centred.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align: Option<HAlign>,
+}
+
+impl Column {
+    /// A column that fits its content, with no format and automatic alignment.
+    pub fn new(id: ColId) -> Self {
+        Self { id, weight: None, format: None, align: None }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HAlign {
+    Left,
+    Center,
+    Right,
+}
+
+/// Which lines a table draws.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Borders {
+    /// Every cell boxed.
+    #[default]
+    Grid,
+    /// Lines between rows only, plus a heavier line under the header (finance style).
+    Rows,
+    /// The outer frame and the line under the header.
+    Outline,
+    None,
+}
+
+/// Which rows are shaded.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shading {
+    None,
+    /// Header rows grey.
+    #[default]
+    Header,
+    /// Header rows grey and every other body row tinted.
+    Banded,
+}
+
+/// How a table looks; nothing here changes its values.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TableStyle {
+    /// Font size in points. `None` = the document's table size (body size − 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_pt: Option<f32>,
+    #[serde(default)]
+    pub borders: Borders,
+    #[serde(default)]
+    pub shading: Shading,
+    /// Caption above the table's right edge, for example "figures in million".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+}
+
+impl TableStyle {
+    pub const MIN_FONT_PT: f32 = 7.0;
+    pub const MAX_FONT_PT: f32 = 24.0;
+}
+
+/// Header cells merged across columns: the cell at (`row`, `col`) covers
+/// `span` columns in display order, starting at `col`. Only header rows merge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Merge {
+    pub row: RowId,
+    pub col: ColId,
+    pub span: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -67,6 +141,12 @@ pub struct Table {
     pub columns: Vec<Column>,
     /// Number of header rows, repeated on every page.
     pub header_rows: u32,
+    #[serde(default)]
+    pub style: TableStyle,
+    /// Merged header cells. A merge whose row or first column is deleted is
+    /// ignored (and returns with undo); spans are clipped to the table.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub merges: Vec<Merge>,
     /// Non-blank cells, keyed by stable ids.
     #[serde(with = "cell_map")]
     pub cells: BTreeMap<(RowId, ColId), Cell>,
@@ -83,6 +163,24 @@ impl Table {
 
     pub fn cell(&self, row: RowId, col: ColId) -> Option<&Cell> {
         self.cells.get(&(row, col))
+    }
+
+    /// Merges in effect, as display positions (row, first column, last column):
+    /// header rows only, at least two columns, clipped to the table, and not
+    /// overlapping an earlier merge in the same row.
+    pub fn merged_spans(&self) -> Vec<(usize, usize, usize)> {
+        let mut out: Vec<(usize, usize, usize)> = vec![];
+        for m in &self.merges {
+            let (Some(r), Some(c)) = (self.row_index(m.row), self.col_index(m.col)) else {
+                continue;
+            };
+            let last = (c + m.span.max(1) as usize - 1).min(self.columns.len() - 1);
+            let overlaps = out.iter().any(|&(r2, a, b)| r2 == r && c <= b && a <= last);
+            if r < self.header_rows as usize && last > c && !overlaps {
+                out.push((r, c, last));
+            }
+        }
+        out
     }
 
     /// The cell at display position (row, column), 0-based.

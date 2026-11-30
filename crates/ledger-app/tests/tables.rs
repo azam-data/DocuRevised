@@ -282,8 +282,8 @@ fn insert_a_table_type_into_cells_add_a_row_and_undo() {
 #[test]
 fn click_a_cell_then_edit_extend_and_clear_with_the_keyboard() {
     let mut h = harness(Session::with_document(ledger_model::sample::document()));
-    // Sample Deposits table: Branch | Balance | As of; row 4 is Total.
-    h.get_by_label("Cell A4").click();
+    // Sample Deposits table (the first): Branch | Balance | As of; row 4 is Total.
+    h.query_all_by_label("Cell A4").next().unwrap().click();
     h.run();
     typ(&mut h, "Sum");
     key(&mut h, Modifiers::NONE, Key::Enter);
@@ -298,7 +298,7 @@ fn click_a_cell_then_edit_extend_and_clear_with_the_keyboard() {
     assert_eq!(at(&h, 3, 0), Some(CellInput::Text("Sum".into())));
 
     // F2 edits the existing content; Escape cancels the edit.
-    h.get_by_label("Cell B2").click();
+    h.query_all_by_label("Cell B2").next().unwrap().click();
     h.run();
     key(&mut h, Modifiers::NONE, Key::F2);
     typ(&mut h, "99");
@@ -309,16 +309,17 @@ fn click_a_cell_then_edit_extend_and_clear_with_the_keyboard() {
     // Escape selects the whole table; Delete then removes it, which undo restores.
     key(&mut h, Modifiers::NONE, Key::Escape);
     assert!(h.state().editor.grid.is_none());
+    let name = |h: &Harness<'_, LedgerApp>| first_table(h).map(|t| t.name);
     key(&mut h, Modifiers::NONE, Key::Delete);
-    assert!(first_table(&h).is_none());
+    assert_ne!(name(&h).as_deref(), Some("Deposits"));
     key(&mut h, Modifiers::COMMAND, Key::Z);
-    assert!(first_table(&h).is_some());
+    assert_eq!(name(&h).as_deref(), Some("Deposits"));
 }
 
 #[test]
 fn table_properties_convert_to_presentation_after_a_warning() {
     let mut h = harness(Session::with_document(ledger_model::sample::document()));
-    h.get_by_label("Cell B2").click();
+    h.query_all_by_label("Cell B2").next().unwrap().click();
     h.run();
     menu(&mut h, "Table", "Table properties…");
     assert!(h.query_by_label("Table properties").is_some());

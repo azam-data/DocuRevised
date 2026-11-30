@@ -7,19 +7,20 @@
 //! Delete clears the selection, Escape selects the whole table. With the whole
 //! table selected the block keys apply (Delete removes it) and F2 goes back to
 //! the cells. While editing: Enter, Tab and the up and down arrows store the
-//! text and move; Escape cancels.
+//! text and move; Escape cancels. Dragging a border between two columns resizes
+//! them (see `col_width`); where cells go and how they look is `table_layout`.
 
 use eframe::egui::{
-    self, Color32, Event, EventFilter, FontId, Key, Modifiers, Rect, Sense, Stroke, TextEdit, Ui, Vec2,
+    self, Color32, CursorIcon, Event, EventFilter, FontId, Key, Modifiers, Rect, Sense, Stroke, TextEdit, Ui,
 };
-use ledger_model::{BlockId, CellInput, ColId, RowId, Table, TableId, TableKind};
+use ledger_model::{BlockId, ColId, HAlign, RowId, Table, TableId};
 
-use crate::doc_view::{EditorState, INK, FAINT, Op, SELECTED, block_id, block_keys};
+use crate::col_width::to_weights;
+use crate::doc_view::{EditorState, INK, Op, SELECTED, block_id, block_keys};
+use crate::number_format::effective_format;
 use crate::session::{Caret, Session};
-use crate::number_format::{display, effective_format};
 use crate::table_edit::{cell_name, edit_text};
-
-const HEADER_BG: Color32 = Color32::from_gray(235);
+use crate::table_layout::Layout;
 const RANGE_BG: Color32 = Color32::from_rgba_premultiplied(40, 110, 220, 40);
 
 /// A cell by id, with the display position it had when last seen, so that the
@@ -133,16 +134,18 @@ impl GridSel {
 pub enum GridOp {
     SetCell(TableId, RowId, ColId, String),
     Clear(TableId, Vec<RowId>, Vec<ColId>),
+    Weights(TableId, Vec<Option<u32>>),
 }
 
 pub fn run(session: &mut Session, op: GridOp) {
     match op {
         GridOp::SetCell(t, r, c, text) => session.set_cell_text(t, r, c, &text),
         GridOp::Clear(t, rows, cols) => session.clear_cells(t, &rows, &cols),
+        GridOp::Weights(t, w) => session.set_column_weights(t, &w),
     };
 }
 
-/// Row and column commands from the Table menu.
+/// Commands from the Table menu, on the selected cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TableAction {
     InsertRowAbove,
@@ -151,6 +154,11 @@ pub enum TableAction {
     InsertColumnRight,
     DeleteRows,
     DeleteColumns,
+    MergeCells,
+    UnmergeCells,
+    /// Alignment of the selected columns; `None` = automatic.
+    Align(Option<HAlign>),
+    FitWidths,
 }
 
 /// Carry out a Table menu command on the selected cells.
@@ -176,6 +184,10 @@ pub fn table_action(session: &mut Session, ed: &mut EditorState, action: TableAc
         InsertColumnRight => session.insert_column(id, right + 1).map(|_| (g.cursor.r, right + 1)),
         DeleteRows => session.delete_rows(id, &rows).then_some((top, g.cursor.c)),
         DeleteColumns => session.delete_columns(id, &cols).then_some((g.cursor.r, left)),
+        MergeCells => session.merge_cells(id, &rows, &cols).then_some((top, left)),
+        UnmergeCells => session.unmerge_cells(id, &rows, &cols).then_some((g.cursor.r, g.cursor.c)),
+        Align(a) => session.set_column_align(id, &cols, a).then_some((g.cursor.r, g.cursor.c)),
+        FitWidths => session.fit_columns(id).then_some((g.cursor.r, g.cursor.c)),
     };
     if let (Some((r, c)), Some(t)) = (target, session.doc.tables.get(&id)) {
         g.go(t, r, c, false);
@@ -218,21 +230,21 @@ pub(crate) fn table_block(
     ed: &mut EditorState,
     block: BlockId,
     t: &Table,
-    size: f32,
+    (size, min_size): (f32, f32),
     width: f32,
     ops: &mut Vec<Op>,
 ) {
     let wid = block_id(block);
     let read_only = session.is_read_only();
-    let ncols = t.columns.len().max(1);
-    let col_w = width / ncols as f32;
-    let row_h = size * 1.7;
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, row_h * t.rows.len().max(1) as f32), Sense::hover());
-    let response = ui.interact(rect, wid, Sense::click());
+    let drag_id = wid.with("resize");
+    let resize: Option<(usize, f32)> = ui.data(|d| d.get_temp(drag_id));
+    let mut lay = Layout::measure(ui, t, size, min_size, width, resize);
+    let (rect, _) = ui.allocate_exact_size(lay.size(), Sense::hover());
+    lay.place(rect.min);
+    let response = ui.interact(lay.grid(), wid, Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Table block"));
-    let cell_rect = |r: usize, c: usize| {
-        Rect::from_min_size(rect.min + Vec2::new(c as f32 * col_w, r as f32 * row_h), Vec2::new(col_w, row_h))
-    };
+    let (size, pad) = (lay.size, lay.pad);
+    let cell_rect = |r: usize, c: usize| lay.shown_rect(r, c);
 
     // The caret arrives at this table: select a cell, unless one already is.
     if ed.focus == Some(Caret::Block(block)) {
@@ -262,7 +274,7 @@ pub(crate) fn table_block(
                     EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true },
                 )
             });
-            if !grid_keys(ui, session, g, t, read_only, ops) {
+            if !grid_keys(ui, session, g, t, &lay, read_only, ops) {
                 sel = None;
             }
         }
@@ -278,27 +290,30 @@ pub(crate) fn table_block(
 
     // The cells.
     let painter = ui.painter_at(rect.expand(4.0));
-    let line = Stroke::new(1.0, Color32::from_gray(170));
-    let pad = size * 0.4;
     let editing = sel.as_ref().and_then(|g| g.editing.as_ref()).map(|e| (e.row, e.col));
-    for (r, &row) in t.rows.iter().enumerate() {
-        if r < t.header_rows as usize {
-            painter.rect_filled(cell_rect(r, 0).union(cell_rect(r, ncols - 1)), 0.0, HEADER_BG);
-        }
-        for (c, col) in t.columns.iter().enumerate() {
-            let cr = cell_rect(r, c);
-            painter.rect_stroke(cr, 0.0, line, egui::StrokeKind::Inside);
-            if editing == Some((row, col.id)) {
-                continue;
+    lay.paint(&painter, t, editing);
+
+    // Column borders: drag to resize. The preview is kept while dragging and
+    // stored as weights (one undo step) when the drag ends.
+    if !read_only {
+        for c in 0..t.columns.len().saturating_sub(1) {
+            let id = wid.with(("border", c));
+            let resp = ui.interact(lay.border_strip(c), id, Sense::drag());
+            let name = cell_name(0, c);
+            resp.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Resize column {}", &name[..name.len() - 1]))
+            });
+            if resp.hovered() || resp.dragged() {
+                ui.ctx().set_cursor_icon(CursorIcon::ResizeColumn);
             }
-            if let Some(cell) = t.cell(row, col.id) {
-                let (text, right, color) = cell_text(&cell.input, t.kind, effective_format(t, row, col.id).as_deref());
-                let (pos, align) = if right {
-                    (cr.right_center() - Vec2::new(pad, 0.0), egui::Align2::RIGHT_CENTER)
-                } else {
-                    (cr.left_center() + Vec2::new(pad, 0.0), egui::Align2::LEFT_CENTER)
-                };
-                painter.with_clip_rect(cr.shrink(1.0)).text(pos, align, text, FontId::proportional(size), color);
+            if resp.dragged() {
+                let dx = resize.filter(|r| r.0 == c).map_or(0.0, |r| r.1) + resp.drag_delta().x;
+                ui.data_mut(|d| d.insert_temp(drag_id, (c, dx)));
+            }
+            if resp.drag_stopped() {
+                ui.data_mut(|d| d.remove::<(usize, f32)>(drag_id));
+                let weights = to_weights(&lay.widths()).into_iter().map(Some).collect();
+                ops.push(Op::Grid(GridOp::Weights(t.id, weights)));
             }
         }
     }
@@ -307,6 +322,9 @@ pub(crate) fn table_block(
     let shift = ui.input(|i| i.modifiers.shift);
     for (r, &row) in t.rows.iter().enumerate() {
         for (c, col) in t.columns.iter().enumerate() {
+            if lay.anchor(r, c) != (r, c) {
+                continue;
+            }
             let resp = ui.interact(cell_rect(r, c), cell_id(t.id, row, col.id), Sense::CLICK);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Cell, true, format!("Cell {}", cell_name(r, c))));
             if !(resp.clicked() || resp.double_clicked()) {
@@ -367,7 +385,15 @@ pub(crate) fn table_block(
 
 /// Keys with a cell selected and no cell being edited. Returns false when the
 /// selection is given up (Escape, or the caret leaves the table).
-fn grid_keys(ui: &mut Ui, session: &Session, g: &mut GridSel, t: &Table, read_only: bool, ops: &mut Vec<Op>) -> bool {
+fn grid_keys(
+    ui: &mut Ui,
+    session: &Session,
+    g: &mut GridSel,
+    t: &Table,
+    lay: &Layout,
+    read_only: bool,
+    ops: &mut Vec<Op>,
+) -> bool {
     let key = |ui: &mut Ui, m: Modifiers, k: Key| ui.input_mut(|i| i.consume_key(m, k));
     let (r, c) = (g.cursor.r, g.cursor.c);
     let (last_r, last_c) = (t.rows.len() - 1, t.columns.len() - 1);
@@ -406,6 +432,8 @@ fn grid_keys(ui: &mut Ui, session: &Session, g: &mut GridSel, t: &Table, read_on
         return false;
     } else if read_only {
     } else if key(ui, Modifiers::NONE, Key::Enter) || key(ui, Modifiers::NONE, Key::F2) {
+        let (r, c) = lay.anchor(r, c);
+        g.go(t, r, c, false);
         let text = t.cell(g.cursor.row, g.cursor.col).map(|c| edit_text(&c.input)).unwrap_or_default();
         g.start_edit(text);
     } else if key(ui, Modifiers::NONE, Key::Delete) || key(ui, Modifiers::NONE, Key::Backspace) {
@@ -425,7 +453,8 @@ fn grid_keys(ui: &mut Ui, session: &Session, g: &mut GridSel, t: &Table, read_on
             s
         });
         if !typed.is_empty() {
-            g.go(t, g.cursor.r, g.cursor.c, false);
+            let (r, c) = lay.anchor(r, c);
+            g.go(t, r, c, false);
             g.start_edit(typed);
         }
     }
@@ -490,17 +519,5 @@ fn cell_editor(
         e.focused = true;
     } else if resp.lost_focus() {
         g.commit(ops);
-    }
-}
-
-/// Display text for a cell under its number format (formulas show text until P3):
-/// the text, whether it is right-aligned, and its colour.
-fn cell_text(input: &CellInput, kind: TableKind, format: Option<&str>) -> (String, bool, Color32) {
-    let right = kind == TableKind::Computational;
-    let text = display(input, format);
-    match input {
-        CellInput::Blank | CellInput::Text(_) => (text, false, INK),
-        CellInput::Formula(_) => (text, right, FAINT),
-        _ => (text, right, INK),
     }
 }

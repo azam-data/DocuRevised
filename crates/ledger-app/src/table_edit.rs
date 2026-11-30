@@ -140,8 +140,10 @@ impl Session {
             name: spec.name.clone(),
             kind: spec.kind,
             rows: (0..rows).map(|_| ids.row()).collect(),
-            columns: (0..cols).map(|_| Column { id: ids.col(), weight: None, format: None }).collect(),
+            columns: (0..cols).map(|_| Column::new(ids.col())).collect(),
             header_rows: spec.header_rows.min(rows as u32),
+            style: Default::default(),
+            merges: vec![],
             cells: Default::default(),
         };
         let block = ids.block();
@@ -193,7 +195,7 @@ impl Session {
 
     /// Insert an empty column at display position `at`. Returns its id.
     pub fn insert_column(&mut self, table: TableId, at: usize) -> Option<ColId> {
-        let column = Column { id: self.doc.ids.col(), weight: None, format: None };
+        let column = Column::new(self.doc.ids.col());
         let id = column.id;
         self.apply(Command::InsertColumn { table, at, column, cells: vec![] }).ok()?;
         Some(id)

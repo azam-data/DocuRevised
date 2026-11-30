@@ -15,6 +15,6 @@ pub use document::{
     Run, TextStyle,
 };
 pub use ids::{BlockId, ChartId, ColId, IdGen, RowId, TableId};
-pub use table::{Cell, CellInput, Column, Table, TableKind};
+pub use table::{Borders, Cell, CellInput, Column, HAlign, Merge, Shading, Table, TableKind, TableStyle};
 
 pub mod sample;
