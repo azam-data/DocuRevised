@@ -55,6 +55,17 @@ pub fn is_date_code(code: &str) -> bool {
     parse_code(code).is_ok_and(|s| s.iter().any(|s| s.is_date))
 }
 
+/// Decimal places of the value a fixed-decimal code shows: the fraction digits
+/// of the first section, plus 2 per `%`, minus 3 per trailing `,`. `None` for
+/// `General`, dates, text-only codes and bad codes (they show up to 15 digits).
+pub fn fixed_places(code: &str) -> Option<i32> {
+    let sec = parse_code(code).ok()?.into_iter().next()?;
+    if sec.general || sec.is_date || !sec.toks.contains(&Tok::Num) {
+        return None;
+    }
+    Some(sec.num.frac.len() as i32 + 2 * sec.percent as i32 - 3 * sec.num.scale as i32)
+}
+
 /// The text of a number under a format code. A bad code shows the value as General.
 pub fn format_number(v: f64, code: &str) -> String {
     if !v.is_finite() {

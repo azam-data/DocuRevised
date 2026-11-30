@@ -6,7 +6,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{Queryable, by};
 use ledger_app::table_edit::{cell_name, parse_input};
 use ledger_app::{FilePicker, LedgerApp, NewTable, Session, TableProps};
-use ledger_model::{BlockKind, CellInput, Table, TableId, TableKind};
+use ledger_model::{BlockKind, CellInput, Document, Table, TableId, TableKind};
 
 // ---- Session ----------------------------------------------------------
 
@@ -26,8 +26,16 @@ fn table(s: &Session, id: TableId) -> &Table {
     &s.doc.tables[&id]
 }
 
+/// A cell's input, with a formula shown as A1 text (cells store references by id).
 fn input(s: &Session, id: TableId, r: usize, c: usize) -> Option<CellInput> {
-    table(s, id).cell_at(r, c).map(|c| c.input.clone())
+    table(s, id).cell_at(r, c).map(|c| a1(&s.doc, id, &c.input))
+}
+
+fn a1(doc: &Document, id: TableId, input: &CellInput) -> CellInput {
+    match input {
+        CellInput::Formula(f) => CellInput::Formula(ledger_model::formula::to_a1(doc, id, f)),
+        other => other.clone(),
+    }
 }
 
 fn set(s: &mut Session, id: TableId, r: usize, c: usize, text: &str) -> bool {
@@ -238,7 +246,8 @@ fn first_table(h: &Harness<'_, LedgerApp>) -> Option<Table> {
 }
 
 fn at(h: &Harness<'_, LedgerApp>, r: usize, c: usize) -> Option<CellInput> {
-    first_table(h)?.cell_at(r, c).map(|c| c.input.clone())
+    let t = first_table(h)?;
+    t.cell_at(r, c).map(|c| a1(&h.state().session.doc, t.id, &c.input))
 }
 
 #[test]

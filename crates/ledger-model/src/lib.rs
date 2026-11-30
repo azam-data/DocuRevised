@@ -6,6 +6,7 @@
 
 mod command;
 mod document;
+pub mod formula;
 mod ids;
 mod table;
 

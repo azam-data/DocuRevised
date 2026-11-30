@@ -1,0 +1,129 @@
+//! The formula engine behind Ledger: IronCalc 0.9.1, one sheet per
+//! computational table. Only this crate knows IronCalc (D2).
+//!
+//! [`Calc::sync`] brings the engine in line with a document and recalculates.
+//! Cells keep what the user typed; computed values live here, beside the model.
+//! Rounding (D3): a formula in a cell whose format has fixed decimals is
+//! rounded to those places inside the engine, so later formulas use the
+//! rounded value; every other number is cut to 15 significant digits on the
+//! way out, and `-0` comes out as `0`. Rounding is half away from zero.
+
+mod engine;
+
+use std::collections::{BTreeMap, HashMap};
+
+use ledger_model::{ColId, Document, RowId, TableId};
+
+pub use engine::serial;
+
+/// A cell, by stable ids.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct CellAt {
+    pub table: TableId,
+    pub row: RowId,
+    pub col: ColId,
+}
+
+/// The result of a formula.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    Number(f64),
+    Text(String),
+    Bool(bool),
+    Error(CalcError),
+}
+
+/// An error result, with the cell it started in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CalcError {
+    pub kind: ErrorKind,
+    /// Where the error came from, when that cell is in a table.
+    pub origin: Option<CellAt>,
+    /// The engine's one-line reason.
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorKind {
+    Div0,
+    Ref,
+    Cycle,
+    Value,
+    Name,
+    NA,
+    Num,
+    Null,
+    /// A formula that could not be read.
+    Syntax,
+    /// A function the engine does not have yet.
+    NotImplemented,
+    Spill,
+    Calc,
+}
+
+impl ErrorKind {
+    /// What the cell shows.
+    pub fn code(self) -> &'static str {
+        match self {
+            ErrorKind::Div0 => "#DIV/0!",
+            ErrorKind::Ref => "#REF!",
+            ErrorKind::Cycle => "#CYCLE!",
+            ErrorKind::Value => "#VALUE!",
+            ErrorKind::Name => "#NAME?",
+            ErrorKind::NA => "#N/A",
+            ErrorKind::Num => "#NUM!",
+            ErrorKind::Null => "#NULL!",
+            ErrorKind::Syntax => "#ERROR!",
+            ErrorKind::NotImplemented => "#N/IMPL!",
+            ErrorKind::Spill => "#SPILL!",
+            ErrorKind::Calc => "#CALC!",
+        }
+    }
+}
+
+/// The engine and the values it computed for a document's formula cells.
+pub struct Calc {
+    engine: engine::Engine,
+    values: HashMap<CellAt, Value>,
+}
+
+impl Calc {
+    /// Load every computational table of `doc` and calculate.
+    pub fn new(doc: &Document) -> Self {
+        let mut calc = Self { engine: engine::Engine::new(), values: HashMap::new() };
+        calc.sync(doc);
+        calc
+    }
+
+    /// Send what changed in `doc` since the last sync to the engine and
+    /// recalculate. A change of table layout (tables added, deleted or made
+    /// presentation, rows or columns inserted, deleted or moved) reloads every
+    /// table; cell edits go to the engine one by one. Returns true if anything
+    /// was sent.
+    pub fn sync(&mut self, doc: &Document) -> bool {
+        if !self.engine.sync(doc) {
+            return false;
+        }
+        self.values = self.engine.formula_values();
+        true
+    }
+
+    /// The computed value of a formula cell. `None` for other cells and for
+    /// cells of presentation tables.
+    pub fn value(&self, table: TableId, row: RowId, col: ColId) -> Option<&Value> {
+        self.values.get(&CellAt { table, row, col })
+    }
+
+    /// Every computed value, for tests and diagnostics.
+    pub fn values(&self) -> BTreeMap<CellAt, Value> {
+        self.values.iter().map(|(k, v)| (*k, v.clone())).collect()
+    }
+}
+
+/// Round to 15 significant digits, the precision Excel shows; `-0` becomes `0`.
+pub fn snap15(x: f64) -> f64 {
+    if x == 0.0 || !x.is_finite() {
+        return if x == 0.0 { 0.0 } else { x };
+    }
+    format!("{x:.14e}").parse().unwrap_or(x)
+}

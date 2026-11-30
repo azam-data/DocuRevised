@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · P3-S1 Engine adapter
+
+**Result: new crate `ledger-calc` (IronCalc 0.9.1, one sheet per computational table); formulas stored by id and shown as A1 text; grid shows values under the cell's format. Tests: 5 in `ledger-calc/tests/calc.rs`, 6 in `ledger-model/tests/formula.rs`, 2 in `ledger-app/tests/values.rs`, 1 migration test, 1 golden.**
+
+| Item | Result |
+| --- | --- |
+| Totals in the sample's Rates and Maturity tables calculate | Pass (and Deposits). Rates total shows `10,97,141.55` |
+| Blank vs zero in COUNT and AVERAGE | Pass: COUNT 2, AVERAGE 15 over 10, blank, 20; a typed 0 counts |
+| P0-S2 rounding cases | Pass, through cell formats: 0.1+0.2, 2.675 → 2.68, 1.005 → 1.01, -2.5 → -3, `-0` → 0, rounded value used downstream |
+| Formulas by id, A1 converted on load | Pass. File format 2 (minimum reader 2); format 1 files convert on open |
+| Table add, rename, delete, kind change; row insert/delete; undo | Pass. Rename needs no engine work (sheets named by id); deleted row gives `#REF!`, undo restores |
+
+**Findings**: 5,000 cells (2,500 formulas): one edit recalculates in 14 ms, a layout change reloads in 63 ms (release). A fixed-decimal formula is sent as `IF(ISNUMBER(x),ROUND(x,p),x)` so text results survive. IronCalc keeps error origin and message (`#CYCLE!` mapped from `#CIRC!`).
+
 ## 2026-11-30 · P2-S3 Width and style (Phase 2 done)
 
 **Result: every table fills the text width on its own, fitted to content by default; borders drag to resize; table style dialog; unit caption; merged header cells. 6 new tests in `ledger-app/tests/style.rs` (3 session, 3 kittest), 5 unit tests in `col_width.rs`.**

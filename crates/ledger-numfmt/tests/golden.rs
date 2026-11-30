@@ -3,7 +3,7 @@
 //! from zero on the 15-digit decimal value, so 2.675 shows 2.68). Made-up numbers only.
 
 use chrono::NaiveDate;
-use ledger_numfmt::{format_date, format_number, format_text, is_date_code, validate};
+use ledger_numfmt::{format_date, format_number, fixed_places, format_text, is_date_code, validate};
 
 type Case = (&'static str, &'static [(f64, &'static str)]);
 
@@ -167,4 +167,17 @@ fn text_and_codes() {
 fn nan_and_infinity_are_errors_not_numbers() {
     assert_eq!(format_number(f64::NAN, "0.00"), "#NUM!");
     assert_eq!(format_number(f64::INFINITY, "General"), "#NUM!");
+}
+
+#[test]
+fn fixed_places_read_from_the_first_section() {
+    assert_eq!(fixed_places("#,##,##0.00"), Some(2));
+    assert_eq!(fixed_places("#,##,##0.00;(#,##,##0.00);\"-\""), Some(2));
+    assert_eq!(fixed_places("0.00%"), Some(4));
+    assert_eq!(fixed_places("0.0%"), Some(3));
+    assert_eq!(fixed_places("#,##0"), Some(0));
+    assert_eq!(fixed_places("#,##0.0,,"), Some(-5));
+    assert_eq!(fixed_places("General"), None);
+    assert_eq!(fixed_places("dd-mmm-yyyy"), None);
+    assert_eq!(fixed_places("hello"), None);
 }

@@ -81,6 +81,8 @@ pub fn document() -> Document {
         let block = doc.ids.block();
         h.apply(&mut doc, Command::AddTable { index, block, table }).unwrap();
     }
+    // The formulas above are written as A1 text; cells store them by id.
+    crate::formula::convert_document_a1(&mut doc);
     doc
 }
 

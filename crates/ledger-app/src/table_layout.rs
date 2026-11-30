@@ -4,11 +4,12 @@
 //! this for both drawing and hit testing.
 
 use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2};
+use ledger_calc::{Calc, Value};
 use ledger_model::{Borders, CellInput, ColId, HAlign, RowId, Shading, Table, TableKind};
 
 use crate::col_width::{column_widths, drag, fit_scale};
 use crate::doc_view::{FAINT, INK};
-use crate::number_format::{display, effective_format};
+use crate::number_format::shown;
 use crate::table_edit::parse_input;
 
 const HEADER_BG: Color32 = Color32::from_gray(232);
@@ -36,13 +37,21 @@ pub(crate) struct Layout {
 impl Layout {
     /// Measure `t` at font `size` (pixels), shrinking down to `min_size` when its
     /// content cannot fit `width`. `resize` previews a border drag: (column, dx).
-    pub fn measure(ui: &Ui, t: &Table, size: f32, min_size: f32, width: f32, resize: Option<(usize, f32)>) -> Self {
+    pub fn measure(
+        ui: &Ui,
+        t: &Table,
+        calc: &Calc,
+        size: f32,
+        min_size: f32,
+        width: f32,
+        resize: Option<(usize, f32)>,
+    ) -> Self {
         let spans = t.merged_spans();
         let weights: Vec<Option<u32>> = t.columns.iter().map(|c| c.weight).collect();
-        let natural = natural_widths(ui, t, &spans, size);
+        let natural = natural_widths(ui, t, calc, &spans, size);
         let size = (size * fit_scale(&weights, &natural, width)).max(min_size.min(size));
         let pad = size * 0.4;
-        let natural = natural_widths(ui, t, &spans, size);
+        let natural = natural_widths(ui, t, calc, &spans, size);
         let mut widths = column_widths(&weights, &natural, width);
         if let Some((i, dx)) = resize {
             widths = drag(&widths, i, dx, size * 1.5);
@@ -109,7 +118,7 @@ impl Layout {
     }
 
     /// Shading, text, borders and the caption. The cell being edited is left empty.
-    pub fn paint(&self, painter: &Painter, t: &Table, editing: Option<(RowId, ColId)>) {
+    pub fn paint(&self, painter: &Painter, t: &Table, calc: &Calc, editing: Option<(RowId, ColId)>) {
         let ncols = t.columns.len();
         if ncols == 0 {
             return;
@@ -135,7 +144,7 @@ impl Layout {
                     continue;
                 };
                 let merged = self.merge_at(r, c).is_some();
-                let (text, align, color) = cell_look(t, r, c, &cell.input, merged);
+                let (text, align, color) = cell_look(t, calc, r, c, &cell.input, merged);
                 let cr = self.shown_rect(r, c);
                 let (pos, anchor) = match align {
                     HAlign::Left => (cr.left_center() + Vec2::new(self.pad, 0.0), Align2::LEFT_CENTER),
@@ -196,7 +205,7 @@ impl Layout {
 
 /// Width each column needs for its widest cell on one line, padding included.
 /// Merged cells are left out: they span several columns.
-fn natural_widths(ui: &Ui, t: &Table, spans: &[(usize, usize, usize)], size: f32) -> Vec<f32> {
+fn natural_widths(ui: &Ui, t: &Table, calc: &Calc, spans: &[(usize, usize, usize)], size: f32) -> Vec<f32> {
     let font = FontId::proportional(size);
     let pad = size * 0.4;
     let painter = ui.painter();
@@ -211,7 +220,7 @@ fn natural_widths(ui: &Ui, t: &Table, spans: &[(usize, usize, usize)], size: f32
                 .filter(|(r, _)| !spans.iter().any(|&(mr, a, b)| mr == *r && (a..=b).contains(&c)))
                 .filter_map(|(_, &row)| t.cell(row, col.id).map(|cell| (row, cell)))
                 .map(|(row, cell)| {
-                    let text = display(&cell.input, effective_format(t, row, col.id).as_deref());
+                    let text = shown(calc, t, row, col.id, &cell.input);
                     painter.layout_no_wrap(text, font.clone(), INK).size().x
                 })
                 .fold(0.0_f32, f32::max);
@@ -223,12 +232,20 @@ fn natural_widths(ui: &Ui, t: &Table, spans: &[(usize, usize, usize)], size: f32
 /// A cell's shown text, alignment and colour. Automatic alignment: header rows
 /// and merged cells centred, numbers right (in presentation tables, text that
 /// reads as a number too), everything else left. A column's own alignment wins
-/// except for merged cells. Formulas show their text, faint, until P3.
-pub(crate) fn cell_look(t: &Table, r: usize, c: usize, input: &CellInput, merged: bool) -> (String, HAlign, Color32) {
+/// except for merged cells. A formula shows its value; a text result goes left.
+pub(crate) fn cell_look(
+    t: &Table,
+    calc: &Calc,
+    r: usize,
+    c: usize,
+    input: &CellInput,
+    merged: bool,
+) -> (String, HAlign, Color32) {
     let col = &t.columns[c];
-    let text = display(input, effective_format(t, t.rows[r], col.id).as_deref());
+    let text = shown(calc, t, t.rows[r], col.id, input);
     let numeric = match input {
-        CellInput::Number(_) | CellInput::Date(_) | CellInput::Bool(_) | CellInput::Formula(_) => true,
+        CellInput::Number(_) | CellInput::Date(_) | CellInput::Bool(_) => true,
+        CellInput::Formula(_) => !matches!(calc.value(t.id, t.rows[r], col.id), Some(Value::Text(_)) | None),
         CellInput::Text(s) => {
             t.kind == TableKind::Presentation
                 && matches!(parse_input(s, TableKind::Computational), Some(CellInput::Number(_)))
@@ -243,6 +260,5 @@ pub(crate) fn cell_look(t: &Table, r: usize, c: usize, input: &CellInput, merged
         HAlign::Left
     };
     let align = if merged { HAlign::Center } else { col.align.unwrap_or(auto) };
-    let color = if matches!(input, CellInput::Formula(_)) { FAINT } else { INK };
-    (text, align, color)
+    (text, align, INK)
 }

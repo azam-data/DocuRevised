@@ -21,7 +21,7 @@ cargo clippy -q --all-targets -- -D warnings 2>&1 | head -60
 cargo run -p ledger-app --release -- --sample
 ```
 
-- `cargo test` with no `--workspace` runs the three app crates only. The spikes (`spikes/`) pull in Typst and IronCalc and take minutes to build; build them only when you touch them (`-p typst-spike`, `-p calc-spike`).
+- `cargo test` with no `--workspace` runs the app crates only (`ledger-calc` brings in IronCalc, about 20 s on a cold build). The spikes (`spikes/`) pull in Typst and take minutes to build; build them only when you touch them (`-p typst-spike`, `-p calc-spike`).
 - Do not run `cargo fmt` on files you did not change: the repo is not rustfmt-formatted and it reflows everything.
 - The cloud environment's setup script installs the screenshot libraries (`libxkbcommon-x11-0 libegl1 mesa-vulkan-drivers xvfb`) and pre-builds the crates; if they are missing, install them with `apt-get install -y`.
 - Screenshots: only in the last session of a phase (or when that session's acceptance item asks for one), with `xvfb-run`, at scale 1. Attach it to the PR; do not read it back more than once.
@@ -30,11 +30,12 @@ cargo run -p ledger-app --release -- --sample
 
 | Crate | Owns | Key files |
 | --- | --- | --- |
-| `ledger-model` | Document, blocks, tables with stable ids (`RowId`, `ColId`, `TableId`), `Command` + `History` (undo = apply inverse; `Command::Batch` for multi-step) | `document.rs`, `table.rs`, `command.rs`, `ids.rs`, `sample.rs` (dummy data) |
+| `ledger-model` | Document, blocks, tables with stable ids (`RowId`, `ColId`, `TableId`), `Command` + `History` (undo = apply inverse; `Command::Batch` for multi-step) | `document.rs`, `table.rs`, `command.rs`, `ids.rs`, `sample.rs` (dummy data), `formula.rs` (A1 text <-> id references `[t3!r12c4:r15c4]`) |
+| `ledger-calc` | IronCalc 0.9.1 adapter (only crate that knows IronCalc): sheet `t_<id>` per computational table, `Calc::sync(&doc)` diffs and recalculates, values cached by `CellAt`, D3 rounding, errors with origin | `lib.rs` (API), `engine.rs`, tests in `tests/calc.rs` |
 | `ledger-io` | `.ldg` zip (`manifest.json`, `document.json`, `tables/<id>.json`, `charts/<id>.json`), atomic save + `.bak`, version checks | `lib.rs`, tests in `tests/save.rs` |
-| `ledger-app` | eframe/egui 0.37 shell; the only crate that knows egui | `app.rs` window, menus; `dialogs.rs` modal dialogs; `doc_view.rs` editor column; `session.rs` open document, undo, dirty state (no egui, unit-testable); `grid.rs` table grid editor (selection, keys, cell editor, border drag); `table_layout.rs` cell positions and painting; `col_width.rs` column widths (no egui); `table_edit.rs`, `table_style.rs`, `number_format.rs` table operations on `Session` (no egui); `rich.rs` styled text <-> runs; `fonts.rs` Libertinus Serif |
+| `ledger-app` | eframe/egui 0.37 shell; the only crate that knows egui | `app.rs` window, menus; `dialogs.rs` modal dialogs; `doc_view.rs` editor column; `session.rs` open document, undo, dirty state, `calc()` values synced after every change (no egui, unit-testable); `grid.rs` table grid editor (selection, keys, cell editor, border drag); `table_layout.rs` cell positions and painting; `col_width.rs` column widths (no egui); `table_edit.rs`, `table_style.rs`, `number_format.rs` table operations on `Session` (no egui); `rich.rs` styled text <-> runs; `fonts.rs` Libertinus Serif |
 | `ledger-numfmt` | Excel-style number format codes, lakh/crore, zero as dash | `lib.rs`, golden tests |
-| Planned | `ledger-calc` IronCalc adapter (P3), `ledger-layout` Typst (P4), `ledger-chart` (P5) | |
+| Planned | `ledger-layout` Typst (P4), `ledger-chart` (P5) | |
 
 Rules that hold everywhere:
 
