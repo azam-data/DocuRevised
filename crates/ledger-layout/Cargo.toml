@@ -12,6 +12,7 @@ typst-pdf = "=0.15.1"
 typst-kit = { version = "=0.15.1", features = ["embedded-fonts"] }
 typst-layout = "=0.15.1"
 ledger-calc = { path = "../ledger-calc" }
+ledger-chart = { path = "../ledger-chart" }
 ledger-model = { path = "../ledger-model" }
 
 [dev-dependencies]

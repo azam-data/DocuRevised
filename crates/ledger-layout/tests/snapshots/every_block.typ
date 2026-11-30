@@ -105,15 +105,13 @@
   ))
 })
 
-// Stands in for a chart until Phase 5, as tall as the editor's placeholder.
-#let ledger-chart(title) = layout(avail => block(
+// A chart drawn by ledger-chart as SVG (P5-S1), scaled to the text width.
+// Vector in the PDF. `alt` is the chart title.
+#let ledger-chart(svg, alt) = block(
   width: 100%,
-  height: avail.width * 0.45,
-  fill: luma(248),
-  stroke: 0.5pt + luma(200),
-  radius: 2pt,
-  align(center + horizon, text(fill: ledger-faint, "Chart: " + title)),
-))
+  breakable: false,
+  image(bytes(svg), format: "svg", width: 100%, alt: alt),
+)
 
 #set page(paper: "us-letter", flipped: true, margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 12.5mm))
 
@@ -145,6 +143,6 @@
 
 #pagebreak()
 
-#ledger-chart("missing") <b17>
+#ledger-chart("<svg xmlns='http://www.w3.org/2000/svg' width='480pt' height='270pt' viewBox='0 0 480 270' font-family='Libertinus Serif'><rect x='0.5' y='0.5' width='479' height='269' fill='#f8f8f8' stroke='#cccccc'/><text x='240' y='139' font-size='11' text-anchor='middle' fill='#666666'>Chart missing</text></svg>", "missing") <b17>
 
 // table 404 is missing or empty

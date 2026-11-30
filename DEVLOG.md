@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · P5-S1 Chart spec and SVG
+
+**Result: new crate `ledger-chart` reads a `ChartSpec` against its table and draws SVG: column, bar, line, pie and line-plus-column combo, with stacked bars, a second value axis, dashed lines and a limit line. `ChartSpec` now holds a range by corner ids (`ChartRange`), a kind enum, axis titles, legend and data labels; `Command::SetChart` makes chart edits undoable. Charts print as vector SVG through `#ledger-chart(svg, alt)`. File format 3 (format 2 charts still load). 11 tests in `ledger-chart/tests/chart.rs`, 2 unit tests, 1 in `ledger-layout/tests/compile.rs`.**
+
+| Item | Result |
+| --- | --- |
+| Column, bar, line, pie, combo | Pass: all five parse as SVG and compile in Typst; legend bottom, right or none |
+| Series from a table range | Pass: first column = categories, other columns = series named by the last header row; rows inserted inside the range join; a deleted corner shows a message |
+| Title, axis titles, legend | Pass; text is XML-escaped |
+| Data labels in the cell number format | Pass: labels are what the cell shows (`1,23,45,678.90`, Sylhet's own `0.000`) |
+| Limit line, second axis (spec "Reference report layout") | Pass; stacked column/bar and dashed lines too |
+
+Findings: blank cells are gaps (broken line, no bar, no slice). Text widths are estimated (half an em per character). The editor still shows the placeholder box until P5-S2 (`resvg`). Chart text uses Libertinus Serif; the bundled sans-serif is still open.
+
 ## 2026-11-30 · P4-S3 Print features (last session of Phase 4)
 
 **Result: File > Export PDF… compiles the document in-process and writes the PDF (temp file, then rename). Page setup gains header text, footer text, "Page x of y" and "No header on first page" (`PageSetup.running`, undoable, saved in `document.json`, old files load). `PageSetup` is no longer `Copy`. `ledger-app/src/export.rs`, 3 tests in `ledger-app/tests/export.rs`.**

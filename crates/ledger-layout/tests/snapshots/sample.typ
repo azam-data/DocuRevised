@@ -105,15 +105,13 @@
   ))
 })
 
-// Stands in for a chart until Phase 5, as tall as the editor's placeholder.
-#let ledger-chart(title) = layout(avail => block(
+// A chart drawn by ledger-chart as SVG (P5-S1), scaled to the text width.
+// Vector in the PDF. `alt` is the chart title.
+#let ledger-chart(svg, alt) = block(
   width: 100%,
-  height: avail.width * 0.45,
-  fill: luma(248),
-  stroke: 0.5pt + luma(200),
-  radius: 2pt,
-  align(center + horizon, text(fill: ledger-faint, "Chart: " + title)),
-))
+  breakable: false,
+  image(bytes(svg), format: "svg", width: 100%, alt: alt),
+)
 
 #set page(paper: "a4", flipped: false, margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm))
 
@@ -172,6 +170,6 @@
   ),
 ) <b47>
 
-#ledger-chart("Deposits by branch") <b13>
+#ledger-chart("<svg xmlns='http://www.w3.org/2000/svg' width='480pt' height='270pt' viewBox='0 0 480 270' font-family='Libertinus Serif'><text x='240' y='21' font-size='13' text-anchor='middle' fill='#222222' font-weight='bold'>Deposits by branch</text><rect x='217.3' y='250' width='9' height='9' fill='#3b6ea8'/><text x='231.3' y='258' font-size='9' text-anchor='start' fill='#222222'>Balance</text><line x1='77' y1='230' x2='472' y2='230' stroke='#888888' stroke-width='0.6'/><text x='73' y='233' font-size='9' text-anchor='end' fill='#666666'>0.00</text><line x1='77' y1='191.4' x2='472' y2='191.4' stroke='#dddddd' stroke-width='0.6'/><text x='73' y='194.4' font-size='9' text-anchor='end' fill='#666666'>25,00,000.00</text><line x1='77' y1='152.8' x2='472' y2='152.8' stroke='#dddddd' stroke-width='0.6'/><text x='73' y='155.8' font-size='9' text-anchor='end' fill='#666666'>50,00,000.00</text><line x1='77' y1='114.2' x2='472' y2='114.2' stroke='#dddddd' stroke-width='0.6'/><text x='73' y='117.2' font-size='9' text-anchor='end' fill='#666666'>75,00,000.00</text><line x1='77' y1='75.6' x2='472' y2='75.6' stroke='#dddddd' stroke-width='0.6'/><text x='73' y='78.6' font-size='9' text-anchor='end' fill='#666666'>1,00,00,000.00</text><line x1='77' y1='37' x2='472' y2='37' stroke='#dddddd' stroke-width='0.6'/><text x='73' y='40' font-size='9' text-anchor='end' fill='#666666'>1,25,00,000.00</text><text x='175.8' y='242' font-size='9' text-anchor='middle' fill='#222222'>Dhaka</text><text x='373.3' y='242' font-size='9' text-anchor='middle' fill='#222222'>Sylhet</text><rect x='106.6' y='39.4' width='138.3' height='190.6' fill='#3b6ea8'/><text x='175.8' y='36.4' font-size='8' text-anchor='middle' fill='#222222'>1,23,45,678.90</text><rect x='304.1' y='230' width='138.3' height='0' fill='#3b6ea8'/><text x='373.3' y='227' font-size='8' text-anchor='middle' fill='#222222'>0.100</text></svg>", "Deposits by branch") <b13>
 
 #pagebreak()

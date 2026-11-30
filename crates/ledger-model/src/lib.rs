@@ -4,6 +4,7 @@
 //! [`History::apply`], which records the inverse so the change can be undone.
 //! Calculated values are not stored here; they are derived by the calc engine.
 
+mod chart;
 mod command;
 mod document;
 pub mod formula;
@@ -11,9 +12,10 @@ mod ids;
 pub mod restructure;
 mod table;
 
+pub use chart::{ChartKind, ChartRange, ChartSpec, LegendPos, LimitLine};
 pub use command::{Command, CommandError, History, valid_name as valid_table_name};
 pub use document::{
-    Alignment, Block, BlockKind, ChartSpec, Document, HeaderFooter, Margins, Meta, PageSetup, Paper, Paragraph,
+    Alignment, Block, BlockKind, Document, HeaderFooter, Margins, Meta, PageSetup, Paper, Paragraph,
     Run, TextStyle,
 };
 pub use ids::{BlockId, ChartId, ColId, IdGen, RowId, TableId};

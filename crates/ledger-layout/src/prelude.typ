@@ -105,12 +105,10 @@
   ))
 })
 
-// Stands in for a chart until Phase 5, as tall as the editor's placeholder.
-#let ledger-chart(title) = layout(avail => block(
+// A chart drawn by ledger-chart as SVG (P5-S1), scaled to the text width.
+// Vector in the PDF. `alt` is the chart title.
+#let ledger-chart(svg, alt) = block(
   width: 100%,
-  height: avail.width * 0.45,
-  fill: luma(248),
-  stroke: 0.5pt + luma(200),
-  radius: 2pt,
-  align(center + horizon, text(fill: ledger-faint, "Chart: " + title)),
-))
+  breakable: false,
+  image(bytes(svg), format: "svg", width: 100%, alt: alt),
+)
