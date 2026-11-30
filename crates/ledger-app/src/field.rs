@@ -4,20 +4,12 @@
 
 use ledger_model::{BlockId, ColId, RowId, TableId, TableKind};
 
-use crate::number_format;
 use crate::rich::{Attr, FIELD_CHAR, FieldRef};
 use crate::session::{Caret, Session, TextBlock};
 
 /// What a field shows. A cell or table that no longer exists shows `#REF!`.
 pub fn field_text(session: &Session, (table, row, col): FieldRef) -> String {
-    let Some(t) = session.doc.tables.get(&table) else {
-        return "#REF!".into();
-    };
-    match t.cell(row, col) {
-        _ if t.row_index(row).is_none() || t.col_index(col).is_none() => "#REF!".into(),
-        Some(cell) => number_format::shown(session.calc(), t, row, col, &cell.input),
-        None => String::new(),
-    }
+    ledger_calc::show::field_text(&session.doc, session.calc(), table, row, col)
 }
 
 impl Session {

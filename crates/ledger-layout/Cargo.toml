@@ -1,0 +1,13 @@
+[package]
+name = "ledger-layout"
+version = "0.1.0"
+edition = "2024"
+
+# Typst source from the document model (P4-S1). No Typst dependency yet: the
+# in-process compile arrives with the preview pane (P4-S2).
+[dependencies]
+ledger-calc = { path = "../ledger-calc" }
+ledger-model = { path = "../ledger-model" }
+
+[dev-dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }

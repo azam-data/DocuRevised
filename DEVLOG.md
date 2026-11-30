@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · P4-S1 Typst writer
+
+**Result: new crate `ledger-layout`: `typst_source(&doc, &calc)` writes every block as Typst (page setup, headings and paragraphs with bold, italic, underline and live fields, tables, chart placeholders, page breaks) on top of a prelude with a `ledger-table` helper. What a cell or field shows moved from the app into `ledger_calc::show`, used by both the grid and the writer. 5 snapshot tests in `ledger-layout/tests/source.rs`.**
+
+| Item | Result |
+| --- | --- |
+| Every block type to Typst, values formatted as on screen | Pass: sample and a hand-built document cover all blocks, merges, borders, shading, unit caption, errors, missing cells (`#REF!`) |
+| Escaping | Pass: user text goes in as string literals; `* # $ _ < @ \ "` and `//` stay text |
+| Snapshots compile with real Typst 0.15.1 | Pass via `typst-spike <file.typ>`: sample 2 pages in 14 ms; a 120-row table repeats its header with the heavy line |
+
+Findings: column widths in the PDF use the same rule as the editor (`col_width::column_widths`, re-written in the prelude) with Typst measuring text; the page break block is a hard break. Each block is labelled `<b{id}>` for P4-S2 click-to-block. The two-column row block and the bundled sans-serif are not in this session (deviations log).
+
 ## 2026-11-30 · P3-S4 Inline fields
 
 **Result: Insert > "Field from selected cell" puts a live value into the paragraph where the caret last was. A field shows the cell's value under its format and follows recalculation; a missing cell shows `#REF!`. New `ledger-app/src/field.rs` (`field_text`, `Session::insert_field`, one undo step), 4 tests in `tests/fields.rs`. Phase 3 is complete.**

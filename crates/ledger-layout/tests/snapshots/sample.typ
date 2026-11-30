@@ -1,0 +1,177 @@
+// Ledger prelude (P4-S1): fonts, heading sizes and the table helper that every
+// generated document uses. Values arrive already formatted by Rust.
+#set text(font: "Libertinus Serif", size: 11pt)
+#set par(justify: false)
+#show heading: set text(size: 11.5pt)
+#show heading.where(level: 1): set text(size: 16pt)
+#show heading.where(level: 2): set text(size: 13pt)
+#set table.cell(breakable: false)
+
+#let ledger-ink = luma(0)
+#let ledger-faint = luma(140)
+#let ledger-error = rgb(190, 30, 30)
+#let ledger-line = 0.5pt + luma(150)
+#let ledger-heavy = 0.9pt + luma(90)
+
+// Column widths that fill `width`, as the editor's col_width::column_widths:
+// `auto` columns follow their natural width, weighted columns share the rest,
+// keeping at least a fair minimum each.
+#let ledger-widths(weights, natural, width) = {
+  let n = weights.len()
+  let nat(i) = calc.max(natural.at(i), 1pt)
+  let w(i) = calc.max(weights.at(i), 1)
+  let autos = range(n).filter(i => weights.at(i) == auto)
+  if autos.len() == n {
+    let sum = range(n).map(nat).sum()
+    return range(n).map(i => width * (nat(i) / sum))
+  }
+  let sum-w = range(n).filter(i => weights.at(i) != auto).map(w).sum()
+  if autos.len() == 0 {
+    return range(n).map(i => width * w(i) / sum-w)
+  }
+  let need = (n - autos.len()) * width / (n * 2)
+  let a = autos.map(nat).sum()
+  let (scale, rest) = if width - a >= need { (1, width - a) } else { ((width - need) / a, need) }
+  range(n).map(i => if weights.at(i) == auto { nat(i) * scale } else { rest * w(i) / sum-w })
+}
+
+// A table that fills the text width. `rows` holds every display row; a cell is
+// (text, align) with align "l", "c" or "r", optionally (text, align, span) for
+// a merged header cell, and (text, align, 1, true) for an error value. Cells
+// covered by a merge are `none`. `widths`: `auto` (fit to content) or a weight
+// per column. Content-fitted tables shrink their font, down to 7pt, to fit.
+#let ledger-table(
+  rows,
+  widths: (),
+  header: 0,
+  size: 10pt,
+  borders: "grid",
+  shading: "header",
+  unit: none,
+) = layout(avail => {
+  let n = widths.len()
+  let nrows = rows.len()
+  let span(c) = c.at(2, default: 1)
+  let natural(fs) = range(n).map(i => {
+    let ws = rows
+      .map(r => r.at(i))
+      .filter(c => c != none and span(c) == 1)
+      .map(c => measure(text(size: fs, c.at(0))).width)
+    calc.max(2 * fs, ..ws) + 0.8 * fs
+  })
+  let fs = size
+  if widths.all(w => w == auto) {
+    let total = natural(fs).sum(default: 0pt)
+    if total > avail.width {
+      fs = calc.max(calc.min(7pt, size), fs * (avail.width / total))
+    }
+  }
+  let cols = ledger-widths(widths, natural(fs), avail.width)
+  let aligns = (l: left, c: center, r: right)
+  let mk(c) = table.cell(
+    colspan: span(c),
+    align: aligns.at(c.at(1)) + horizon,
+    if c.at(3, default: false) { text(fill: ledger-error, c.at(0)) } else { c.at(0) },
+  )
+  let cells(r) = r.filter(c => c != none).map(mk)
+  let heavy = header > 0 and header < nrows and borders != "none"
+  let head = rows.slice(0, calc.min(header, nrows)).map(cells).flatten()
+  let body = rows.slice(calc.min(header, nrows)).map(cells).flatten()
+  let stroke = if borders == "grid" { ledger-line } else if borders == "rows" { (x, y) => (y: ledger-line) } else { none }
+  let frame = if borders == "outline" {
+    (
+      table.vline(x: 0, stroke: ledger-line),
+      table.vline(x: n, stroke: ledger-line),
+      table.hline(y: 0, stroke: ledger-line),
+      table.hline(y: nrows, stroke: ledger-line),
+    )
+  } else { () }
+  let fill(x, y) = if shading != "none" and y < header { luma(232) } else if (
+    shading == "banded" and y >= header and calc.rem(y - header, 2) == 1
+  ) { luma(246) }
+  if unit != none {
+    align(right, text(size: 0.9 * fs, fill: ledger-faint, unit))
+  }
+  text(size: fs, table(
+    columns: cols,
+    inset: (x: 0.4 * fs, y: 0.35 * fs),
+    stroke: stroke,
+    fill: fill,
+    ..if header > 0 {
+      (table.header(repeat: true, ..head, ..if heavy { (table.hline(stroke: ledger-heavy),) } else { () }),)
+    } else { () },
+    ..body,
+    ..frame,
+  ))
+})
+
+// Stands in for a chart until Phase 5, as tall as the editor's placeholder.
+#let ledger-chart(title) = layout(avail => block(
+  width: 100%,
+  height: avail.width * 0.45,
+  fill: luma(248),
+  stroke: 0.5pt + luma(200),
+  radius: 2pt,
+  align(center + horizon, text(fill: ledger-faint, "Chart: " + title)),
+))
+
+#set page(paper: "a4", flipped: false, margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm))
+
+#heading(level: 1)[#"Deposits"] <b1>
+
+#ledger-table(
+  widths: (2, auto, auto,),
+  header: 1,
+  size: 10pt,
+  borders: "grid",
+  shading: "header",
+  (
+    (("Branch", "c"), ("Balance", "c"), ("As of", "c"),),
+    (("Dhaka", "l"), ("1,23,45,678.90", "r"), ("26-Nov-2026", "r"),),
+    (("Sylhet", "l"), ("0.100", "r"), ("", "l"),),
+    (("Total", "l"), ("1,23,45,679.00", "r"), ("TRUE", "r"),),
+  ),
+) <b10>
+
+#par[#"Total deposits stand at "#"1,23,45,679.00"#text(weight: "bold", " taka.")] <b11>
+
+#heading(level: 2)[#"Rates and maturity"] <b15>
+
+#ledger-table(
+  widths: (auto, auto, auto, auto, auto, auto,),
+  header: 1,
+  size: 10pt,
+  borders: "rows",
+  shading: "header",
+  unit: "figures in million",
+  (
+    (("Product", "c"), ("Balance", "c"), ("Share", "c"), ("Rate", "c"), ("Last month", "c"), ("Change", "c"),),
+    (("Savings", "l"), ("4,52,310.25", "r"), ("41.2%", "r"), ("3.50%", "r"), ("3.50%", "r"), ("-", "r"),),
+    (("Term deposit", "l"), ("5,10,420.80", "r"), ("46.5%", "r"), ("7.25%", "r"), ("7.00%", "r"), ("0.25%", "r"),),
+    (("Current", "l"), ("1,05,230.10", "r"), ("9.6%", "r"), ("0.00%", "r"), ("0.00%", "r"), ("-", "r"),),
+    (("Special notice", "l"), ("29,180.40", "r"), ("2.7%", "r"), ("4.50%", "r"), ("4.75%", "r"), ("(0.25%)", "r"),),
+    (("Total", "l"), ("10,97,141.55", "r"), ("100.0%", "r"), ("", "l"), ("", "l"), ("", "l"),),
+  ),
+) <b46>
+
+#ledger-table(
+  widths: (auto, auto, auto, auto, auto, auto, auto, auto, auto,),
+  header: 2,
+  size: 10pt,
+  borders: "grid",
+  shading: "banded",
+  unit: "figures in crore",
+  (
+    (("Bucket", "c"), ("Outflow", "c", 4), none, none, none, ("Inflow", "c", 4), none, none, none,),
+    (("", "l"), ("Deposits", "c"), ("Borrowing", "c"), ("Other", "c"), ("Total", "c"), ("Loans", "c"), ("Placements", "c"), ("Other", "c"), ("Total", "c"),),
+    (("Up to 1 month", "l"), ("1,840.50", "r"), ("320.00", "r"), ("95.25", "r"), ("2,255.75", "r"), ("2,150.00", "r"), ("410.00", "r"), ("75.50", "r"), ("2,635.50", "r"),),
+    (("1 to 3 months", "l"), ("960.00", "r"), ("150.75", "r"), ("40.00", "r"), ("1,150.75", "r"), ("1,320.25", "r"), ("260.00", "r"), ("-", "r"), ("1,580.25", "r"),),
+    (("3 to 12 months", "l"), ("2,410.25", "r"), ("-", "r"), ("120.50", "r"), ("2,530.75", "r"), ("2,875.00", "r"), ("180.00", "r"), ("35.00", "r"), ("3,090.00", "r"),),
+    (("1 to 5 years", "l"), ("1,530.00", "r"), ("410.00", "r"), ("-", "r"), ("1,940.00", "r"), ("3,360.50", "r"), ("-", "r"), ("15.25", "r"), ("3,375.75", "r"),),
+    (("Over 5 years", "l"), ("620.75", "r"), ("-", "r"), ("-", "r"), ("620.75", "r"), ("1,890.00", "r"), ("-", "r"), ("-", "r"), ("1,890.00", "r"),),
+  ),
+) <b47>
+
+#ledger-chart("Deposits by branch") <b13>
+
+#pagebreak()

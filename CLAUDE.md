@@ -31,11 +31,12 @@ cargo run -p ledger-app --release -- --sample
 | Crate | Owns | Key files |
 | --- | --- | --- |
 | `ledger-model` | Document, blocks, tables with stable ids (`RowId`, `ColId`, `TableId`), `Command` + `History` (undo = apply inverse; `Command::Batch` for multi-step) | `document.rs`, `table.rs`, `command.rs`, `ids.rs`, `sample.rs` (dummy data), `formula.rs` (A1 text <-> id references `[t3!r12c4:r15c4]`), `restructure.rs` (range corners through delete and move) |
-| `ledger-calc` | IronCalc 0.9.1 adapter (only crate that knows IronCalc): sheet `t_<id>` per computational table, `Calc::sync(&doc)` diffs and recalculates, values cached by `CellAt`, D3 rounding, errors with origin | `lib.rs` (API), `engine.rs`, tests in `tests/calc.rs` |
+| `ledger-calc` | IronCalc 0.9.1 adapter (only crate that knows IronCalc): sheet `t_<id>` per computational table, `Calc::sync(&doc)` diffs and recalculates, values cached by `CellAt`, D3 rounding, errors with origin; `show` = what a cell or field shows (screen and PDF) | `lib.rs` (API), `engine.rs`, `show.rs`, tests in `tests/calc.rs` |
 | `ledger-io` | `.ldg` zip (`manifest.json`, `document.json`, `tables/<id>.json`, `charts/<id>.json`), atomic save + `.bak`, version checks | `lib.rs`, tests in `tests/save.rs` |
 | `ledger-app` | eframe/egui 0.37 shell; the only crate that knows egui | `app.rs` window, menus; `dialogs.rs` modal dialogs; `doc_view.rs` editor column; `session.rs` open document, undo, dirty state, `calc()` values synced after every change (no egui, unit-testable); `grid.rs` table grid editor (selection, keys, cell editor, border drag); `table_layout.rs` cell positions and painting; `col_width.rs` column widths (no egui); `table_edit.rs`, `table_style.rs`, `number_format.rs` table operations on `Session` (no egui); `formula_edit.rs` reference pointing, Show formulas, error notes (no egui); `formula_bar.rs` formula bar and click-to-reference; `toolbar.rs`; `rich.rs` styled text <-> runs; `fonts.rs` Libertinus Serif |
 | `ledger-numfmt` | Excel-style number format codes, lakh/crore, zero as dash | `lib.rs`, golden tests |
-| Planned | `ledger-layout` Typst (P4), `ledger-chart` (P5) | |
+| `ledger-layout` | Document as Typst source (P4-S1); compile and pages from P4-S2 | `lib.rs` (`typst_source`), `prelude.typ` (`ledger-table` helper), `text.rs` (escaping, runs), `table.rs`, snapshots in `tests/snapshots/` |
+| Planned | `ledger-chart` (P5) | |
 
 Rules that hold everywhere:
 
