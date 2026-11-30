@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · P4-S2 Preview pane
+
+**Result: View > Page preview opens a right-hand pane with the document as Typst lays it out. `ledger_layout::Compiler` compiles in-process (embedded fonts) to RGBA pages plus each block's start position (`<b{id}>` labels) and to PDF bytes. `ledger-app/src/preview.rs` runs a worker thread, waits for 300 ms of quiet, compiles only the newest source, shows page textures with zoom, and a click on a page puts the caret in (or selects) the block under it and scrolls the editor there. 2 tests in `ledger-layout/tests/compile.rs`, 2 in `ledger-app/tests/preview.rs`, 1 unit test.**
+
+| Item | Result |
+| --- | --- |
+| Worker thread compile, debounce | Pass: first compile at once, later ones after 300 ms of unchanged source; stale pages stay until the new ones arrive |
+| Page images and zoom (30% to 300%) | Pass; rendered at 2 px/pt, zoom scales the texture |
+| Click page element jumps to block | Pass (block granularity: the last block starting above the click) |
+| Compile errors | Pass: last good pages stay, message shown in the pane |
+| Thumbnails, render only visible pages | Not done: all pages are rendered and uploaded |
+
+Findings: the source is rebuilt and hashed every frame while the pane is open (cheap for the sample; revisit with a revision counter if large documents lag). Page break blocks carry no label, so a click below one goes to the block before it. The pane does not follow the editor scroll yet. No screenshot (not the last session of the phase).
+
 ## 2026-11-30 · P4-S1 Typst writer
 
 **Result: new crate `ledger-layout`: `typst_source(&doc, &calc)` writes every block as Typst (page setup, headings and paragraphs with bold, italic, underline and live fields, tables, chart placeholders, page breaks) on top of a prelude with a `ledger-table` helper. What a cell or field shows moved from the app into `ledger_calc::show`, used by both the grid and the writer. 5 snapshot tests in `ledger-layout/tests/source.rs`.**
