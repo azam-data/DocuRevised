@@ -301,6 +301,7 @@ Record any session result that differs from this spec here, newest first.
 
 | Date | Session | Deviation | Reason |
 | --- | --- | --- | --- |
+| 2026-11-30 | P2-S1 | Computational to presentation keeps formula text (not values) until P3; presentation to computational reads text cells again as if typed (`12.5` becomes a number, `=…` a formula) | No calculated values exist before P3; re-reading typed text is what the user expects after converting |
 | 2026-11-29 | P1-S3 | The editor shows the document in Libertinus Serif (Typst's embedded serif, regular, bold, italic and bold italic) | egui's own font has no bold or italic face, so bold text looked plain. The PDF uses the same font, so screen and paper match. The bundled sans-serif (P4-S1) is still needed for charts |
 | 2026-11-29 | P1-S3 | Undo after typing goes back one word at a time; several model commands from one key (Enter, paste, page break) are one `Command::Batch` | One undo step per keystroke made "undone step by step" impractical; Word works by words too |
 | 2026-11-29 | P1-S3 | Justified text shows left-aligned on screen; a live field shows as one `#` character until values exist (P3-S4); Enter always starts a new block (no line break inside a paragraph) | egui text layout has no justification; the PDF (Phase 4) justifies. Soft line breaks can come with Phase 7 polish |

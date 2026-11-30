@@ -1,11 +1,16 @@
 //! The Ledger desktop app. The only crate that knows about egui.
 
 pub mod app;
+mod dialogs;
 mod doc_view;
 mod fonts;
+mod grid;
 pub mod rich;
 pub mod session;
+pub mod table_edit;
 
 pub use app::{Action, FilePicker, LedgerApp, NativePicker};
 pub use doc_view::EditorState;
 pub use session::{BlockType, Caret, Session};
+pub use grid::{GridSel, TableAction};
+pub use table_edit::{NewTable, TableProps};

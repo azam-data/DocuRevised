@@ -2,13 +2,13 @@
 
 use std::path::PathBuf;
 
-use eframe::egui::{
-    self, Align, Button, Color32, ComboBox, DragValue, Key, KeyboardShortcut, Layout, Modifiers, RichText, Ui,
-};
-use ledger_model::{Alignment, PageSetup, Paper};
+use eframe::egui::{self, Align, Button, ComboBox, Key, KeyboardShortcut, Layout, Modifiers, RichText, Ui};
+use ledger_model::{Alignment, Paper};
 
+use crate::dialogs::Dialog;
 use crate::doc_view::{self, EditorState};
 use crate::fonts;
+use crate::grid::{self, TableAction};
 use crate::rich::{StyleProp, diff};
 use crate::session::{BlockType, Caret, NeedsName, Notice, Session, TextBlock};
 
@@ -62,20 +62,18 @@ pub enum Action {
     MoveBlockUp,
     MoveBlockDown,
     DeleteBlock,
+    InsertTable,
+    TableProperties,
+    Table(TableAction),
 }
 
 /// What to do once unsaved changes are dealt with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Next {
+pub(crate) enum Next {
     New,
     Open,
     OpenSample,
     Quit,
-}
-
-enum Dialog {
-    PageSetup(PageSetup),
-    UnsavedChanges(Next),
 }
 
 const CTRL_ALT: Modifiers = Modifiers::COMMAND.plus(Modifiers::ALT);
@@ -115,7 +113,7 @@ pub struct LedgerApp {
     pub editor: EditorState,
     picker: Box<dyn FilePicker>,
     fonts_installed: bool,
-    dialog: Option<Dialog>,
+    pub(crate) dialog: Option<Dialog>,
     /// Set once the user has agreed to close, so the close request is not stopped again.
     quitting: bool,
     last_title: String,
@@ -233,6 +231,16 @@ impl LedgerApp {
             ui.menu_button("Insert", |ui| {
                 item(ui, "Paragraph below", Action::ParagraphBelow, writable, actions);
                 item(ui, "Page break", Action::PageBreak, on_block, actions);
+                item(ui, "Table…", Action::InsertTable, writable, actions);
+            });
+            let in_grid = writable && self.editor.grid.is_some();
+            ui.menu_button("Table", |ui| {
+                for (label, action) in TABLE_ITEMS {
+                    item(ui, label, Action::Table(action), in_grid, actions);
+                }
+                ui.separator();
+                let on_table = self.editor.current.and_then(|c| self.session.table_of_block(c.block())).is_some();
+                item(ui, "Table properties…", Action::TableProperties, writable && on_table, actions);
             });
             ui.menu_button("Format", |ui| {
                 item(ui, "Bold", Action::Bold, in_text, actions);
@@ -376,71 +384,6 @@ impl LedgerApp {
         });
     }
 
-    fn dialogs(&mut self, ctx: &egui::Context) {
-        let Some(dialog) = &mut self.dialog else {
-            return;
-        };
-        let mut close = false;
-        match dialog {
-            Dialog::PageSetup(draft) => {
-                let mut apply = false;
-                egui::Modal::new(egui::Id::unique("page_setup")).show(ctx, |ui| {
-                    ui.heading("Page setup");
-                    page_setup_form(ui, draft);
-                    let valid = draft.is_valid();
-                    if !valid {
-                        ui.colored_label(
-                            ui.visuals().error_fg_color,
-                            format!("The text area must be at least {} mm each way.", PageSetup::MIN_TEXT_MM),
-                        );
-                    }
-                    ui.horizontal(|ui| {
-                        if ui.add_enabled(valid, Button::new("OK")).clicked() {
-                            apply = true;
-                            close = true;
-                        }
-                        if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                            close = true;
-                        }
-                    });
-                });
-                if apply {
-                    let page = *draft;
-                    self.session.set_page(page);
-                }
-            }
-            Dialog::UnsavedChanges(next) => {
-                let next = *next;
-                let mut choice = None;
-                egui::Modal::new(egui::Id::unique("unsaved")).show(ctx, |ui| {
-                    ui.heading("Save changes?");
-                    ui.label("This document has changes that are not saved.");
-                    ui.horizontal(|ui| {
-                        if ui.button("Save").clicked() {
-                            choice = Some(true);
-                        }
-                        if ui.button("Don't save").clicked() {
-                            choice = Some(false);
-                        }
-                        if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                            close = true;
-                        }
-                    });
-                });
-                if let Some(save) = choice {
-                    self.dialog = None;
-                    if !save || self.save(false) {
-                        self.continue_with(ctx, next);
-                    }
-                    return;
-                }
-            }
-        }
-        if close {
-            self.dialog = None;
-        }
-    }
-
     /// Carry out an action. Public so tests can drive the app without clicking menus.
     pub fn run(&mut self, ctx: &egui::Context, action: Action) {
         let dirty = self.session.is_dirty();
@@ -471,6 +414,20 @@ impl LedgerApp {
                     self.dialog = Some(Dialog::PageSetup(self.session.doc.page));
                 }
             }
+            Action::InsertTable => {
+                if !self.session.is_read_only() {
+                    self.dialog = Some(Dialog::insert_table(&self.session));
+                }
+            }
+            Action::TableProperties => {
+                let table = self.editor.current.and_then(|c| self.session.table_of_block(c.block()));
+                if let Some((id, props)) = table.and_then(|t| Some((t, self.session.table_props(t)?)))
+                    && !self.session.is_read_only()
+                {
+                    self.dialog = Some(Dialog::TableProps(id, props));
+                }
+            }
+            Action::Table(a) => grid::table_action(&mut self.session, &mut self.editor, a),
             Action::ZoomIn => self.session.zoom_in(),
             Action::ZoomOut => self.session.zoom_out(),
             Action::ZoomReset => self.session.zoom_reset(),
@@ -602,7 +559,7 @@ impl LedgerApp {
         }
     }
 
-    fn continue_with(&mut self, ctx: &egui::Context, next: Next) {
+    pub(crate) fn continue_with(&mut self, ctx: &egui::Context, next: Next) {
         if next != Next::Quit {
             self.editor = EditorState::default();
         }
@@ -624,7 +581,7 @@ impl LedgerApp {
     }
 
     /// Save, asking for a name when needed. Returns true if the document was saved.
-    fn save(&mut self, always_ask: bool) -> bool {
+    pub(crate) fn save(&mut self, always_ask: bool) -> bool {
         if !always_ask {
             match self.session.save() {
                 Ok(result) => return result.is_ok(),
@@ -663,47 +620,14 @@ const ALIGNMENTS: [(&str, Action, Alignment); 4] = [
     ("Justify", Action::Justify, Alignment::Justify),
 ];
 
-/// The fields of the page setup dialog.
-fn page_setup_form(ui: &mut Ui, page: &mut PageSetup) {
-    egui::Grid::new("page_setup_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-        let label = ui.label("Paper");
-        ComboBox::from_id_salt("paper")
-            .selected_text(match page.paper {
-                Paper::A4 => "A4 (210 × 297 mm)",
-                Paper::Letter => "Letter (8.5 × 11 in)",
-            })
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut page.paper, Paper::A4, "A4 (210 × 297 mm)");
-                ui.selectable_value(&mut page.paper, Paper::Letter, "Letter (8.5 × 11 in)");
-            })
-            .response
-            .labelled_by(label.id);
-        ui.end_row();
-
-        ui.label("Orientation");
-        ui.horizontal(|ui| {
-            ui.radio_value(&mut page.landscape, false, "Portrait");
-            ui.radio_value(&mut page.landscape, true, "Landscape");
-        });
-        ui.end_row();
-
-        let m = &mut page.margins;
-        for (label, v) in [
-            ("Top margin", &mut m.top_mm),
-            ("Bottom margin", &mut m.bottom_mm),
-            ("Left margin", &mut m.left_mm),
-            ("Right margin", &mut m.right_mm),
-        ] {
-            ui.label(label);
-            ui.add(DragValue::new(v).range(0.0..=100.0).speed(0.5).suffix(" mm"));
-            ui.end_row();
-        }
-
-        ui.label("Text width");
-        ui.label(RichText::new(format!("{:.1} mm", page.text_width_mm())).color(Color32::GRAY));
-        ui.end_row();
-    });
-}
+const TABLE_ITEMS: [(&str, TableAction); 6] = [
+    ("Insert row above", TableAction::InsertRowAbove),
+    ("Insert row below", TableAction::InsertRowBelow),
+    ("Insert column left", TableAction::InsertColumnLeft),
+    ("Insert column right", TableAction::InsertColumnRight),
+    ("Delete rows", TableAction::DeleteRows),
+    ("Delete columns", TableAction::DeleteColumns),
+];
 
 /// A file name from the document title: letters, digits, spaces, `-` and `_` only.
 fn file_stem_for(title: &str) -> String {
