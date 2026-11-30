@@ -13,7 +13,19 @@ Result: .docx export writes the running header, footer and "Page x of y" (Word P
 | `=1,21,654*2`, `=2*3)` are errors with origin; `=sum(A2:A3` still reads whole (`tests/calc.rs`) | pass |
 | Opens in real Word | not verified (no Word here) |
 
-Findings: widths are estimated (0.6 em per digit), not measured, because Word draws a fallback font where Libertinus Serif is not installed. Overlaps PR #28 (xlsx writes such formulas as text); the two do not touch the same files except DEVLOG.md.
+Findings: widths are estimated (0.6 em per digit), not measured, because Word draws a fallback font where Libertinus Serif is not installed. The xlsx export (#28) writes such formulas as their text.
+
+## 2026-11-30 · Fix: Excel removed formulas ("Removed Records: Formula")
+
+Result: the user's file had `=sum(B2:B3` (no closing parenthesis) in Table3 and Table4. IronCalc reads it as `SUM(B2:B3)`, so Ledger showed the right total, but the export wrote `<f>SUM(B2:B3</f>` and Excel threw the formula away and asked to repair the workbook. New `ledger-calc/src/excel.rs`: every exported formula goes through IronCalc's parser and its Excel stringifier (quoted sheet names, upper-case functions, `_xlfn.` prefixes); missing `)` at the end are added, as Excel does when typing; a formula Excel could not read (syntax error, unknown function or name, text IronCalc silently drops such as `=1,21,654*2` read as `=1`) is written as its text.
+
+| Item | Result |
+| --- | --- |
+| User's .ldg: sheets 3 and 6 had `SUM(B2:B3` before, `SUM(B2:B3)` now | pass |
+| User's export passes the ECMA-376 schemas (`scripts/ooxml_validate.py`) | pass |
+| Opens in real Excel without the repair prompt | not verified (no Excel here) |
+
+Findings: IronCalc ignores anything after the first complete expression (`=B2)`, `=1 2`, `=1,000`), so Ledger can show a value for a mistyped formula; the editor does not flag it yet.
 
 ## 2026-11-30 · Fix: Excel "problem with some content", Word "Untitled" title
 

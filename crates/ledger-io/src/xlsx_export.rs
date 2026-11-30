@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use chrono::Datelike;
-use ledger_calc::{Calc, ErrorKind, Value};
+use ledger_calc::{Calc, Value};
 use ledger_chart::chart_data;
 use ledger_model::{
     Borders, CellInput, ChartKind, ChartSpec, Document, HAlign, Shading, Table, formula,
@@ -26,10 +26,11 @@ pub fn export_xlsx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
     if tables.is_empty() {
         return Err("The document has no tables to export.".into());
     }
+    let sheets: Vec<String> = tables.iter().map(|t| t.name.clone()).collect();
     for t in &tables {
         let ws = wb.add_worksheet();
         ws.set_name(&t.name).map_err(|e| format!("Table name \"{}\" is not a valid sheet name: {e}", t.name))?;
-        write_table(ws, doc, calc, t).map_err(err)?;
+        write_table(ws, doc, calc, t, &sheets).map_err(err)?;
     }
     // Charts go on the sheet of their table, below the data.
     for spec in doc.charts.values() {
@@ -94,7 +95,7 @@ fn base_format(t: &Table, row: usize, col: usize, code: Option<&str>) -> Format 
     f
 }
 
-fn write_table(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table) -> Result<(), XlsxError> {
+fn write_table(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table, sheets: &[String]) -> Result<(), XlsxError> {
     let merges = t.merged_spans();
     for (r, &row) in t.rows.iter().enumerate() {
         for (c, col) in t.columns.iter().enumerate() {
@@ -127,12 +128,14 @@ fn write_table(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table) -> Re
                 CellInput::Formula(stored) => {
                     let a1 = formula::to_a1(doc, t.id, stored);
                     let value = calc.value(t.id, row, col.id);
-                    match excel_formula(&a1, value) {
+                    match excel_formula(&a1, sheets, &t.name, (r, c), value) {
                         Some(fo) => {
                             ws.write_formula_with_format(r32, c16, fo, &f)?;
                         }
-                        // Excel rejects the whole file over one formula it cannot read, so an
-                        // unfinished formula goes out as the text the user typed.
+                        // Excel rejects the whole file over one formula it cannot read
+                        // ("Removed Records: Formula"), so such a cell keeps the text the
+                        // user typed. Its value is not kept: IronCalc reads `=1,21,654*2`
+                        // as `=1`, so the value of an unreadable formula can be wrong.
                         None => {
                             ws.write_string_with_format(r32, c16, a1.trim(), &f)?;
                         }
@@ -161,18 +164,15 @@ fn write_table(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table) -> Re
     Ok(())
 }
 
-/// The formula as Excel reads it, with its cached result, or `None` when it cannot be
-/// written as a formula: empty (`= `) or a syntax error (`=B2+`).
-fn excel_formula(a1: &str, value: Option<&Value>) -> Option<Formula> {
-    let body = a1.trim().trim_start_matches('=').trim();
-    if body.is_empty() || matches!(value, Some(Value::Error(e)) if e.kind == ErrorKind::Syntax) {
-        return None;
-    }
-    let mut fo = Formula::new(upper_functions(body));
+/// The formula as Excel stores it, with its cached result, or `None` when Excel could
+/// not read it (see `ledger_calc::excel`).
+fn excel_formula(a1: &str, sheets: &[String], own: &str, at: (usize, usize), value: Option<&Value>) -> Option<Formula> {
+    let text = ledger_calc::excel::excel_formula(a1, sheets, own, at.0, at.1)?;
+    let mut fo = Formula::new(text);
     match value {
         Some(Value::Number(n)) if n.is_finite() => fo = fo.set_result(n.to_string()),
         Some(Value::Bool(b)) => fo = fo.set_result(if *b { "TRUE" } else { "FALSE" }),
-        // Only Excel's own error codes; IronCalc's `#ERROR!` and the like go out as text.
+        // Excel's error codes are cached as errors; IronCalc's own (`#CYCLE!`) as text.
         Some(Value::Error(e)) => fo = fo.set_result(e.kind.code()),
         // The writer guesses the result type from its text, so a text result that looks
         // like a number or a boolean ("1e5", "NaN", "TRUE") is left for Excel to calculate.
@@ -180,49 +180,6 @@ fn excel_formula(a1: &str, value: Option<&Value>) -> Option<Formula> {
         _ => {}
     }
     Some(fo)
-}
-
-/// Function names in upper case (`sum(` -> `SUM(`), as Excel stores them. Text in
-/// double quotes and quoted sheet names are left alone.
-fn upper_functions(f: &str) -> String {
-    let chars: Vec<char> = f.chars().collect();
-    let mut out = String::with_capacity(f.len());
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        if c == '"' || c == '\'' {
-            let mut j = i + 1;
-            while j < chars.len() {
-                if chars[j] == c {
-                    if chars.get(j + 1) == Some(&c) {
-                        j += 2;
-                        continue;
-                    }
-                    break;
-                }
-                j += 1;
-            }
-            let end = (j + 1).min(chars.len());
-            out.extend(&chars[i..end]);
-            i = end;
-        } else if c.is_ascii_alphabetic() || c == '_' {
-            let mut j = i;
-            while j < chars.len() && (chars[j].is_ascii_alphanumeric() || chars[j] == '_' || chars[j] == '.') {
-                j += 1;
-            }
-            let word: String = chars[i..j].iter().collect();
-            if chars.get(j) == Some(&'(') {
-                out.push_str(&word.to_ascii_uppercase());
-            } else {
-                out.push_str(&word);
-            }
-            i = j;
-        } else {
-            out.push(c);
-            i += 1;
-        }
-    }
-    out
 }
 
 fn build_chart(doc: &Document, calc: &Calc, spec: &ChartSpec, t: &Table) -> Option<Chart> {
