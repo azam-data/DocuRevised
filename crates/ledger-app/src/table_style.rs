@@ -8,13 +8,18 @@ use crate::grid::TableAction;
 use crate::session::{Notice, Session};
 
 /// The Table menu: label and action; `None` is a separator.
-pub const MENU_ITEMS: [(&str, Option<TableAction>); 16] = [
+pub const MENU_ITEMS: [(&str, Option<TableAction>); 21] = [
     ("Insert row above", Some(TableAction::InsertRowAbove)),
     ("Insert row below", Some(TableAction::InsertRowBelow)),
     ("Insert column left", Some(TableAction::InsertColumnLeft)),
     ("Insert column right", Some(TableAction::InsertColumnRight)),
     ("Delete rows", Some(TableAction::DeleteRows)),
     ("Delete columns", Some(TableAction::DeleteColumns)),
+    ("", None),
+    ("Move rows up", Some(TableAction::MoveRowsUp)),
+    ("Move rows down", Some(TableAction::MoveRowsDown)),
+    ("Move columns left", Some(TableAction::MoveColumnsLeft)),
+    ("Move columns right", Some(TableAction::MoveColumnsRight)),
     ("", None),
     ("Merge header cells", Some(TableAction::MergeCells)),
     ("Unmerge cells", Some(TableAction::UnmergeCells)),

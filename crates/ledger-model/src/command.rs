@@ -46,6 +46,10 @@ pub enum Command {
     DeleteRow { table: TableId, row: RowId },
     InsertColumn { table: TableId, at: usize, column: Column, cells: Vec<(RowId, Cell)> },
     DeleteColumn { table: TableId, col: ColId },
+    /// Move a row to display position `to` (its position after the move).
+    MoveRow { table: TableId, row: RowId, to: usize },
+    /// Move a column to display position `to` (its position after the move).
+    MoveColumn { table: TableId, col: ColId, to: usize },
     SetColumn { table: TableId, column: Column },
     SetTableStyle { id: TableId, style: TableStyle },
     SetMerges { id: TableId, merges: Vec<Merge> },
@@ -223,6 +227,26 @@ impl Command {
                     .map(|((r, _), cell)| (r, cell))
                     .collect();
                 InsertColumn { table, at, column, cells }
+            }
+            MoveRow { table, row, to } => {
+                let t = table_mut(doc, table)?;
+                let from = t.row_index(row).ok_or(CommandError::NoRow(row))?;
+                if to >= t.rows.len() {
+                    return Err(CommandError::OutOfRange(to));
+                }
+                let r = t.rows.remove(from);
+                t.rows.insert(to, r);
+                MoveRow { table, row, to: from }
+            }
+            MoveColumn { table, col, to } => {
+                let t = table_mut(doc, table)?;
+                let from = t.col_index(col).ok_or(CommandError::NoCol(col))?;
+                if to >= t.columns.len() {
+                    return Err(CommandError::OutOfRange(to));
+                }
+                let c = t.columns.remove(from);
+                t.columns.insert(to, c);
+                MoveColumn { table, col, to: from }
             }
             SetColumn { table, column } => {
                 let t = table_mut(doc, table)?;

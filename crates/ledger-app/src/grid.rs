@@ -171,6 +171,10 @@ pub enum TableAction {
     InsertColumnRight,
     DeleteRows,
     DeleteColumns,
+    MoveRowsUp,
+    MoveRowsDown,
+    MoveColumnsLeft,
+    MoveColumnsRight,
     MergeCells,
     UnmergeCells,
     /// Alignment of the selected columns; `None` = automatic.
@@ -201,6 +205,17 @@ pub fn table_action(session: &mut Session, ed: &mut EditorState, action: TableAc
         InsertColumnRight => session.insert_column(id, right + 1).map(|_| (g.cursor.r, right + 1)),
         DeleteRows => session.delete_rows(id, &rows).then_some((top, g.cursor.c)),
         DeleteColumns => session.delete_columns(id, &cols).then_some((g.cursor.r, left)),
+        MoveRowsUp | MoveRowsDown | MoveColumnsLeft | MoveColumnsRight => {
+            let moved = match action {
+                MoveRowsUp | MoveRowsDown => session.move_rows(id, top, bottom, action == MoveRowsUp),
+                _ => session.move_columns(id, left, right, action == MoveColumnsLeft),
+            };
+            // The selection names rows and columns by id, so it follows them.
+            if let (true, Some(t)) = (moved, session.doc.tables.get(&id)) {
+                g.resolve(t);
+            }
+            None
+        }
         MergeCells => session.merge_cells(id, &rows, &cols).then_some((top, left)),
         UnmergeCells => session.unmerge_cells(id, &rows, &cols).then_some((g.cursor.r, g.cursor.c)),
         Align(a) => session.set_column_align(id, &cols, a).then_some((g.cursor.r, g.cursor.c)),

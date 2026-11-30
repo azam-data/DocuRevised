@@ -8,6 +8,7 @@ mod command;
 mod document;
 pub mod formula;
 mod ids;
+pub mod restructure;
 mod table;
 
 pub use command::{Command, CommandError, History, valid_name as valid_table_name};

@@ -7,7 +7,7 @@ use chrono::NaiveDate;
 use ironcalc_base::Model;
 use ironcalc_base::expressions::token::Error;
 use ironcalc_base::types::{Cell, FormulaValue};
-use ledger_model::formula::{REF_ERROR, cell_name, map_refs};
+use ledger_model::formula::{REF_ERROR, map_refs, range_at};
 use ledger_model::{CellInput, ColId, Document, RowId, TableId, TableKind};
 
 use crate::{CalcError, CellAt, ErrorKind, Value, snap15};
@@ -237,14 +237,7 @@ fn engine_text(own: TableId, stored: &str, layouts: &BTreeMap<TableId, Layout>, 
         let Some((rows, cols)) = layouts.get(&tid) else {
             return REF_ERROR.into();
         };
-        let at = |(row, col): (RowId, ColId)| {
-            Some(cell_name(rows.iter().position(|x| *x == row)?, cols.iter().position(|x| *x == col)?))
-        };
-        let range = match r.end {
-            None => at(r.start),
-            Some(e) => at(r.start).zip(at(e)).map(|(a, b)| format!("{a}:{b}")),
-        };
-        match range {
+        match range_at(rows, cols, r) {
             Some(range) => format!("'{}'!{range}", sheet_name(tid)),
             None => REF_ERROR.into(),
         }
