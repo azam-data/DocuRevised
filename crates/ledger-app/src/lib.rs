@@ -6,6 +6,7 @@ mod chart_dialog;
 pub mod chart_view;
 pub mod col_width;
 mod dialogs;
+pub mod docx_export;
 mod doc_view;
 pub mod export;
 pub mod import;

@@ -2,6 +2,21 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · P6-S3 Export to .docx
+
+Result: File > Export Word writes the document as .docx (`ledger-app/src/docx_export.rs`, `docx-rs`; no egui).
+Paragraphs and headings keep bold/italic/underline, alignment and live fields; tables are native Word tables with shown values (`show::shown`), column widths from weights (fit-to-content columns get the average weight), merged headers (grid span), borders and shading presets, unit caption, error cells in red; charts are PNG pictures (SVG through resvg, 200 dpi, width from `width_pct`); two-column rows are a borderless two-cell table; page breaks kept.
+
+| Item | Result |
+| --- | --- |
+| Native tables, shown values | pass (`tests/docx.rs`) |
+| Headings use Word styles | pass |
+| Chart as PNG in `word/media` | pass |
+| Opens and renders in LibreOffice | pass (screenshot `p6-s3-docx-export.png`) |
+| Unwritable path gives one-line error | pass |
+
+Findings: not opened in real Word (LibreOffice only). Header/footer text and page numbers are not exported yet; formulas are not (Word has none). Column widths are fixed from weights, so a narrow numeric column can wrap digits (seen in the sample's annex table). Phase 6 is done.
+
 ## 2026-11-30 · P6-S2 Export to .xlsx
 
 Result: File > Export Excel writes one sheet per table (`ledger-io/src/xlsx_export.rs`, `rust_xlsxwriter`).
