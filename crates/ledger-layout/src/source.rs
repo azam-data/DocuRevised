@@ -1,0 +1,188 @@
+//! The document as one Typst file per block (P8-S2).
+//!
+//! `main.typ` holds the prelude, the page setup and one `#include` per block;
+//! each block lives in `b{id}.typ`. Typst evaluates and caches every file on
+//! its own, so typing in one paragraph re-evaluates that paragraph's file only,
+//! instead of the whole 1.6 MB source of a 200-page report.
+//!
+//! [`SourceCache`] keeps each block's file between edits and rebuilds it only
+//! when the block, or something it shows (a table, its calculated values, a
+//! field's value, a chart), changed. Every file carries its source map: where
+//! each string literal starts and which characters of the model it holds, so a
+//! glyph on the page leads back to a block and a character offset.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use ledger_calc::{Calc, show};
+use ledger_model::{Block, BlockKind, ChartId, ChartSpec, ColId, Document, PageSetup, RowId, Run, Table, TableId};
+
+use crate::{PRELUDE, block_part, page_setup};
+
+/// What a string literal in a block's file holds.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Target {
+    /// Characters `start..` of a paragraph or heading (fields count as one character).
+    Text { start: usize, text: String },
+    /// The live field at character `at`.
+    Field { at: usize },
+    /// A table cell's shown text.
+    Cell { row: RowId, col: ColId, text: String },
+}
+
+/// One string literal: its opening quote's byte offset in the block's file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Piece {
+    pub at: usize,
+    pub target: Target,
+}
+
+/// One block's Typst file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Part {
+    pub block: u64,
+    pub text: String,
+    pub map: Vec<Piece>,
+}
+
+/// The first line of every block file: the prelude's helpers.
+pub const PART_HEADER: &str = "#import \"/prelude.typ\": *\n";
+
+impl Part {
+    /// The file name this part is compiled as.
+    pub fn file_name(&self) -> String {
+        format!("b{}.typ", self.block)
+    }
+}
+
+/// The whole document as files: `main` includes each part in order.
+#[derive(Debug, Clone)]
+pub struct DocSource {
+    pub main: String,
+    pub parts: Vec<Arc<Part>>,
+    pub page: PageSetup,
+}
+
+impl DocSource {
+    /// The same document as one file, as [`crate::typst_source`] writes it.
+    pub fn single(&self) -> String {
+        let mut out = String::from(PRELUDE);
+        out.push('\n');
+        out.push_str(&page_setup(&self.page));
+        for p in &self.parts {
+            out.push('\n');
+            out.push_str(&p.text[PART_HEADER.len()..]);
+        }
+        out
+    }
+}
+
+/// What a block's file depends on; equal keys mean the file is still right.
+#[derive(Debug, Clone, PartialEq)]
+struct Key {
+    kind: BlockKind,
+    /// Field values shown in a paragraph or heading.
+    fields: Vec<String>,
+    /// Tables shown (a table block, or a chart's source), with their value revisions.
+    tables: Vec<(TableId, Option<Table>, u64)>,
+    charts: Vec<Option<ChartSpec>>,
+}
+
+fn key(doc: &Document, calc: &Calc, block: &Block) -> Key {
+    let mut k = Key { kind: block.kind.clone(), fields: vec![], tables: vec![], charts: vec![] };
+    let table = |k: &mut Key, t: TableId| k.tables.push((t, doc.tables.get(&t).cloned(), calc.table_revision(t)));
+    let chart = |k: &mut Key, c: ChartId| {
+        let spec = doc.charts.get(&c).cloned();
+        if let Some(s) = &spec {
+            table(k, s.range.table);
+        }
+        k.charts.push(spec);
+    };
+    match &block.kind {
+        BlockKind::Paragraph { para } | BlockKind::Heading { para, .. } => {
+            for r in &para.runs {
+                if let Run::Field { table, row, col } = r {
+                    k.fields.push(show::field_text(doc, calc, *table, *row, *col));
+                }
+            }
+        }
+        BlockKind::Table { table: t } => table(&mut k, *t),
+        BlockKind::Chart { chart: c } => chart(&mut k, *c),
+        BlockKind::Columns { left, right } => {
+            for c in [left, right].into_iter().flatten() {
+                chart(&mut k, *c);
+            }
+        }
+        BlockKind::PageBreak => {}
+    }
+    k
+}
+
+/// True when `k` still describes `block`; compares without copying tables.
+fn same(k: &Key, doc: &Document, calc: &Calc, block: &Block) -> bool {
+    if k.kind != block.kind {
+        return false;
+    }
+    let tables_same = k.tables.iter().all(|(id, t, rev)| doc.tables.get(id) == t.as_ref() && calc.table_revision(*id) == *rev);
+    let charts_same = k.charts.iter().zip(charts_of(&block.kind)).all(|(a, c)| a.as_ref() == doc.charts.get(&c));
+    let fields_same = match &block.kind {
+        BlockKind::Paragraph { para } | BlockKind::Heading { para, .. } => para
+            .runs
+            .iter()
+            .filter_map(|r| match r {
+                Run::Field { table, row, col } => Some(show::field_text(doc, calc, *table, *row, *col)),
+                _ => None,
+            })
+            .eq(k.fields.iter().cloned()),
+        _ => true,
+    };
+    tables_same && charts_same && fields_same && k.charts.len() == charts_of(&block.kind).len()
+}
+
+fn charts_of(kind: &BlockKind) -> Vec<ChartId> {
+    match kind {
+        BlockKind::Chart { chart } => vec![*chart],
+        BlockKind::Columns { left, right } => [left, right].into_iter().flatten().copied().collect(),
+        _ => vec![],
+    }
+}
+
+/// Block files kept between edits.
+#[derive(Default)]
+pub struct SourceCache {
+    parts: HashMap<u64, (Key, Arc<Part>)>,
+    /// Blocks rebuilt by the last [`SourceCache::build`].
+    pub rebuilt: usize,
+}
+
+impl SourceCache {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The document's files, rebuilding only the blocks that changed.
+    pub fn build(&mut self, doc: &Document, calc: &Calc) -> DocSource {
+        let mut main = String::with_capacity(64 + doc.blocks.len() * 24);
+        main.push_str(PRELUDE);
+        main.push('\n');
+        main.push_str(&page_setup(&doc.page));
+        let mut parts = Vec::with_capacity(doc.blocks.len());
+        let mut old = std::mem::take(&mut self.parts);
+        self.rebuilt = 0;
+        for block in &doc.blocks {
+            let (k, part) = match old.remove(&block.id.0) {
+                Some((k, part)) if same(&k, doc, calc, block) => (k, part),
+                _ => {
+                    self.rebuilt += 1;
+                    let (text, map) = block_part(doc, calc, block);
+                    let map = map.into_iter().map(|p| Piece { at: p.at + PART_HEADER.len(), ..p }).collect();
+                    (key(doc, calc, block), Arc::new(Part { block: block.id.0, text: format!("{PART_HEADER}{text}"), map }))
+                }
+            };
+            main.push_str(&format!("\n#include \"{}\"\n", part.file_name()));
+            self.parts.insert(block.id.0, (k, part.clone()));
+            parts.push(part);
+        }
+        DocSource { main, parts, page: doc.page.clone() }
+    }
+}

@@ -136,7 +136,7 @@
 
 #heading(level: 3)[#"Third level"] <b11>
 
-#par(justify: true)[#"Plain, "#text(weight: "bold", "bold")#text(style: "italic", ", italic")#underline(text(weight: "bold", style: "italic", " and all three"))#". Rate: "#"1,234,567.89"#"; gone: "#"#REF!"] <b12>
+#par(justify: true)[#"Plain, "#text(weight: "bold")[#"bold"]#text(style: "italic")[#", italic"]#underline[#text(weight: "bold", style: "italic")[#" and all three"]]#". Rate: "#"1,234,567.89"#"; gone: "#"#REF!"] <b12>
 
 #align(right, par[#"Markup stays text: $x$ _a_ `b` <c> @d \\e \"f\" // g = h [i]"#linebreak()#"second line"]) <b13>
 

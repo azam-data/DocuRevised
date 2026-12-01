@@ -14,15 +14,20 @@
 
 pub mod bench;
 mod compile;
+mod hit;
+mod source;
 mod table;
 mod text;
+mod window;
 
 use std::fmt::Write as _;
 
 use ledger_calc::Calc;
 use ledger_model::{Alignment, Block, BlockKind, Document, HeaderFooter, PageSetup, Paper};
 
-pub use compile::{Assets, BlockPos, Compiler, PageImage, Rendered, Timings};
+pub use compile::{Assets, BlockPos, Compiler, Layout, PageImage, Rendered, Timings, Window};
+pub use source::{DocSource, Part, Piece, SourceCache, Target};
+pub use hit::{CaretBox, Hit};
 pub use text::str_lit;
 
 /// The helpers every generated document starts with.
@@ -43,6 +48,12 @@ pub fn typst_source(doc: &Document, calc: &Calc) -> String {
 
 /// `#set page(...)` for paper, orientation and margins.
 pub fn page_setup(page: &PageSetup) -> String {
+    page_setup_with(page, None)
+}
+
+/// [`page_setup`], with "of y" in the footer fixed to `total` pages: a window
+/// compile (P8-S2) lays out a few pages and must not count only those.
+pub(crate) fn page_setup_with(page: &PageSetup, total: Option<usize>) -> String {
     let paper = match page.paper {
         Paper::A4 => "a4",
         Paper::Letter => "us-letter",
@@ -55,13 +66,13 @@ pub fn page_setup(page: &PageSetup) -> String {
         mm(m.right_mm),
         mm(m.bottom_mm),
         mm(m.left_mm),
-        running(&page.running),
+        running(&page.running, total),
     )
 }
 
 /// `, header: ..., footer: ...` arguments for the page, empty when nothing is set.
 /// The footer is the text on the left and "Page x of y" on the right (P4-S3).
-fn running(r: &HeaderFooter) -> String {
+fn running(r: &HeaderFooter, total: Option<usize>) -> String {
     let mut s = String::new();
     if !r.header.trim().is_empty() {
         let text = format!("text(size: 9pt, fill: luma(90))[#{}]", str_lit(&r.header));
@@ -74,10 +85,10 @@ fn running(r: &HeaderFooter) -> String {
     let left = r.footer.trim();
     if !left.is_empty() || r.page_numbers {
         let l = if left.is_empty() { "[]".to_string() } else { format!("[#{}]", str_lit(&r.footer)) };
-        let n = if r.page_numbers {
-            "context [Page #counter(page).display() of #counter(page).final().first()]"
-        } else {
-            "[]"
+        let n = match (r.page_numbers, total) {
+            (true, None) => "context [Page #counter(page).display() of #counter(page).final().first()]".to_string(),
+            (true, Some(t)) => format!("context [Page #counter(page).display() of #({t})]"),
+            (false, _) => "[]".to_string(),
         };
         let _ = write!(s, ", footer: text(size: 9pt, fill: luma(90))[#grid(columns: (1fr, auto), {l}, {n})]");
     }
@@ -86,23 +97,37 @@ fn running(r: &HeaderFooter) -> String {
 
 /// One block, ending with a newline.
 pub fn block_source(doc: &Document, calc: &Calc, block: &Block) -> String {
+    block_part(doc, calc, block).0
+}
+
+/// [`block_source`] with its source map: where each text literal starts.
+pub(crate) fn block_part(doc: &Document, calc: &Calc, block: &Block) -> (String, Vec<Piece>) {
     let label = format!("<b{}>", block.id.0);
+    let mut map = Vec::new();
+    // `wrap` holds `\0` where the body goes; the map is shifted by what comes before it.
+    let text_block = |wrap: String, runs: &[ledger_model::Run], map: &mut Vec<Piece>| {
+        let mut body_map = Vec::new();
+        let body = text::mapped_runs(doc, calc, runs, &mut body_map);
+        let (pre, post) = wrap.split_once('\0').expect("placeholder");
+        map.extend(body_map.into_iter().map(|p| Piece { at: p.at + pre.len(), ..p }));
+        format!("{pre}{body}{post} {label}")
+    };
     let mut s = match &block.kind {
         BlockKind::Paragraph { para } => {
-            let body = text::runs(doc, calc, &para.runs);
             let par = match para.align {
-                Alignment::Justify => format!("par(justify: true)[{body}]"),
-                _ => format!("par[{body}]"),
+                Alignment::Justify => "par(justify: true)[\0]",
+                _ => "par[\0]",
             };
-            format!("{} {label}", aligned(para.align, &par))
+            text_block(aligned(para.align, par), &para.runs, &mut map)
         }
         BlockKind::Heading { level, para } => {
-            let body = text::runs(doc, calc, &para.runs);
-            let h = format!("heading(level: {})[{body}]", level.clamp(&1, &6));
-            format!("{} {label}", aligned(para.align, &h))
+            let h = format!("heading(level: {})[\0]", level.clamp(&1, &6));
+            text_block(aligned(para.align, &h), &para.runs, &mut map)
         }
         BlockKind::Table { table } => match doc.tables.get(table) {
-            Some(t) if !t.rows.is_empty() && !t.columns.is_empty() => format!("{} {label}", table::table(calc, t)),
+            Some(t) if !t.rows.is_empty() && !t.columns.is_empty() => {
+                format!("{} {label}", table::mapped_table(calc, t, &mut map))
+            }
             _ => format!("// table {} is missing or empty", table.0),
         },
         BlockKind::Chart { chart } => format!("{} {label}", chart_call(doc, calc, *chart)),
@@ -116,7 +141,7 @@ pub fn block_source(doc: &Document, calc: &Calc, block: &Block) -> String {
         BlockKind::PageBreak => "#pagebreak()".into(),
     };
     s.push('\n');
-    s
+    (s, map)
 }
 
 /// `#ledger-chart(svg, alt)` for one chart, with its width when it is not the full width.

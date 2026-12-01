@@ -148,7 +148,7 @@
   ),
 ) <b10>
 
-#par[#"Total deposits stand at "#"1,23,45,679.00"#text(weight: "bold", " taka.")] <b11>
+#par[#"Total deposits stand at "#"1,23,45,679.00"#text(weight: "bold")[#" taka."]] <b11>
 
 #heading(level: 2)[#"Rates and maturity"] <b15>
 

@@ -5,6 +5,8 @@
 use ledger_calc::{Calc, show};
 use ledger_model::{Document, Run, TextStyle};
 
+use crate::source::{Piece, Target};
+
 /// `s` as a Typst string literal, quotes included.
 pub fn str_lit(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
@@ -27,23 +29,33 @@ pub fn str_lit(s: &str) -> String {
 /// The body of a paragraph or heading: one markup piece per run, on one line.
 /// A line break typed inside a run becomes `#linebreak()`. An empty paragraph
 /// still takes one line.
-pub fn runs(doc: &Document, calc: &Calc, runs: &[Run]) -> String {
+/// Records where each literal starts in the returned text and which characters
+/// of the paragraph it holds (the source map, P8-S2).
+pub(crate) fn mapped_runs(doc: &Document, calc: &Calc, runs: &[Run], map: &mut Vec<Piece>) -> String {
     let mut out = String::new();
+    let mut chars = 0;
     for run in runs {
         match run {
             Run::Text { text, style } => {
                 for (i, line) in text.split('\n').enumerate() {
                     if i > 0 {
                         out.push_str("#linebreak()");
+                        chars += 1;
                     }
                     if !line.is_empty() {
-                        out.push_str(&styled(line, style));
+                        let (piece, lit) = styled(line, style);
+                        map.push(Piece { at: out.len() + lit, target: Target::Text { start: chars, text: line.to_string() } });
+                        out.push_str(&piece);
+                        chars += line.chars().count();
                     }
                 }
             }
             Run::Field { table, row, col } => {
                 let value = show::field_text(doc, calc, *table, *row, *col);
-                out.push_str(&styled(&value, &TextStyle::default()));
+                let (piece, lit) = styled(&value, &TextStyle::default());
+                map.push(Piece { at: out.len() + lit, target: Target::Field { at: chars } });
+                out.push_str(&piece);
+                chars += 1;
             }
         }
     }
@@ -53,9 +65,10 @@ pub fn runs(doc: &Document, calc: &Calc, runs: &[Run]) -> String {
     out
 }
 
-/// One run: `#"text"`, or `#text(weight: "bold", "text")`, underlined with
-/// `#underline(...)`.
-fn styled(s: &str, style: &TextStyle) -> String {
+/// One run: `#"text"`, or `#text(weight: "bold")[#"text"]`, underlined with
+/// `#underline[...]`.
+/// Also returns where the string literal starts in the markup.
+fn styled(s: &str, style: &TextStyle) -> (String, usize) {
     let lit = str_lit(s);
     let mut args = vec![];
     if style.bold {
@@ -64,6 +77,11 @@ fn styled(s: &str, style: &TextStyle) -> String {
     if style.italic {
         args.push("style: \"italic\"".to_string());
     }
-    let inner = if args.is_empty() { lit } else { format!("text({}, {lit})", args.join(", ")) };
-    if style.underline { format!("#underline({inner})") } else { format!("#{inner}") }
+    // The literal sits in a content block (`[#"..."]`), not as an argument: only
+    // then do its glyphs keep the literal's span for the source map (P8-S2).
+    let inner = if args.is_empty() { lit.clone() } else { format!("text({})[#{lit}]", args.join(", ")) };
+    let out = if style.underline { format!("#underline[#{inner}]") } else { format!("#{inner}") };
+    // The literal is the last argument, so its last occurrence is the one.
+    let at = out.rfind(&lit).unwrap_or(0);
+    (out, at)
 }

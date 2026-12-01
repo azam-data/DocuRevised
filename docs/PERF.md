@@ -19,12 +19,29 @@ Other numbers: one page is 8.02 MB of pixels (1190 x 1684 x 4); converting all 1
 - A contents list with "page x of y" makes the edit cost about 3 times more (Typst lays the document out again until page numbers settle): 172 ms at 95 pages, 451 ms at 190.
 - All pages as pixels is 1.5 GB at 190 pages. Pages must be rendered and uploaded on demand (visible and neighbours only), at a lower scale when zoomed out.
 
+## After P8-S2
+
+`cargo run -p ledger-app --release --example page_edit`: five one-character edits in a middle paragraph, mean (worst) in ms. "Keystroke" is calculation sync + source cache + window layout + rasterising the changed page; the full layout then runs in the background. Window pages matched the full layout every time.
+
+| Pages | Sync | Source | Window | Raster | Keystroke | Full layout after | With "page x of y": keystroke, full |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 10 | 0.1 | 0.3 | 3.0 | 16 | 20 (36) | 13 | 17 (21), 24 |
+| 48 | 1.0 | 1.3 | 3.2 | 24 | 30 (50) | 74 | 25 (31), 126 |
+| 95 | 2.0 | 4.9 | 4.6 | 18 | 29 (42) | 153 | 30 (38), 242 |
+| 190 | 3.2 | 4.9 | 4.1 | 19 | 31 (45) | 153 | 30 (40), 255 |
+
+- Sync and source were 405 + 109 ms at 190 pages; now 3 + 5. A keystroke through `Session` (undo step, unsaved flag, sync) is about 1 ms.
+- The first keystroke in a new place costs 100 to 300 ms when Typst has not laid out that window yet; a click warms it (the "warm" column, run on the window thread while the user is not typing).
+- Pixels: 12 page textures at most (about 100 MB); only pages on screen and their neighbours are rasterised.
+- Evicting Typst's cache after every layout (as the Typst CLI does) doubled the full layout; it is now done every 25 layouts.
+- Not measured: a cell edit in a big table (IronCalc still recalculates the workbook), the window with a contents list (Ledger has none until P9-S5).
+
 ## Budgets (checked in CI by P15-S1)
 
 | What | Budget | Now (190 pages) |
 | --- | --- | --- |
-| Keystroke to changed page on screen, 100-page document | 50 ms (S2 sets the final figure; one page rasterising alone is 25 ms) | about 400 ms (sync, source, compile and raster) |
+| Keystroke to changed page on screen, 100-page document | 50 ms (worst of 5); mean 35 ms | 29 ms mean, 42 worst at 95 pages; 31 / 45 at 190 (P8-S2) |
 | Full compile, 200 pages | 12 s on this machine | 10.3 s |
 | Open a 200-page document to first page shown | 3 s (first pages first) | not measured; all-pages compile is 10 s |
-| Page pixels held at once | 12 pages (about 100 MB) | all of them (1.5 GB) |
-| With contents list and "page x of y", one edit | 2 times the plain edit | about 3 times |
+| Page pixels held at once | 12 pages (about 100 MB) | 12 pages (P8-S2) |
+| With contents list and "page x of y", one edit | 2 times the plain edit | "page x of y": same as plain (window); contents list: P9-S5 |
