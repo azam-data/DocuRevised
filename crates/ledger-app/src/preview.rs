@@ -88,6 +88,10 @@ pub struct Preview {
     /// Pages on screen last frame and their tables.
     visible: Vec<Visible>,
     scale: f32,
+    /// Selected text being dragged to another place (P8-S7).
+    drop: Option<pointer::TextDrag>,
+    /// Input from the context menu, applied with the next keys.
+    queued: Vec<page_input::Input>,
 }
 
 /// A style waiting at a caret: block, offset, style (the shape of `EditorState::typing_style`).
@@ -318,7 +322,9 @@ impl Preview {
         let mut wanted: Vec<RenderJob> = Vec::new();
         let sel = self.sel.and_then(|r| r.ordered(&session.doc)).filter(|(s, e)| s != e);
         let caret = self.sel.filter(|r| r.is_collapsed()).and_then(|r| caret_box(&full, window.as_ref(), r.focus));
+        let drop_at = self.drop.and_then(|d| d.at).and_then(|p| caret_box(&full, window.as_ref(), p));
         let mut caret_rect = None;
+        let mut drop_rect = None;
         let mut view = None;
         if self.lines.len() > 64 {
             self.lines.clear();
@@ -381,12 +387,28 @@ impl Preview {
                             rect.min + Vec2::new(b.1 + 1.0 / scale, b.3) * scale,
                         ));
                     }
+                    if let Some(b) = drop_at
+                        && b.0 == d
+                    {
+                        drop_rect = Some(Rect::from_min_max(
+                            rect.min + Vec2::new(b.1, b.2) * scale,
+                            rect.min + Vec2::new(b.1 + 1.5 / scale, b.3) * scale,
+                        ));
+                    }
                     ui.add_space(GAP);
                 }
                 // One widget over all pages takes clicks, drags and the keyboard,
                 // so focus stays put when pages come and go.
                 if let (Some(first), Some(last)) = (rects.first(), rects.last()) {
-                    view = Some(ui.interact(first.union(*last), pointer::view_id(), Sense::click_and_drag()));
+                    let r = ui.interact(first.union(*last), pointer::view_id(), Sense::click_and_drag());
+                    // Dragging past the top or bottom edge scrolls (P8-S7).
+                    if r.dragged() && self.border_drag.is_none() {
+                        pointer::auto_scroll(ui);
+                    }
+                    view = Some(r);
+                }
+                if let Some(r) = drop_rect {
+                    ui.painter().rect_filled(r, 0.0, Color32::from_rgb(40, 90, 200));
                 }
                 page_table::overlay(ui, pointer::view_id(), session, ed, self.cells, &visible, scale, &mut self.border_drag, &mut ops);
                 if let Some(r) = caret_rect {

@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-01 · P8-S7 Word-level keys and clipboard on the page
+
+Result: the page now has the keys and mouse of a word processor. Ctrl+Left/Right move by word, Ctrl+Backspace/Delete remove one, Home/End go to the line's start or end (a wrapped line's end stays before its space), Ctrl+Home/End to the document's, all with Shift to select; Ctrl+A selects everything. Double click selects a word, triple click the paragraph. Dragging past the top or bottom edge scrolls. Selected text can be dragged to move it (Ctrl copies), one undo step. Right click: Cut, Copy, Paste, Select all. New: `page_words.rs` (word logic), `page_drop.rs` (move and copy), `Layout::line_edge`.
+
+| Item | Result |
+| --- | --- |
+| Word, line and document keys, word delete, Select All (`tests/page_keys.rs`, `page_select` unit tests, `page_words` tests) | pass |
+| Double and triple click; drag to move text with one undo; right-click menu (Cut, Select all); drag past the edge scrolls (`tests/page_keys.rs`) | pass |
+| `Layout::line_edge` on a wrapped paragraph (`ledger-layout/tests/selection.rs`) | pass |
+| Paste from the menu (needs the system clipboard), Ctrl+arrows on a Mac (Alt also jumps), dragging text between windows | not run; owner |
+
+Findings: double click takes the word without its trailing space; dragging after a double click does not extend by whole words; Up/Down by paragraph and Page Up/Down are not done. Moving text inside a table cell and between a cell and the text is not part of this session.
+
 ## 2026-12-01 · P8-S6 Tables on the page
 
 Result: table cells are edited on the page. A click selects a cell, a drag or Shift+click a range, arrows and Tab move, typing replaces, double-click or F2 edits in place (the block column's cell editor, drawn over the page cell), a click while a formula is typed points at the cell, column borders drag to new widths. Repeated header rows on later pages work like the first. Cells are found through invisible row marks the table helper places in each row (`hit.rs` `TableBox`). The block column and the page share one grid selection.
