@@ -1,0 +1,239 @@
+//! From a point on a page to a place in the model, and back (P8-S2).
+//!
+//! Every glyph Typst lays out carries the span of the string literal it came
+//! from and its byte offset inside that string. The span names the block's
+//! file and the literal's position in it; the block's source map
+//! ([`crate::Piece`]) says which characters of the model that literal holds.
+//! Pictures and shapes (charts) only lead to their block.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use ledger_model::{ColId, RowId};
+use typst::layout::{Frame, FrameItem, Point, Transform};
+use typst::syntax::{FileId, Source, Span};
+
+use crate::compile::prelude_id;
+use crate::source::{Part, Target};
+
+/// What a click landed on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hit {
+    /// Between two characters of a paragraph or heading: the caret goes to `offset`.
+    Text { block: u64, offset: usize },
+    /// A table cell.
+    Cell { block: u64, row: RowId, col: ColId },
+    /// A block that is selected as a whole (chart, two-column row).
+    Block { block: u64 },
+}
+
+/// Where to draw the caret, in points from the page's top left.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CaretBox {
+    pub page: usize,
+    pub x: f32,
+    pub top: f32,
+    pub bottom: f32,
+}
+
+/// A block file as compiled: its parsed source and its map.
+pub(crate) type Files = HashMap<FileId, (Source, Arc<Part>)>;
+
+/// One glyph on a page, in page coordinates (points).
+struct Glyph {
+    x0: f64,
+    x1: f64,
+    top: f64,
+    bottom: f64,
+    span: Span,
+    /// Byte offset of the glyph's first character in its string, and the bytes it covers.
+    off: usize,
+    len: usize,
+}
+
+/// Every glyph, picture and shape of a frame, with absolute positions.
+struct Items {
+    glyphs: Vec<Glyph>,
+    /// Pictures and shapes: (x0, y0, x1, y1, span).
+    boxes: Vec<(f64, f64, f64, f64, Span)>,
+}
+
+fn collect(frame: &Frame, ts: Transform, out: &mut Items) {
+    for (pos, item) in frame.items() {
+        let ts = ts.pre_concat(Transform::translate(pos.x, pos.y));
+        match item {
+            FrameItem::Group(g) => collect(&g.frame, ts.pre_concat(g.transform), out),
+            FrameItem::Text(t) => {
+                let size = t.size.to_pt();
+                let m = t.font.metrics();
+                let (asc, desc) = (m.ascender.get() * size, -m.descender.get() * size);
+                let mut x = 0.0;
+                for g in &t.glyphs {
+                    let w = g.x_advance.get() * size;
+                    let a = Point::new(typst::layout::Abs::pt(x), typst::layout::Abs::pt(-asc)).transform(ts);
+                    let b = Point::new(typst::layout::Abs::pt(x + w), typst::layout::Abs::pt(desc)).transform(ts);
+                    let range = g.range();
+                    let len = t.text.get(range.clone()).map_or(range.len(), str::len);
+                    out.glyphs.push(Glyph {
+                        x0: a.x.to_pt().min(b.x.to_pt()),
+                        x1: a.x.to_pt().max(b.x.to_pt()),
+                        top: a.y.to_pt().min(b.y.to_pt()),
+                        bottom: a.y.to_pt().max(b.y.to_pt()),
+                        span: g.span.0,
+                        off: g.span.1 as usize,
+                        len,
+                    });
+                    x += w;
+                }
+            }
+            FrameItem::Image(_, size, span) => {
+                let a = Point::zero().transform(ts);
+                let b = Point::new(size.x, size.y).transform(ts);
+                out.boxes.push((a.x.to_pt(), a.y.to_pt(), b.x.to_pt(), b.y.to_pt(), *span));
+            }
+            FrameItem::Shape(_, _) | FrameItem::Link(..) | FrameItem::Tag(_) => {}
+        }
+    }
+}
+
+fn items(frame: &Frame) -> Items {
+    let mut out = Items { glyphs: vec![], boxes: vec![] };
+    collect(frame, Transform::identity(), &mut out);
+    out
+}
+
+/// A block file and one of its literals.
+type Mapped<'a> = (&'a Part, &'a Target);
+
+/// The block file and literal a span points into. Text from a call such as
+/// `text(weight: "bold", "...")` carries the call's span: the literal is the
+/// only one inside it.
+fn piece_of(files: &Files, span: Span) -> Option<Mapped<'_>> {
+    let (source, part) = files.get(&span.id()?)?;
+    let range = source.find(span)?.range();
+    let mut inside = part.map.iter().filter(|p| range.contains(&p.at));
+    match (inside.next(), inside.next()) {
+        (Some(piece), None) => Some((part, &piece.target)),
+        _ => None,
+    }
+}
+
+fn chars_in(s: &str, bytes: usize) -> usize {
+    let mut b = bytes.min(s.len());
+    while !s.is_char_boundary(b) {
+        b -= 1;
+    }
+    s[..b].chars().count()
+}
+
+/// What is under `(x, y)` (points) on the page `frame`. A click beside a line
+/// goes to the nearest character on that line; between lines, to the nearest line.
+///
+/// Text drawn by the prelude (table cells, unit captions) carries the prelude's
+/// spans or none; it leads to the block that starts above it (`blocks`, this page's
+/// block starts). P8-S6 maps table cells.
+pub(crate) fn hit(files: &Files, frame: &Frame, blocks: &[(u64, f32)], x: f64, y: f64) -> Option<Hit> {
+    let it = items(frame);
+    let prelude = prelude_id();
+    let block_above = |y: f64| blocks.iter().rev().find(|b| b.1 as f64 <= y + 0.5).or(blocks.first()).map(|b| b.0);
+    for &(x0, y0, x1, y1, span) in &it.boxes {
+        if (x0.min(x1)..=x0.max(x1)).contains(&x) && (y0.min(y1)..=y0.max(y1)).contains(&y) {
+            let block = match span.id().and_then(|id| files.get(&id)) {
+                Some((_, part)) => Some(part.block),
+                // Pictures placed by the prelude (charts): the block they start in.
+                None if span.id().is_none_or(|id| id == prelude) => block_above(y0.min(y1)),
+                None => None,
+            };
+            if let Some(block) = block {
+                return Some(Hit::Block { block });
+            }
+        }
+    }
+    let mut best: Option<(f64, &Glyph, Option<Mapped>)> = None;
+    for g in &it.glyphs {
+        let mapped = piece_of(files, g.span);
+        // Header and footer text comes from `main.typ`: not part of any block.
+        if mapped.is_none() && g.span.id().is_some_and(|id| id != prelude) {
+            continue;
+        }
+        let dy = if y < g.top { g.top - y } else if y > g.bottom { y - g.bottom } else { 0.0 };
+        let dx = if x < g.x0 { g.x0 - x } else if x > g.x1 { x - g.x1 } else { 0.0 };
+        // A line away counts for more than any distance along the line.
+        let d = dy * 10_000.0 + dx;
+        if best.as_ref().is_none_or(|b| d < b.0) {
+            best = Some((d, g, mapped));
+        }
+    }
+    let (_, g, mapped) = best?;
+    let Some((part, target)) = mapped else {
+        return block_above((g.top + g.bottom) / 2.0).map(|block| Hit::Block { block });
+    };
+    let right_half = x > (g.x0 + g.x1) / 2.0;
+    Some(match target {
+        Target::Text { start, text } => {
+            let off = if right_half { g.off + g.len } else { g.off };
+            Hit::Text { block: part.block, offset: start + chars_in(text, off) }
+        }
+        Target::Field { at } => Hit::Text { block: part.block, offset: at + usize::from(right_half || g.off > 0) },
+        Target::Cell { row, col, .. } => Hit::Cell { block: part.block, row: *row, col: *col },
+    })
+}
+
+/// Where the caret before character `offset` of `block` is drawn on `frame`,
+/// if that character is on this page. `offset` at the end of a piece is drawn
+/// after its last glyph.
+pub(crate) fn caret(files: &Files, frame: &Frame, page: usize, block: u64, offset: usize) -> Option<CaretBox> {
+    let it = items(frame);
+    let mut after: Option<CaretBox> = None;
+    for g in &it.glyphs {
+        let Some((part, target)) = piece_of(files, g.span) else { continue };
+        if part.block != block {
+            continue;
+        }
+        let (start, len, at) = match target {
+            Target::Text { start, text } => {
+                if offset < *start || offset > start + text.chars().count() {
+                    continue;
+                }
+                let byte = text.char_indices().nth(offset - start).map_or(text.len(), |(b, _)| b);
+                (*start, text.len(), byte)
+            }
+            Target::Field { at } => {
+                if offset != *at && offset != at + 1 {
+                    continue;
+                }
+                (*at, usize::MAX, if offset == *at { 0 } else { usize::MAX })
+            }
+            Target::Cell { .. } => continue,
+        };
+        let _ = (start, len);
+        let bx = |x: f64| CaretBox { page, x: x as f32, top: g.top as f32, bottom: g.bottom as f32 };
+        if at >= g.off && at < g.off + g.len.max(1) {
+            return Some(bx(g.x0));
+        }
+        if at >= g.off + g.len {
+            // Keep the end of the last glyph before `at`, in case nothing starts there.
+            after = Some(bx(g.x1));
+        }
+    }
+    after
+}
+
+/// Every text run of a frame, one per line.
+pub(crate) fn text_of(frame: &Frame) -> String {
+    fn walk(frame: &Frame, out: &mut String) {
+        for (_, item) in frame.items() {
+            match item {
+                FrameItem::Group(g) => walk(&g.frame, out),
+                FrameItem::Text(t) => {
+                    out.push_str(&t.text);
+                    out.push('\n');
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = String::new();
+    walk(frame, &mut out);
+    out
+}

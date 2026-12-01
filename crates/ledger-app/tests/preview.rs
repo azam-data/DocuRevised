@@ -57,11 +57,68 @@ fn preview_shows_pages_and_click_selects_a_block() {
     }
     let hit = h.state().preview.last_jump.expect("click jumped to a block");
     assert!(h.state().session.doc.block_index(hit).is_some());
-    assert!(h.state().editor.current.is_some(), "editor put the caret there");
+    assert!(h.state().preview.caret().is_some() || h.state().editor.current.is_some(), "caret on the page or in the editor");
+}
+
+/// P8-S2: click into a paragraph on the page, type, and the page catches up.
+#[test]
+fn typing_on_the_page_edits_the_paragraph() {
+    let mut h = harness();
+    wait_for_pages(&mut h);
+    // The sample's first paragraph after the title: click inside its first line.
+    let r = h.get_by_label("Preview page 1").rect();
+    let mut pos = None;
+    for dy in (60..400).step_by(10) {
+        let p = r.min + egui::vec2(120.0, dy as f32);
+        click(&mut h, p);
+        if h.state().preview.caret().is_some_and(|c| {
+            let s = &h.state().session;
+            s.text_block(c.block).is_some_and(|t| t.kind == ledger_app::session::BlockType::Paragraph)
+        }) {
+            pos = Some(p);
+            break;
+        }
+    }
+    assert!(pos.is_some(), "no paragraph found on page 1");
+    let caret = h.state().preview.caret().unwrap();
+    let before = h.state().session.text_block(caret.block).unwrap().text.text;
+    h.event(egui::Event::Text("Q".into()));
+    h.step();
+    let after = h.state().session.text_block(caret.block).unwrap().text.text;
+    let mut want = before.clone();
+    want.insert(ledger_app::rich::byte_index(&before, caret.offset), 'Q');
+    assert_eq!(after, want);
+    assert_eq!(h.state().preview.caret().unwrap().offset, caret.offset + 1);
+    h.event(egui::Event::Key {
+        key: egui::Key::Backspace,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.step();
+    assert_eq!(h.state().session.text_block(caret.block).unwrap().text.text, before);
+    let end = Instant::now() + Duration::from_secs(60);
+    while !h.state().preview.is_current() {
+        assert!(Instant::now() < end, "never caught up");
+        std::thread::sleep(Duration::from_millis(50));
+        h.step();
+    }
+    assert!(h.state().preview.error().is_none());
+}
+
+fn click(h: &mut Harness<'_, LedgerApp>, pos: egui::Pos2) {
+    h.event(egui::Event::PointerMoved(pos));
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        h.step();
+    }
+    h.step();
 }
 
 #[test]
-fn editing_recompiles_after_the_pause() {
+fn editing_lays_out_again() {
     let mut h = harness();
     wait_for_pages(&mut h);
     assert!(h.state().preview.is_current());
@@ -70,7 +127,7 @@ fn editing_recompiles_after_the_pause() {
     let _ = &mut before;
     h.state_mut().session.type_text(first, ledger_app::rich::StyledText::plain("Changed title"), 5);
     h.step();
-    assert!(!h.state().preview.is_current(), "stale until the pause is over");
+    assert!(!h.state().preview.is_current(), "stale until the layout lands");
     let end = Instant::now() + Duration::from_secs(60);
     while !h.state().preview.is_current() {
         assert!(Instant::now() < end, "never caught up");

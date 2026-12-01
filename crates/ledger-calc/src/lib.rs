@@ -88,12 +88,16 @@ impl ErrorKind {
 pub struct Calc {
     engine: engine::Engine,
     values: HashMap<CellAt, Value>,
+    /// Bumped for a table whenever one of its formula values changes (P8-S2):
+    /// lets the page source keep tables whose shown values did not move.
+    table_rev: HashMap<TableId, u64>,
+    rev: u64,
 }
 
 impl Calc {
     /// Load every computational table of `doc` and calculate.
     pub fn new(doc: &Document) -> Self {
-        let mut calc = Self { engine: engine::Engine::new(), values: HashMap::new() };
+        let mut calc = Self { engine: engine::Engine::new(), values: HashMap::new(), table_rev: HashMap::new(), rev: 0 };
         calc.sync(doc);
         calc
     }
@@ -107,8 +111,26 @@ impl Calc {
         if !self.engine.sync(doc) {
             return false;
         }
-        self.values = self.engine.formula_values();
+        let values = self.engine.formula_values();
+        let mut moved: Vec<TableId> = values
+            .iter()
+            .filter(|(at, v)| self.values.get(at) != Some(v))
+            .map(|(at, _)| at.table)
+            .chain(self.values.keys().filter(|at| !values.contains_key(at)).map(|at| at.table))
+            .collect();
+        moved.sort();
+        moved.dedup();
+        for t in moved {
+            self.rev += 1;
+            self.table_rev.insert(t, self.rev);
+        }
+        self.values = values;
         true
+    }
+
+    /// A number that changes whenever a formula value of `table` changes.
+    pub fn table_revision(&self, table: TableId) -> u64 {
+        self.table_rev.get(&table).copied().unwrap_or(0)
     }
 
     /// The computed value of a formula cell. `None` for other cells and for

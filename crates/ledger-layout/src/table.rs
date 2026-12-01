@@ -5,14 +5,16 @@ use ledger_calc::{Calc, show};
 use ledger_model::{Borders, HAlign, Shading, Table};
 
 use crate::num;
+use crate::source::{Piece, Target};
 use crate::text::str_lit;
 
 /// The table's font size in points when it has none of its own: body size − 1,
 /// as in the editor.
 pub const TABLE_PT: f32 = 10.0;
 
-/// `#ledger-table(...)` for a table with at least one row and column.
-pub fn table(calc: &Calc, t: &Table) -> String {
+/// `#ledger-table(...)` for a table with at least one row and column, recording
+/// where each cell's text literal starts (P8-S2).
+pub(crate) fn mapped_table(calc: &Calc, t: &Table, map: &mut Vec<Piece>) -> String {
     let spans = t.merged_spans();
     let widths: Vec<String> = t.columns.iter().map(|c| c.weight.map_or("auto".into(), |w| w.to_string())).collect();
     let mut s = String::from("#ledger-table(\n");
@@ -64,6 +66,8 @@ pub fn table(calc: &Calc, t: &Table) -> String {
                 HAlign::Right => "r",
             };
             let lit = str_lit(&text);
+            let before: usize = cells.iter().map(|c| c.len() + 2).sum();
+            map.push(Piece { at: s.len() + 5 + before + 1, target: Target::Cell { row, col: col.id, text } });
             cells.push(match (span, error) {
                 (1, false) => format!("({lit}, \"{align}\")"),
                 (n, false) => format!("({lit}, \"{align}\", {n})"),

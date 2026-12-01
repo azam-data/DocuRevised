@@ -8,7 +8,7 @@ use ironcalc_base::Model;
 use ironcalc_base::expressions::token::Error;
 use ironcalc_base::types::{Cell, FormulaValue};
 use ledger_model::formula::{REF_ERROR, map_refs, range_at};
-use ledger_model::{CellInput, ColId, Document, RowId, TableId, TableKind};
+use ledger_model::{CellInput, ColId, Document, RowId, Table, TableId, TableKind};
 
 use crate::partial::{CUT_MESSAGE, is_cut};
 use crate::{CalcError, CellAt, ErrorKind, Value, snap15};
@@ -34,6 +34,8 @@ pub(crate) struct Engine {
     /// Sheet index and layout of each computational table, in table id order.
     sheets: BTreeMap<TableId, (u32, Layout)>,
     sent: HashMap<CellAt, Sent>,
+    /// Each computational table as last synced: an unchanged table is skipped (P8-S2).
+    seen: HashMap<TableId, Table>,
 }
 
 fn new_model() -> Model<'static> {
@@ -52,7 +54,7 @@ pub fn serial(d: NaiveDate) -> f64 {
 
 impl Engine {
     pub fn new() -> Self {
-        Self { model: new_model(), sheets: BTreeMap::new(), sent: HashMap::new() }
+        Self { model: new_model(), sheets: BTreeMap::new(), sent: HashMap::new(), seen: HashMap::new() }
     }
 
     /// Bring the engine in line with `doc`; true if anything was sent.
@@ -63,30 +65,52 @@ impl Engine {
             .filter(|t| t.kind == TableKind::Computational)
             .map(|t| (t.id, (t.rows.clone(), t.columns.iter().map(|c| c.id).collect())))
             .collect();
-        let wanted = wanted(doc, &layouts);
         let same_layout = layouts.len() == self.sheets.len()
             && layouts.iter().zip(&self.sheets).all(|((a, la), (b, (_, lb)))| a == b && la == lb);
         if !same_layout {
+            let wanted = wanted(doc, &layouts);
             self.reload(layouts, wanted);
+            self.remember(doc);
             return true;
         }
+        // Same layout: a table's cells depend only on itself and the layouts, so
+        // only the tables that changed since the last sync are looked at.
         let mut changed = false;
-        for (at, s) in &wanted {
-            if self.sent.get(at) != Some(s) {
-                self.send(*at, Some(s));
+        for t in doc.tables.values().filter(|t| layouts.contains_key(&t.id)) {
+            if self.seen.get(&t.id) == Some(t) {
+                continue;
+            }
+            let mut want = HashMap::new();
+            wanted_table(t, &layouts, &mut want);
+            for (at, s) in &want {
+                if self.sent.get(at) != Some(s) {
+                    self.send(*at, Some(s));
+                    changed = true;
+                }
+            }
+            let gone: Vec<CellAt> =
+                self.sent.keys().filter(|at| at.table == t.id && !want.contains_key(at)).copied().collect();
+            for at in gone {
+                self.send(at, None);
+                self.sent.remove(&at);
                 changed = true;
             }
+            self.sent.extend(want);
+            self.seen.insert(t.id, t.clone());
         }
-        let gone: Vec<CellAt> = self.sent.keys().filter(|at| !wanted.contains_key(at)).copied().collect();
-        for at in gone {
-            self.send(at, None);
-            changed = true;
-        }
-        self.sent = wanted;
         if changed {
             self.model.evaluate();
         }
         changed
+    }
+
+    fn remember(&mut self, doc: &Document) {
+        self.seen = doc
+            .tables
+            .values()
+            .filter(|t| self.sheets.contains_key(&t.id))
+            .map(|t| (t.id, t.clone()))
+            .collect();
     }
 
     /// Start a new workbook with every table and cell.
@@ -215,25 +239,30 @@ fn kind(e: &Error) -> ErrorKind {
 fn wanted(doc: &Document, layouts: &BTreeMap<TableId, Layout>) -> HashMap<CellAt, Sent> {
     let mut out = HashMap::new();
     for t in doc.tables.values().filter(|t| layouts.contains_key(&t.id)) {
-        for (&(row, col), cell) in &t.cells {
-            let sent = match &cell.input {
-                CellInput::Blank => continue,
-                CellInput::Number(n) => Sent::Number(*n),
-                CellInput::Text(s) => Sent::Text(s.clone()),
-                CellInput::Bool(b) => Sent::Bool(*b),
-                CellInput::Date(d) => Sent::Number(serial(*d)),
-                CellInput::Formula(f) => {
-                    let format = cell.format.as_deref().or_else(|| {
-                        t.columns.iter().find(|c| c.id == col).and_then(|c| c.format.as_deref())
-                    });
-                    let places = format.and_then(ledger_numfmt::fixed_places);
-                    engine_text(t.id, f, layouts, places)
-                }
-            };
-            out.insert(CellAt { table: t.id, row, col }, sent);
-        }
+        wanted_table(t, layouts, &mut out);
     }
     out
+}
+
+/// What the non-blank cells of one computational table should hold.
+fn wanted_table(t: &Table, layouts: &BTreeMap<TableId, Layout>, out: &mut HashMap<CellAt, Sent>) {
+    for (&(row, col), cell) in &t.cells {
+        let sent = match &cell.input {
+            CellInput::Blank => continue,
+            CellInput::Number(n) => Sent::Number(*n),
+            CellInput::Text(s) => Sent::Text(s.clone()),
+            CellInput::Bool(b) => Sent::Bool(*b),
+            CellInput::Date(d) => Sent::Number(serial(*d)),
+            CellInput::Formula(f) => {
+                let format = cell.format.as_deref().or_else(|| {
+                    t.columns.iter().find(|c| c.id == col).and_then(|c| c.format.as_deref())
+                });
+                let places = format.and_then(ledger_numfmt::fixed_places);
+                engine_text(t.id, f, layouts, places)
+            }
+        };
+        out.insert(CellAt { table: t.id, row, col }, sent);
+    }
 }
 
 /// A stored formula as IronCalc reads it: `=SUM('t_3'!B2:B5)`. In a cell with

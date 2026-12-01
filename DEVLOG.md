@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-12-01 · P8-S2 Page editing foundation
+
+Result: a keystroke on a 190-page report reaches the screen in about 31 ms (worst 45; budget 50), down from about 400. The document is one Typst file per block with a source cache; `Calc::sync` skips unchanged tables; after an edit only the pages around it are laid out (window compile, 3 to 8 ms at any length), shown at once, and the full layout replaces them on another thread. Pages are rasterised on demand, only when their look changed, 12 kept. Clicking text on a page puts a caret there (source map from glyph spans to block and character) and typing, Enter, Backspace, Delete and arrows edit through `Session`. Numbers in `docs/PERF.md`, design in the spec's D5.
+
+| Item | Result |
+| --- | --- |
+| Source map: every caret place in a paragraph with quotes, backslash, bold underline, field and line break round-trips click to offset; headings; tables and charts give their block (`ledger-layout/tests/page_edit.rs`) | pass |
+| Window pages equal the full layout's, plain and with "page x of y"; only the edited block rebuilt; a table edit rebuilds the table and its field sentence | pass |
+| Type and Backspace on the page through the window; page view catches up (`tests/preview.rs`); caret keys, Enter split, Backspace join, undo per word (`page_edit.rs`) | pass |
+| One edit under 50 ms at 10, 50, 100, 200 pages (`examples/page_edit`) | pass |
+| On Windows (GPU upload, feel of typing) | not run; owner |
+
+Findings: text passed as an argument (`text(weight: "bold", "x")`) loses its span; only `[#"x"]` keeps it, so styled runs are written that way (snapshots updated). Typst's page hash includes element locations and spans, so pages are compared by a hash of what they draw. Table cell text from the prelude has no span: S6 needs its own cell mapping. Evicting Typst's cache every layout doubled the full layout. The first keystroke in a cold place is 100 to 300 ms; a click warms it.
+
 ## 2026-12-01 · P8-S1 Report generator and speed baseline
 
 Result: `ledger_layout::bench` builds the 200-page report (100 tables, 50,000 cells, 40 charts, 30 pictures) at any size, as a model document and as Typst source with contents list, cross-references, "page x of y" and pictures. `cargo run -p ledger-app --release --example page_baseline` measures it at 10, 50, 100 and 200 pages. Numbers, findings and budgets are in `docs/PERF.md`.

@@ -3,10 +3,12 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use typst::diag::{FileError, FileResult};
 use typst::introspection::Introspector;
+use typst::layout::FrameItem;
 use typst::foundations::{Bytes, Datetime, Label};
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
@@ -14,6 +16,11 @@ use typst::utils::{LazyHash, PicoStr};
 use typst::{Library, LibraryExt, World};
 use typst_kit::fonts::FontStore;
 use typst_layout::PagedDocument;
+
+use crate::hit::{self, CaretBox, Files, Hit};
+use crate::source::{DocSource, Part};
+use crate::window;
+use ledger_model::PageSetup;
 
 /// Where a block starts: page index (0-based) and y in points from the page top.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -70,15 +77,18 @@ pub struct Timings {
 }
 
 struct LayoutWorld<'a> {
-    library: LazyHash<Library>,
+    library: &'a LazyHash<Library>,
     fonts: &'a FontStore,
     main: Source,
     assets: &'a Assets,
+    /// Other source files (the prelude and block files of a split document).
+    files: Option<&'a Files>,
+    prelude: Option<&'a Source>,
 }
 
 impl World for LayoutWorld<'_> {
     fn library(&self) -> &LazyHash<Library> {
-        &self.library
+        self.library
     }
     fn book(&self) -> &LazyHash<FontBook> {
         self.fonts.book()
@@ -89,6 +99,10 @@ impl World for LayoutWorld<'_> {
     fn source(&self, id: FileId) -> FileResult<Source> {
         if id == self.main.id() {
             Ok(self.main.clone())
+        } else if let Some(p) = self.prelude.filter(|p| p.id() == id) {
+            Ok(p.clone())
+        } else if let Some((src, _)) = self.files.and_then(|f| f.get(&id)) {
+            Ok(src.clone())
         } else {
             Err(FileError::NotFound(PathBuf::from(format!("{id:?}"))))
         }
@@ -107,9 +121,27 @@ impl World for LayoutWorld<'_> {
     }
 }
 
-/// Compiles documents, keeping the font store between runs.
+/// Compiles documents, keeping the font store between runs, and for split
+/// documents ([`Compiler::layout`]) every block file as parsed last time.
 pub struct Compiler {
     fonts: FontStore,
+    library: LazyHash<Library>,
+    files: Files,
+    prelude: Source,
+    /// What the window spacer was off by last time (P8-S2).
+    spacer_fix: f64,
+    layouts: usize,
+}
+
+/// Full layouts between evictions of Typst's cache.
+const EVICT_EVERY: usize = 25;
+
+pub(crate) fn prelude_id() -> FileId {
+    file_id("prelude.typ")
+}
+
+fn file_id(name: &str) -> FileId {
+    RootedPath::new(VirtualRoot::Project, VirtualPath::new(name).expect("path")).intern()
 }
 
 impl Default for Compiler {
@@ -122,16 +154,25 @@ impl Compiler {
     pub fn new() -> Self {
         let mut fonts = FontStore::new();
         fonts.extend(typst_kit::fonts::embedded());
-        Self { fonts }
+        Self {
+            fonts,
+            library: LazyHash::new(Library::default()),
+            files: Files::new(),
+            prelude: Source::new(file_id("prelude.typ"), crate::PRELUDE.to_string()),
+            spacer_fix: 0.0,
+            layouts: 0,
+        }
     }
 
     fn compile(&self, source: &str, assets: &Assets) -> Result<PagedDocument, Vec<String>> {
-        let id = RootedPath::new(VirtualRoot::Project, VirtualPath::new("main.typ").expect("path")).intern();
+        let id = file_id("main.typ");
         let world = LayoutWorld {
-            library: LazyHash::new(Library::default()),
+            library: &self.library,
             fonts: &self.fonts,
             main: Source::new(id, source.to_string()),
             assets,
+            files: None,
+            prelude: None,
         };
         typst::compile::<PagedDocument>(&world)
             .output
@@ -177,6 +218,104 @@ impl Compiler {
 }
 
 impl Compiler {
+    /// Lay out a split document (P8-S2). Block files that are the same as last
+    /// time keep their parsed source, so Typst reuses their evaluation; pages are
+    /// not rasterised here (see [`Layout::render_page`]).
+    pub fn layout(&mut self, src: &DocSource) -> Result<Layout, Vec<String>> {
+        let result = self.run(&src.main, &src.parts, true);
+        // Forget cached work that recent layouts did not use. Evicting after every
+        // layout, as the Typst CLI does, made the next full layout twice as slow.
+        self.layouts += 1;
+        if self.layouts.is_multiple_of(EVICT_EVERY) {
+            typst::comemo::evict(EVICT_EVERY);
+        }
+        let (doc, files) = result?;
+        Ok(Layout::new(doc, files, src.parts.clone(), src.page.clone(), 0))
+    }
+
+    /// Lay out only the pages around the first block that changed since `prev`
+    /// (P8-S2): a few pages, whatever the document's length. `None` when
+    /// nothing changed or the page setup did; then only [`Compiler::layout`] will do.
+    pub fn layout_window(&mut self, src: &DocSource, prev: &Layout) -> Option<Result<Window, Vec<String>>> {
+        self.window_at(src, prev, None)
+    }
+
+    /// Lay out the window around `block` without a change, so that Typst's
+    /// cache holds it when typing starts there.
+    pub fn warm_window(&mut self, src: &DocSource, prev: &Layout, block: u64) {
+        let _ = self.window_at(src, prev, Some(block));
+    }
+
+    fn window_at(&mut self, src: &DocSource, prev: &Layout, at: Option<u64>) -> Option<Result<Window, Vec<String>>> {
+        let plan = window::plan(prev, src, at)?;
+        let parts = &src.parts[plan.from..plan.to];
+        let mut spacer = plan.spacer.map(|s| s + self.spacer_fix);
+        for _ in 0..2 {
+            let main = window::main_source(&src.page, prev.page_count(), plan.first_page, spacer, parts);
+            let (doc, files) = match self.run(&main, parts, false) {
+                Ok(x) => x,
+                Err(e) => return Some(Err(e)),
+            };
+            let layout = Layout::new(doc, files, parts.to_vec(), src.page.clone(), plan.first_page);
+            // The first block must land where it was; correct the spacer once if not.
+            if let (Some(sp), Some(first)) = (spacer, layout.blocks.iter().find(|b| b.block == parts[0].block)) {
+                let off = plan.first_y as f64 - first.y_pt as f64;
+                if first.page != 0 || off.abs() > 0.01 {
+                    if first.page == 0 {
+                        spacer = Some(sp + off);
+                        self.spacer_fix += off;
+                        continue;
+                    }
+                    return None;
+                }
+            }
+            let n = layout.page_count();
+            let end = if plan.to == src.parts.len() { n } else { n.saturating_sub(1) };
+            let keep = plan.skip.min(end)..end;
+            return Some(Ok(Window { layout, keep }));
+        }
+        None
+    }
+
+    /// Compile `main` with the block files `parts`. `prune` drops the files of
+    /// blocks that are no longer in the document.
+    fn run(&mut self, main_text: &str, parts: &[Arc<Part>], prune: bool) -> Result<(PagedDocument, Files), Vec<String>> {
+        let mut files = Files::with_capacity(parts.len());
+        for part in parts {
+            let id = file_id(&part.file_name());
+            let source = match self.files.remove(&id) {
+                Some((s, old)) if Arc::ptr_eq(&old, part) || *old == **part => s,
+                Some((mut s, _)) => {
+                    s.replace(&part.text);
+                    s
+                }
+                None => Source::new(id, part.text.clone()),
+            };
+            files.insert(id, (source, part.clone()));
+        }
+        if !prune {
+            for (id, f) in files.iter() {
+                self.files.insert(*id, f.clone());
+            }
+        } else {
+            self.files = files.clone();
+        }
+        let main = Source::new(file_id("main.typ"), main_text.to_string());
+        let none = Assets::default();
+        let world = LayoutWorld {
+            library: &self.library,
+            fonts: &self.fonts,
+            main,
+            assets: &none,
+            files: Some(&files),
+            prelude: Some(&self.prelude),
+        };
+        let doc = typst::compile::<PagedDocument>(&world)
+            .output
+            .map_err(|errs| errs.iter().map(|e| e.message.to_string()).collect::<Vec<_>>())?;
+        Ok((doc, files))
+    }
+
     /// Compile and rasterise once and say where the time went (speed baseline, P8-S1).
     pub fn timed(&self, source: &str, assets: &Assets, px_per_pt: f32) -> Result<(Rendered, Timings), Vec<String>> {
         let t = Instant::now();
@@ -196,6 +335,147 @@ impl Compiler {
         let timings = Timings { pages: pages.len(), compile, raster };
         Ok((Rendered { pages, blocks: block_positions(&doc, source) }, timings))
     }
+}
+
+/// A laid-out split document: page frames, kept so that pages can be
+/// rasterised on demand and clicks mapped back to the model.
+#[derive(Clone)]
+pub struct Layout {
+    doc: PagedDocument,
+    files: Files,
+    hashes: Vec<u128>,
+    /// Block starts in document order; pages counted in this layout.
+    pub blocks: Vec<BlockPos>,
+    pub(crate) parts: Vec<Arc<Part>>,
+    pub(crate) page: PageSetup,
+    /// The document page this layout's first page is (0 unless a window).
+    pub first_page: usize,
+}
+
+/// A window compile: `layout` holds pages `first_page..` of the document, of
+/// which `keep` (indices into `layout`) are final until the full layout lands.
+#[derive(Debug, Clone)]
+pub struct Window {
+    pub layout: Layout,
+    pub keep: std::ops::Range<usize>,
+}
+
+impl Window {
+    /// The document pages this window replaces.
+    pub fn doc_pages(&self) -> std::ops::Range<usize> {
+        self.layout.first_page + self.keep.start..self.layout.first_page + self.keep.end
+    }
+}
+
+impl std::fmt::Debug for Layout {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Layout({} pages)", self.hashes.len())
+    }
+}
+
+impl Layout {
+    fn new(doc: PagedDocument, files: Files, parts: Vec<Arc<Part>>, page: PageSetup, first_page: usize) -> Self {
+        let hashes = doc.pages().iter().map(|p| visual_hash(&p.frame)).collect();
+        let blocks = positions(&doc, parts.iter().map(|p| p.block));
+        Self { doc, files, hashes, blocks, parts, page, first_page }
+    }
+
+    pub fn page_count(&self) -> usize {
+        self.hashes.len()
+    }
+
+    /// Page size in points.
+    pub fn page_size(&self, page: usize) -> (f32, f32) {
+        let s = self.doc.pages()[page].frame.size();
+        (s.x.to_pt() as f32, s.y.to_pt() as f32)
+    }
+
+    /// Changes exactly when the page looks different: only pages whose hash
+    /// changed need new pixels.
+    pub fn page_hash(&self, page: usize) -> u128 {
+        self.hashes[page]
+    }
+
+    pub fn render_page(&self, page: usize, px_per_pt: f32) -> PageImage {
+        let opts = typst_render::RenderOptions { pixel_per_pt: (px_per_pt as f64).into(), render_bleed: false };
+        let pm = typst_render::render(&self.doc.pages()[page], &opts);
+        PageImage { width_px: pm.width() as usize, height_px: pm.height() as usize, px_per_pt, rgba: pm.data().to_vec() }
+    }
+
+    /// The text on `page`, one text run per line, in drawing order (for tests).
+    pub fn page_text(&self, page: usize) -> String {
+        hit::text_of(&self.doc.pages()[page].frame)
+    }
+
+    /// What is at `(x, y)` points on `page`.
+    pub fn hit(&self, page: usize, x: f32, y: f32) -> Option<Hit> {
+        let p = self.doc.pages().get(page)?;
+        let starts: Vec<(u64, f32)> = self.blocks.iter().filter(|b| b.page == page).map(|b| (b.block, b.y_pt)).collect();
+        // A block that started on an earlier page is above everything on this one.
+        let before = self.blocks.iter().rfind(|b| b.page < page).map(|b| (b.block, f32::MIN));
+        let starts: Vec<(u64, f32)> = before.into_iter().chain(starts).collect();
+        hit::hit(&self.files, &p.frame, &starts, x as f64, y as f64)
+    }
+
+    /// Where the caret before character `offset` of a paragraph or heading is drawn.
+    pub fn caret(&self, block: u64, offset: usize) -> Option<CaretBox> {
+        let start = self.blocks.iter().find(|b| b.block == block).map_or(0, |b| b.page);
+        let pages = self.doc.pages();
+        (start..pages.len()).find_map(|i| hit::caret(&self.files, &pages[i].frame, i, block, offset))
+    }
+
+    /// The PDF of this layout.
+    pub fn pdf(&self) -> Result<Vec<u8>, Vec<String>> {
+        typst_pdf::pdf(&self.doc, &typst_pdf::PdfOptions::default())
+            .map_err(|e| e.iter().map(|d| d.message.to_string()).collect())
+    }
+}
+
+/// A hash of what a page looks like. Typst's own page hash also covers element
+/// locations and source spans, which differ between a window and the full
+/// layout although the page is drawn the same; those are left out.
+fn visual_hash(frame: &typst::layout::Frame) -> u128 {
+    use typst::utils::hash128;
+    fn walk(frame: &typst::layout::Frame, out: &mut Vec<u128>) {
+        out.push(hash128(&frame.size()));
+        for (pos, item) in frame.items() {
+            out.push(match item {
+                FrameItem::Tag(_) => continue,
+                FrameItem::Group(g) => {
+                    out.push(hash128(&(0u8, pos, g.transform, &g.clip)));
+                    walk(&g.frame, out);
+                    continue;
+                }
+                // Not the glyph spans: the same text from a differently sized main file has other span numbers.
+                FrameItem::Text(t) => hash128(&(
+                    1u8,
+                    pos,
+                    (&t.font, t.size, &t.fill, &t.stroke, t.lang, t.region, &t.text),
+                    t.glyphs.iter().map(|g| (g.id, g.x_advance, g.x_offset, g.y_advance, g.y_offset, g.range.clone())).collect::<Vec<_>>(),
+                )),
+                FrameItem::Shape(s, _) => hash128(&(2u8, pos, s)),
+                FrameItem::Image(i, size, _) => hash128(&(3u8, pos, i, size)),
+                FrameItem::Link(_, size) => hash128(&(4u8, pos, size)),
+            });
+        }
+    }
+    let mut out = Vec::new();
+    walk(frame, &mut out);
+    hash128(&out)
+}
+
+/// Where each block's label `<b{id}>` landed.
+fn positions(doc: &PagedDocument, blocks: impl Iterator<Item = u64>) -> Vec<BlockPos> {
+    let intro = doc.introspector();
+    let mut out = Vec::new();
+    for block in blocks {
+        let Some(label) = Label::new(PicoStr::intern(&format!("b{block}"))) else { continue };
+        let Some(loc) = intro.query_label(label).ok().and_then(|c| c.location()) else { continue };
+        let Some(pos) = intro.position(loc) else { continue };
+        out.push(BlockPos { block, page: pos.page.get() - 1, y_pt: pos.point.y.to_pt() as f32 });
+    }
+    out.sort_by(|a, b| (a.page, a.y_pt).partial_cmp(&(b.page, b.y_pt)).unwrap());
+    out
 }
 
 /// Labels are `<b{id}>`; find each one that appears in the source.

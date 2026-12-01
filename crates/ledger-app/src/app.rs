@@ -201,7 +201,7 @@ impl LedgerApp {
         self.preview.update(&ctx, &self.session);
         if self.preview.open {
             egui::Panel::right("preview").resizable(true).default_size(420.0).show(ui, |ui| {
-                self.preview.show(ui, &self.session, &mut self.editor)
+                self.preview.show(ui, &mut self.session, &mut self.editor)
             });
         }
         egui::CentralPanel::default()
