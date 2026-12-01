@@ -247,6 +247,8 @@ Goal: prove the two big dependencies before building on them.
 
 ### Phase 7: Polish (open-ended)
 
+Superseded by `docs/ROADMAP.md` (2026-11-30), which splits this list into Phases 7 to 16 with sessions.
+
 **Trace Calculation view:** select a cell and see the tree of cells it depends on and the cells that depend on it, across tables, with values at each step and the first error highlighted. Paragraph and table styles, document templates (for example a monthly treasury report), find and replace, images, table of contents, footnotes, autosave and crash recovery, recent files, and decision on true on-page editing (D1 revisited).
 
 ### Reference report layout
