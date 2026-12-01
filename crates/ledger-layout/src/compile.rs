@@ -417,6 +417,20 @@ impl Layout {
         hit::hit(&self.files, &p.frame, &starts, x as f64, y as f64)
     }
 
+    /// The charts on `page` and where they are drawn (P8-S8).
+    pub fn block_boxes(&self, page: usize) -> Vec<crate::BlockBox> {
+        let Some(p) = self.doc.pages().get(page) else { return vec![] };
+        let starts: Vec<(u64, f32)> = self.blocks.iter().filter(|b| b.page == page).map(|b| (b.block, b.y_pt)).collect();
+        let before = self.blocks.iter().rfind(|b| b.page < page).map(|b| (b.block, f32::MIN));
+        let starts: Vec<(u64, f32)> = before.into_iter().chain(starts).collect();
+        hit::block_boxes(&self.files, &p.frame, &starts)
+    }
+
+    /// Page breaks on `page`: the block and where the page ends (points).
+    pub fn page_breaks(&self, page: usize) -> Vec<(u64, f32)> {
+        self.doc.pages().get(page).map_or_else(Vec::new, |p| hit::page_breaks(&p.frame))
+    }
+
     /// The tables on `page`: rows and columns with their boxes (P8-S6).
     pub fn tables(&self, page: usize) -> Vec<crate::TableBox> {
         self.doc.pages().get(page).map_or_else(Vec::new, |p| hit::tables(&p.frame))
