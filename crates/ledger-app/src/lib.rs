@@ -28,6 +28,7 @@ pub mod number_format;
 pub mod page_edit;
 pub mod page_format;
 pub mod page_select;
+pub mod page_table;
 mod page_actions;
 mod page_input;
 mod page_worker;

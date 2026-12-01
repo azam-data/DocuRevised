@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-12-01 · P8-S6 Tables on the page
+
+Result: table cells are edited on the page. A click selects a cell, a drag or Shift+click a range, arrows and Tab move, typing replaces, double-click or F2 edits in place (the block column's cell editor, drawn over the page cell), a click while a formula is typed points at the cell, column borders drag to new widths. Repeated header rows on later pages work like the first. Cells are found through invisible row marks the table helper places in each row (`hit.rs` `TableBox`). The block column and the page share one grid selection.
+
+| Item | Result |
+| --- | --- |
+| Cell boxes on every page, repeated headers, empty cells (`tests/table_cells.rs`) | pass |
+| Click and arrows, type and Enter (one undo), double-click and Escape, pointing `=B2`, text click leaves cells, header on page 2, border drag (one undo), Down out of the table and Escape (`tests/page_tables.rs`, 8) | pass |
+| Speed: keystroke 28 (47) ms at 181 pages; full layout after 189 ms (`docs/PERF.md`) | within budget |
+
+Findings: Up/Down from text skip over a table (the caret does not enter it); keys that move the cell off screen do not scroll the page yet. The cell editor's font matches the page only roughly for content-fitted tables that shrink. Double-click in debug UI tests needs a longer delay (slow frames).
+
 ## 2026-12-01 · P10-S1 Table text in extracted PDF
 
 Result: `pdftotext -layout` now reads each table row on one line, cells apart (two spaces or more), numbers whole. Fixes in `prelude.typ`: gap between columns 1.5 em (was 0.8), no ligatures or hyphenation in tables, right-aligned (number) cells never wrap, cells align to the top so a row with a wrapped cell keeps its other cells on its first line. Every table is attached to the PDF as CSV (`pdf.attach`, shown values, one file per table). File > Export text writes the document as plain text: headings, paragraphs (fields as values), tables aligned with a rule under the header, charts as `[Chart: title]`. New `ledger-layout/src/extract.rs`.

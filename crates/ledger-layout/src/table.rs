@@ -14,7 +14,7 @@ pub const TABLE_PT: f32 = 10.0;
 
 /// `#ledger-table(...)` for a table with at least one row and column, recording
 /// where each cell's text literal starts (P8-S2).
-pub(crate) fn mapped_table(calc: &Calc, t: &Table, map: &mut Vec<Piece>) -> String {
+pub(crate) fn mapped_table(calc: &Calc, t: &Table, block: u64, map: &mut Vec<Piece>) -> String {
     let spans = t.merged_spans();
     let widths: Vec<String> = t.columns.iter().map(|c| c.weight.map_or("auto".into(), |w| w.to_string())).collect();
     let mut s = String::from("#ledger-table(\n");
@@ -42,6 +42,11 @@ pub(crate) fn mapped_table(calc: &Calc, t: &Table, map: &mut Vec<Piece>) -> Stri
     if let Some(unit) = &t.style.unit {
         s.push_str(&format!("  unit: {},\n", str_lit(unit)));
     }
+    // Ids for the marks that let the editor find cells on the page (P8-S6).
+    let ids = |v: Vec<u64>| v.iter().map(u64::to_string).collect::<Vec<_>>().join(", ");
+    s.push_str(&format!("  key: {block},\n"));
+    s.push_str(&format!("  row-ids: ({},),\n", ids(t.rows.iter().map(|r| r.0).collect())));
+    s.push_str(&format!("  col-ids: ({},),\n", ids(t.columns.iter().map(|c| c.id.0).collect())));
     s.push_str("  (\n");
     for (r, &row) in t.rows.iter().enumerate() {
         let mut cells = Vec::with_capacity(t.columns.len());
