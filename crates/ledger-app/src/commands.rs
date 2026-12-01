@@ -1,0 +1,206 @@
+//! The command registry (P8-S9): every command once, with its name, icon,
+//! tab and group, shortcut and enabled-state check. The ribbon, the Quick
+//! Access Toolbar and (from P8-S10) command search all read it.
+
+use crate::app::{ALIGNMENTS, Action, BLOCK_TYPES, LedgerApp};
+use crate::chart_dialog::ChartAction;
+use crate::chart_edit::Side;
+use crate::session::Caret;
+use ledger_model::BlockKind;
+
+/// Ribbon tabs, in display order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tab {
+    File,
+    #[default]
+    Home,
+    Insert,
+    Layout,
+    References,
+    Review,
+    View,
+}
+
+impl Tab {
+    pub const ALL: [Tab; 7] = [Tab::File, Tab::Home, Tab::Insert, Tab::Layout, Tab::References, Tab::Review, Tab::View];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Tab::File => "File",
+            Tab::Home => "Home",
+            Tab::Insert => "Insert",
+            Tab::Layout => "Layout",
+            Tab::References => "References",
+            Tab::Review => "Review",
+            Tab::View => "View",
+        }
+    }
+}
+
+/// One registered command.
+#[derive(Debug, Clone, Copy)]
+pub struct Cmd {
+    pub action: Action,
+    /// Shown on the button and used as its accessible name.
+    pub name: &'static str,
+    /// Short symbol: the whole button when the ribbon is narrow.
+    pub icon: &'static str,
+    pub tab: Tab,
+    pub group: &'static str,
+}
+
+const fn cmd(action: Action, name: &'static str, icon: &'static str, tab: Tab, group: &'static str) -> Cmd {
+    Cmd { action, name, icon, tab, group }
+}
+
+/// What decides whether a command is available.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct State {
+    pub writable: bool,
+    pub in_text: bool,
+    pub on_block: bool,
+    pub in_grid: bool,
+    pub on_table: bool,
+    pub can_field: bool,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub on_chart: bool,
+    pub on_columns: bool,
+}
+
+impl LedgerApp {
+    pub fn ribbon_tab(&self) -> Tab {
+        self.ribbon.tab
+    }
+
+    pub fn command_state(&self) -> State {
+        let writable = !self.session.is_read_only();
+        let on_page = writable && self.can_format();
+        let on_block = writable && self.editor.current.is_some();
+        let block = self.editor.current.map(|c| c.block());
+        let kind = block.and_then(|b| self.session.doc.block_index(b)).map(|i| &self.session.doc.blocks[i].kind);
+        State {
+            writable,
+            in_text: on_page || (on_block && matches!(self.editor.current, Some(Caret::Text { .. }))),
+            on_block,
+            in_grid: writable && self.editor.grid.is_some(),
+            on_table: writable && block.and_then(|b| self.session.table_of_block(b)).is_some(),
+            can_field: writable && self.editor.grid.is_some() && (self.editor.last_text.is_some() || on_page),
+            can_undo: self.session.can_undo(),
+            can_redo: self.session.can_redo(),
+            on_chart: writable && matches!(kind, Some(BlockKind::Chart { .. })),
+            on_columns: writable && matches!(kind, Some(BlockKind::Columns { .. })),
+        }
+    }
+}
+
+impl State {
+    pub fn enabled(&self, action: Action) -> bool {
+        use Action::*;
+        match action {
+            New | Open | OpenSample | Save | SaveAs | ExportPdf | ExportXlsx | ExportDocx | ExportText | OpenRecent(_)
+            | Quit | ZoomIn | ZoomOut | ZoomReset | ShowFormulas => true,
+            ImportXlsx | PageSetup | InsertTable | ParagraphBelow => self.writable,
+            Undo => self.can_undo,
+            Redo => self.can_redo,
+            Bold | Italic | Underline | Paragraph | Heading1 | Heading2 | Heading3 | AlignLeft | AlignCenter
+            | AlignRight | Justify => self.in_text,
+            PageBreak | MoveBlockUp | MoveBlockDown | DeleteBlock => self.on_block,
+            InsertField => self.can_field,
+            TableProperties | TableStyle => self.on_table,
+            NumberFormat | Table(_) => self.in_grid,
+            Chart(ChartAction::Insert) => self.in_grid && self.writable,
+            Chart(ChartAction::Properties(Side::Only)) | Chart(ChartAction::SideBySide) => self.on_chart,
+            Chart(ChartAction::Properties(_)) | Chart(ChartAction::Split) => self.on_columns,
+        }
+    }
+}
+
+/// Every command, in display order within its tab and group.
+pub fn all() -> Vec<Cmd> {
+    use Action::*;
+    use Tab::*;
+    let mut v = vec![
+        cmd(New, "New", "+", File, "Document"),
+        cmd(Open, "Open…", "Op", File, "Document"),
+        cmd(OpenSample, "Open sample document", "Ex", File, "Document"),
+        cmd(Save, "Save", "Sv", File, "Save"),
+        cmd(SaveAs, "Save As…", "Sv", File, "Save"),
+        cmd(ExportPdf, "Export PDF…", "PDF", File, "Export"),
+        cmd(ExportXlsx, "Export Excel…", "XLS", File, "Export"),
+        cmd(ExportDocx, "Export Word…", "DOC", File, "Export"),
+        cmd(ExportText, "Export text…", "TXT", File, "Export"),
+        cmd(ImportXlsx, "Import Excel sheets…", "Im", File, "Import"),
+        cmd(Quit, "Quit", "X", File, "Exit"),
+        cmd(Undo, "Undo", "<-", Home, "Undo"),
+        cmd(Redo, "Redo", "->", Home, "Undo"),
+        cmd(Bold, "Bold", "B", Home, "Font"),
+        cmd(Italic, "Italic", "I", Home, "Font"),
+        cmd(Underline, "Underline", "U", Home, "Font"),
+    ];
+    for (name, action, _) in ALIGNMENTS {
+        v.push(cmd(action, name, "=", Home, "Paragraph"));
+    }
+    for (name, action, _) in BLOCK_TYPES {
+        v.push(cmd(action, name, "¶", Home, "Styles"));
+    }
+    v.extend([
+        cmd(MoveBlockUp, "Move block up", "Up", Home, "Blocks"),
+        cmd(MoveBlockDown, "Move block down", "Dn", Home, "Blocks"),
+        cmd(DeleteBlock, "Delete block", "Del", Home, "Blocks"),
+        cmd(ParagraphBelow, "Paragraph below", "¶", Insert, "Blocks"),
+        cmd(PageBreak, "Page break", "Br", Insert, "Blocks"),
+        cmd(InsertTable, "Table…", "Tb", Insert, "Table"),
+        cmd(Chart(ChartAction::Insert), "Chart from selected cells…", "Ch", Insert, "Chart"),
+        cmd(Chart(ChartAction::Properties(Side::Only)), "Chart properties…", "Pr", Insert, "Chart"),
+        cmd(Chart(ChartAction::Properties(Side::Left)), "Left chart properties…", "Pr", Insert, "Chart"),
+        cmd(Chart(ChartAction::Properties(Side::Right)), "Right chart properties…", "Pr", Insert, "Chart"),
+        cmd(Chart(ChartAction::SideBySide), "Put with the chart below, side by side", "2c", Insert, "Chart"),
+        cmd(Chart(ChartAction::Split), "Split two-column row", "1c", Insert, "Chart"),
+        cmd(PageSetup, "Page setup…", "Pg", Layout, "Page"),
+    ]);
+    for (name, action) in crate::table_style::MENU_ITEMS {
+        if let Some(a) = action {
+            v.push(cmd(Table(a), name, "Tb", Layout, "Table"));
+        }
+    }
+    v.extend([
+        cmd(NumberFormat, "Number format…", "0.0", Layout, "Table"),
+        cmd(TableStyle, "Table style…", "St", Layout, "Table"),
+        cmd(TableProperties, "Table properties…", "Tp", Layout, "Table"),
+        cmd(InsertField, "Field from selected cell", "[]", References, "Fields"),
+        cmd(ShowFormulas, "Show formulas", "fx", References, "Formulas"),
+        cmd(ZoomIn, "Zoom in", "+", View, "Zoom"),
+        cmd(ZoomOut, "Zoom out", "-", View, "Zoom"),
+        cmd(ZoomReset, "Actual size (100%)", "1:1", View, "Zoom"),
+    ]);
+    v
+}
+
+/// The registered command for an action, if any.
+pub fn find(action: Action) -> Option<Cmd> {
+    all().into_iter().find(|c| c.action == action)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_command_once_with_a_name() {
+        let v = all();
+        for (i, c) in v.iter().enumerate() {
+            assert!(!c.name.is_empty());
+            assert!(v[i + 1..].iter().all(|d| d.action != c.action), "{} registered twice", c.name);
+            assert!(v[i + 1..].iter().all(|d| d.name != c.name), "name {} used twice", c.name);
+        }
+    }
+
+    #[test]
+    fn disabled_without_a_document_position() {
+        let s = State::default();
+        assert!(!s.enabled(Action::Bold));
+        assert!(!s.enabled(Action::Table(crate::grid::TableAction::DeleteRows)));
+        assert!(s.enabled(Action::Open));
+    }
+}

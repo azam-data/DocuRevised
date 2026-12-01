@@ -172,6 +172,7 @@ pub struct LedgerApp {
     last_title: String,
     pub preview: crate::preview::Preview,
     pub(crate) autosave: Option<crate::autosave::Autosave>,
+    pub(crate) ribbon: crate::ribbon::Ribbon,
 }
 
 impl LedgerApp {
@@ -186,6 +187,7 @@ impl LedgerApp {
             last_title: String::new(),
             preview: Default::default(),
             autosave: None,
+            ribbon: Default::default(),
         }
     }
 
@@ -203,8 +205,12 @@ impl LedgerApp {
         let mut actions = self.shortcuts(&ctx);
         self.handle_close_request(&ctx);
 
-        egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui, &mut actions));
-        egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui, &mut actions));
+        if self.preview.page_mode() {
+            egui::Panel::top("ribbon").show(ui, |ui| self.ribbon(ui, &mut actions));
+        } else {
+            egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui, &mut actions));
+            egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui, &mut actions));
+        }
         egui::Panel::top("formula_bar").show(ui, |ui| crate::formula_bar::show(ui, &mut self.session, &mut self.editor));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         self.preview.update(&ctx, &self.session);

@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-12-01 · P8-S9 Ribbon shell and command registry
+
+Result: in page mode the menu bar and toolbar give way to a ribbon: Quick Access Toolbar (Save, Undo, Redo), tabs File (backstage: new, open, sample, recent, save, exports, import, quit), Home, Insert, Layout, References, Review, View, and a minimise button (a clicked tab peeks open until something runs). `commands.rs` registers every command once (action, name, icon, tab, group) with one `State::enabled` check; the ribbon reads it. Groups collapse to icon buttons below 1000 px and keep their accessible names. The classic block column keeps the old menus.
+
+| Item | Result |
+| --- | --- |
+| Tabs show their groups; backstage lists file and export commands; minimise and expand; narrow window keeps names; Undo follows history (`tests/ribbon.rs`) | pass |
+| Registry: each action and name once; disabled without a position (`commands.rs` unit tests) | pass |
+| Windows look, real narrow-window collapse by eye | not run; owner |
+
+Findings: the font set has no symbol glyphs and egui panics on a missing glyph, so icons are short Latin text. The classic menus still carry their own enabled checks (they go with the classic column); bold/italic buttons do not show their on-state yet.
+
 ## 2026-12-01 · P8-S8 Objects on the page; the page becomes the editor
 
 Result: the app starts in page mode: the pages fill the window, the Outline (headings, click to go, drag one onto another to move its section) sits on the left, and the block column is gone (View > Classic block column brings it back). Commands (insert table, chart, page break, styles, undo) act at the page caret. Charts: click selects (shaded), the side handles change the width (one undo step), a drag moves the chart; tables are shaded when selected whole; page breaks show as a dotted "Page break" line. Zoom: Fit width, Two pages (pages side by side), 100%. Leftovers done: Up/Down from text into a table's cells, the page scrolls to the caret or cell the keys moved to, a press-and-drag right after a click selects by words, Ctrl+Up/Down by paragraph, Page Up/Down.
