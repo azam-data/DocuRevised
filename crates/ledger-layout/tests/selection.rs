@@ -96,3 +96,19 @@ fn glyphs_of_tables_are_not_text() {
         assert!(l.glyphs(p).iter().all(|g| !tables.contains(&g.block)));
     }
 }
+
+#[test]
+fn line_edges_are_the_ends_of_the_line_the_caret_is_on() {
+    let doc = long_doc(1);
+    let l = layout(&doc);
+    let b = doc.blocks[0].id.0;
+    let lines: Vec<_> = l.text_lines(0).into_iter().filter(|x| x.block == b).collect();
+    assert!(lines.len() > 3);
+    // A caret in the middle of the second line.
+    let mid = (lines[1].from + lines[1].to) / 2;
+    assert_eq!(l.line_edge(b, mid, false), Some(lines[1].from));
+    assert_eq!(l.line_edge(b, mid, true), Some(lines[1].to));
+    assert_eq!(l.line_edge(b, 0, false), Some(0));
+    // The caret at the start of the third line belongs to the third line.
+    assert_eq!(l.line_edge(b, lines[2].from, true), Some(lines[2].to));
+}

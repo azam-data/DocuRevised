@@ -28,6 +28,15 @@ pub enum Key {
     /// Up and down need the layout: see `page_select`.
     Up,
     Down,
+    /// Ctrl+arrows, Home, End, Ctrl+Home, Ctrl+End, Ctrl+Backspace, Ctrl+Delete (P8-S7): see `page_select`.
+    WordLeft,
+    WordRight,
+    LineStart,
+    LineEnd,
+    DocStart,
+    DocEnd,
+    WordBackspace,
+    WordDelete,
 }
 
 impl PageCaret {
@@ -107,7 +116,8 @@ pub fn apply_range(session: &mut Session, at: PageCaret, key: &Key) -> Option<Do
                 None => Some(caret(at)),
             }
         }
-        Key::Up | Key::Down => Some(caret(at)),
+        // Moves that need the layout or the document are done by `page_select`.
+        _ => Some(caret(at)),
     }
 }
 

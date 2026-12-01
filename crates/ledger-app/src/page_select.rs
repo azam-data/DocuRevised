@@ -7,6 +7,7 @@
 use ledger_model::{DocPos, DocRange, Document, block_len, clamp};
 
 use crate::page_edit::{self, Key, PageCaret};
+use crate::page_words;
 use crate::rich::FIELD_CHAR;
 use crate::session::Session;
 
@@ -41,15 +42,27 @@ pub fn select_all(doc: &Document) -> Option<DocRange> {
     Some(DocRange::new(DocPos::new(first.id, 0), ledger_model::end_of(doc, last)))
 }
 
-/// What a key does to the selection `sel`. `shift` extends it. `vertical`
-/// gives the place a line up (`true`) or down from a position, from the layout.
-/// Returns the new selection; `None` when there is nowhere for it to be.
+/// What the page's layout is asked about a position (it needs the lines).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Probe {
+    /// One line up or down, keeping the column.
+    Up,
+    Down,
+    /// The start or end of the line (Home, End).
+    LineStart,
+    LineEnd,
+}
+
+/// What a key does to the selection `sel`. `shift` extends it. `layout`
+/// answers questions that need the lines: where a line up or down is, where
+/// the current line starts and ends. Returns the new selection; `None` when
+/// there is nowhere for it to be.
 pub fn press(
     session: &mut Session,
     sel: DocRange,
     key: &Key,
     shift: bool,
-    vertical: &mut dyn FnMut(DocPos, bool) -> Option<DocPos>,
+    layout: &mut dyn FnMut(DocPos, Probe) -> Option<DocPos>,
 ) -> Option<DocRange> {
     let sel = DocRange::new(clamp(&session.doc, sel.anchor)?, clamp(&session.doc, sel.focus)?);
     match key {
@@ -94,11 +107,49 @@ pub fn press(
             }
             Some(sel)
         }
+        Key::WordBackspace | Key::WordDelete => {
+            let forward = *key == Key::WordDelete;
+            if sel.is_collapsed() && is_text(session, sel.focus) {
+                let to = page_words::move_word(session, sel.focus, forward).filter(|p| is_text(session, *p));
+                if let Some(to) = to {
+                    let at = session.delete_range(DocRange::new(sel.focus, to))?;
+                    return Some(DocRange::caret(at));
+                }
+            }
+            let plain = if forward { Key::Delete } else { Key::Backspace };
+            press(session, sel, &plain, shift, layout)
+        }
+        Key::WordLeft | Key::WordRight => {
+            session.end_typing();
+            let to = page_words::move_word(session, sel.focus, *key == Key::WordRight).unwrap_or(sel.focus);
+            Some(moved(sel, to, shift))
+        }
+        Key::LineStart | Key::LineEnd => {
+            session.end_typing();
+            let end = *key == Key::LineEnd;
+            let to = if is_text(session, sel.focus) { layout(sel.focus, if end { Probe::LineEnd } else { Probe::LineStart }) } else { None };
+            let mut to = to.unwrap_or(sel.focus);
+            // At a wrapped line's end the caret stays before the space the line broke at.
+            if end && to.offset > 0 && to.offset > sel.focus.offset && session.text_block(to.block).is_some_and(|t| t.text.text.chars().nth(to.offset - 1) == Some(' ')) {
+                to.offset -= 1;
+            }
+            Some(moved(sel, to, shift))
+        }
+        Key::DocStart | Key::DocEnd => {
+            session.end_typing();
+            let doc = &session.doc;
+            let to = if *key == Key::DocStart {
+                doc.blocks.first().map(|b| DocPos::new(b.id, 0))
+            } else {
+                doc.blocks.len().checked_sub(1).map(|i| ledger_model::end_of(doc, i))
+            };
+            Some(moved(sel, to.unwrap_or(sel.focus), shift))
+        }
         Key::Up | Key::Down => {
             session.end_typing();
             let up = *key == Key::Up;
             // From beside a table, or onto one: on to the nearest text that way.
-            let to = if is_text(session, sel.focus) { vertical(sel.focus, up) } else { nearest_text(&session.doc, session, sel.focus, !up) };
+            let to = if is_text(session, sel.focus) { layout(sel.focus, if up { Probe::Up } else { Probe::Down }) } else { nearest_text(&session.doc, session, sel.focus, !up) };
             let to = to.and_then(|p| if is_text(session, p) { Some(p) } else { nearest_text(&session.doc, session, p, !up) });
             match (to, shift) {
                 (Some(p), true) => Some(DocRange::new(sel.anchor, p)),
@@ -112,6 +163,11 @@ pub fn press(
             }
         }
     }
+}
+
+/// The selection after the focus moved to `to`: extended with Shift, else a caret.
+fn moved(sel: DocRange, to: DocPos, shift: bool) -> DocRange {
+    if shift { DocRange::new(sel.anchor, to) } else { DocRange::caret(to) }
 }
 
 /// The first place in text from `pos` on (or back), `pos` itself excluded.
@@ -164,7 +220,7 @@ mod tests {
         s.text_block(s.doc.blocks[i].id).unwrap().text.text
     }
 
-    fn no_lines(_: DocPos, _: bool) -> Option<DocPos> {
+    fn no_lines(_: DocPos, _: Probe) -> Option<DocPos> {
         None
     }
 
@@ -208,7 +264,7 @@ mod tests {
     fn up_and_down_use_the_layout_and_stop_at_the_edges() {
         let mut s = session(&["one", "two"]);
         let (a, b) = (s.doc.blocks[0].id, s.doc.blocks[1].id);
-        let mut lines = |p: DocPos, up: bool| match (p.block == a, up) {
+        let mut lines = |p: DocPos, probe: Probe| match (p.block == a, probe == Probe::Up) {
             (true, false) => Some(DocPos::new(b, p.offset)),
             (false, true) => Some(DocPos::new(a, p.offset)),
             _ => None,
@@ -256,5 +312,42 @@ mod tests {
         assert_eq!(step(&s.doc, DocPos::new(table, 1), true).unwrap(), pos(&s, 2, 0));
         assert_eq!(step(&s.doc, pos(&s, 2, 0), false).unwrap(), DocPos::new(table, 1));
         assert!(select_all(&s.doc).is_some());
+    }
+
+    #[test]
+    fn word_keys_cross_paragraphs_and_ctrl_backspace_deletes_a_word() {
+        let mut s = session(&["net profit", "after tax"]);
+        let end = DocRange::caret(pos(&s, 0, 10));
+        let sel = press(&mut s, end, &Key::WordRight, false, &mut no_lines).unwrap();
+        assert_eq!(sel, DocRange::caret(pos(&s, 1, 0)), "from a paragraph end to the next paragraph");
+        let sel = press(&mut s, sel, &Key::WordRight, true, &mut no_lines).unwrap();
+        assert_eq!(sel, DocRange::new(pos(&s, 1, 0), pos(&s, 1, 6)), "Shift extends by a word");
+        let at = DocRange::caret(pos(&s, 0, 10));
+        let sel = press(&mut s, at, &Key::WordBackspace, false, &mut no_lines).unwrap();
+        assert_eq!(text(&s, 0), "net ");
+        assert_eq!(sel, DocRange::caret(pos(&s, 0, 4)));
+        let at = DocRange::caret(pos(&s, 0, 0));
+        let sel = press(&mut s, at, &Key::WordDelete, false, &mut no_lines).unwrap();
+        assert_eq!(text(&s, 0), "");
+        assert_eq!(sel, DocRange::caret(pos(&s, 0, 0)));
+        assert!(s.undo(), "a word delete is an undo step of its own");
+        assert_eq!(text(&s, 0), "net ");
+    }
+
+    #[test]
+    fn home_end_use_the_layout_and_stay_before_the_space_a_line_broke_at() {
+        let mut s = session(&["one two three"]);
+        let b = s.doc.blocks[0].id;
+        // A layout whose first line is "one two " (characters 0..8).
+        let mut lines = |p: DocPos, probe: Probe| match probe {
+            Probe::LineStart => Some(DocPos::new(p.block, 0)),
+            Probe::LineEnd => Some(DocPos::new(p.block, 8)),
+            _ => None,
+        };
+        let start = DocRange::caret(DocPos::new(b, 2));
+        assert_eq!(press(&mut s, start, &Key::LineEnd, false, &mut lines), Some(DocRange::caret(DocPos::new(b, 7))));
+        assert_eq!(press(&mut s, start, &Key::LineStart, true, &mut lines), Some(DocRange::new(DocPos::new(b, 2), DocPos::new(b, 0))));
+        assert_eq!(press(&mut s, start, &Key::DocEnd, false, &mut lines), Some(DocRange::caret(DocPos::new(b, 13))));
+        assert_eq!(press(&mut s, DocRange::caret(DocPos::new(b, 5)), &Key::DocStart, true, &mut lines), Some(DocRange::new(DocPos::new(b, 5), DocPos::new(b, 0))));
     }
 }

@@ -11,13 +11,41 @@ use ledger_model::{BlockId, DocPos, DocRange};
 
 use super::{Preview, Win, go_to_block, page_of};
 use crate::doc_view::{EditorState, Op};
-use crate::page_input;
+use crate::page_input::{self, Input};
+use crate::page_select::Probe;
 use crate::page_table::{self, After};
+use crate::{page_drop, page_words};
 use crate::session::Session;
 
 /// The egui id of the widget over all pages that holds the keyboard.
 pub(crate) fn view_id() -> egui::Id {
     egui::Id::unique("ledger-page-view")
+}
+
+/// Selected text being dragged to another place: the selection and where it
+/// would land now.
+#[derive(Clone, Copy)]
+pub(super) struct TextDrag {
+    range: DocRange,
+    pub(super) at: Option<DocPos>,
+}
+
+/// While a drag is held at the top or bottom edge of the view, scroll that way,
+/// faster the further out the pointer is. Call from inside the scroll area.
+pub(super) fn auto_scroll(ui: &Ui) {
+    const EDGE: f32 = 28.0;
+    let Some(p) = ui.ctx().pointer_latest_pos() else { return };
+    let clip = ui.clip_rect();
+    let dy = if p.y < clip.top() + EDGE {
+        clip.top() + EDGE - p.y
+    } else if p.y > clip.bottom() - EDGE {
+        clip.bottom() - EDGE - p.y
+    } else {
+        return;
+    };
+    let dt = ui.input(|i| i.stable_dt).min(0.1);
+    ui.scroll_with_delta(egui::vec2(0.0, dy.clamp(-100.0, 100.0) * 10.0 * dt));
+    ui.ctx().request_repaint();
 }
 
 impl Preview {
@@ -58,12 +86,32 @@ impl Preview {
             self.pending = None;
         }
         let mut ops: Vec<Op> = Vec::new();
+        if resp.drag_stopped()
+            && let Some(d) = self.drop.take()
+        {
+            let copy = ui.input(|i| i.modifiers.command);
+            if let Some(to) = d.at
+                && let Some(r) = page_drop::drop_text(session, d.range, to, copy)
+            {
+                self.sel = Some(r);
+                self.goal_x = None;
+            }
+        }
         if resp.drag_started() {
             let origin = ui.input(|i| i.pointer.press_origin());
             match origin.and_then(at) {
                 Some((d, Hit::Cell { block, row, col })) => {
                     self.cell_drag = true;
                     self.press_cell(ui, session, ed, BlockId(block), (row, col), d, shift, &mut ops);
+                }
+                // A press on selected text picks it up to move it.
+                Some((_, hit @ Hit::Text { .. }))
+                    if !shift && self.sel.is_some_and(|s| page_drop::contains(&session.doc, s, self.pos_of(session, hit))) =>
+                {
+                    self.cell_drag = false;
+                    resp.request_focus();
+                    session.end_typing();
+                    self.drop = self.sel.map(|range| TextDrag { range, at: None });
                 }
                 Some((_, hit)) => {
                     self.cell_drag = false;
@@ -83,6 +131,12 @@ impl Preview {
             match (self.cells, resp.interact_pointer_pos().and_then(at)) {
                 (Some(f), Some((_, Hit::Cell { block, row, col }))) if self.cell_drag && f.block.0 == block => {
                     page_table::drag_to(session, ed, f.block, (row, col));
+                }
+                (_, Some((_, hit))) if self.drop.is_some() => {
+                    let at = self.pos_of(session, hit);
+                    if let Some(d) = self.drop.as_mut() {
+                        d.at = Some(at);
+                    }
                 }
                 (_, Some((_, hit))) if !self.cell_drag => {
                     if let Some(s) = self.sel {
@@ -104,10 +158,20 @@ impl Preview {
                 hit => {
                     self.leave_cells(ed, &mut ops);
                     resp.request_focus();
-                    self.click(session, ed, hit, shift);
+                    let count = if resp.triple_clicked() { 3 } else if resp.double_clicked() { 2 } else { 1 };
+                    self.click(session, ed, hit, shift, count);
                 }
             }
         }
+        // A right click outside the selection moves the caret there first.
+        if resp.secondary_clicked()
+            && let Some((_, hit @ Hit::Text { .. })) = resp.interact_pointer_pos().and_then(at)
+            && !self.sel.is_some_and(|s| page_drop::contains(&session.doc, s, self.pos_of(session, hit)))
+        {
+            self.leave_cells(ed, &mut ops);
+            self.click(session, ed, hit, false, 1);
+        }
+        self.context_menu(resp);
         if resp.has_focus() {
             if self.cells.is_some() {
                 self.cell_keys(ui, session, ed, &mut ops);
@@ -119,6 +183,31 @@ impl Preview {
         if resp.clicked() || resp.drag_started() {
             self.active = Some(ed.current);
         }
+    }
+
+    /// The right-click menu on the page: Cut, Copy, Paste, Select all. The
+    /// commands run with the next keys, so they act on the page selection.
+    fn context_menu(&mut self, resp: &Response) {
+        let has_sel = self.cells.is_none() && self.sel.is_some_and(|s| !s.is_collapsed());
+        let on_text = self.cells.is_none() && self.sel.is_some();
+        resp.context_menu(|ui| {
+            let mut run = |ui: &mut Ui, label: &str, enabled: bool, input: Option<Input>| {
+                if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                    match input {
+                        Some(i) => self.queued.push(i),
+                        None => ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste),
+                    }
+                    ui.memory_mut(|m| m.request_focus(view_id()));
+                    ui.ctx().request_repaint();
+                    ui.close();
+                }
+            };
+            run(ui, "Cut", has_sel, Some(Input::Cut));
+            run(ui, "Copy", has_sel, Some(Input::Copy));
+            run(ui, "Paste", on_text, None);
+            ui.separator();
+            run(ui, "Select all", true, Some(Input::SelectAll));
+        });
     }
 
     /// A press on a cell: select it, or point at it while a formula is typed.
@@ -184,7 +273,8 @@ impl Preview {
         }
     }
 
-    fn click(&mut self, session: &mut Session, ed: &mut EditorState, hit: Hit, shift: bool) {
+    /// A click on the page; `count` 2 selects the word, 3 the paragraph.
+    fn click(&mut self, session: &mut Session, ed: &mut EditorState, hit: Hit, shift: bool, count: u8) {
         session.end_typing();
         self.goal_x = None;
         if shift && let Some(s) = self.sel {
@@ -194,7 +284,16 @@ impl Preview {
         match hit {
             Hit::Text { block, offset } => {
                 let block = BlockId(block);
-                self.sel = Some(DocRange::caret(DocPos::new(block, offset)));
+                let at = DocPos::new(block, offset);
+                self.sel = Some(DocRange::caret(at));
+                let more = match count {
+                    3.. => page_words::select_block(session, at),
+                    2 => page_words::select_word(session, at),
+                    _ => None,
+                };
+                if more.is_some() {
+                    self.sel = more;
+                }
                 self.last_jump = Some(block);
                 ed.scroll_to = Some(block);
                 if let (Some(w), Some(src)) = (&self.workers, &self.source) {
@@ -216,14 +315,22 @@ impl Preview {
                 m.set_focus_lock_filter(id, egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() })
             });
         }
-        let inputs = page_input::read(ui);
+        let mut inputs = std::mem::take(&mut self.queued);
+        inputs.extend(page_input::read(ui));
         if inputs.is_empty() {
             return;
         }
         let mut goal = self.goal_x;
         let mut keep_goal = false;
         // Up and down through the full layout: the window only covers pages near the last edit.
-        let mut vertical = |p: DocPos, up: bool| -> Option<DocPos> {
+        let mut vertical = |p: DocPos, probe: Probe| -> Option<DocPos> {
+            let up = match probe {
+                Probe::LineStart | Probe::LineEnd => {
+                    return full.line_edge(p.block.0, p.offset, probe == Probe::LineEnd).map(|o| DocPos::new(p.block, o));
+                }
+                Probe::Up => true,
+                Probe::Down => false,
+            };
             let b = full.caret(p.block.0, p.offset)?;
             let x = *goal.get_or_insert(b.x);
             match full.vertical(p.block.0, p.offset, up, x)? {

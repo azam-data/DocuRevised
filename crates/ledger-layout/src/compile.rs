@@ -485,6 +485,16 @@ impl Layout {
         }
     }
 
+    /// The first (`end` false) or last character offset of the line the caret
+    /// before `offset` of `block` is on (Home and End, P8-S7).
+    pub fn line_edge(&self, block: u64, offset: usize, end: bool) -> Option<usize> {
+        let b = self.caret(block, offset)?;
+        self.text_lines(b.page)
+            .into_iter()
+            .find(|l| l.block == block && (l.top - b.top).abs() < 0.5 && l.from <= offset && offset <= l.to)
+            .map(|l| if end { l.to } else { l.from })
+    }
+
     /// The PDF of this layout.
     pub fn pdf(&self) -> Result<Vec<u8>, Vec<String>> {
         typst_pdf::pdf(&self.doc, &typst_pdf::PdfOptions::default())

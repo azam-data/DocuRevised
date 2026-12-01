@@ -10,7 +10,7 @@ use ledger_model::{BlockId, DocPos, DocRange};
 use crate::clipboard::{self, Clipboard};
 use crate::page_edit::Key;
 use crate::page_format::Pending;
-use crate::page_select;
+use crate::page_select::{self, Probe};
 use crate::session::Session;
 
 /// One thing the user did on the page with the keyboard.
@@ -20,6 +20,8 @@ pub enum Input {
     Copy,
     Cut,
     Paste(String),
+    /// Ctrl+A.
+    SelectAll,
     /// The text an input method is composing, not yet part of the document (P8-S5).
     Preedit(String),
     /// The input method's final text.
@@ -40,15 +42,28 @@ pub fn read(ui: &Ui) -> Vec<Input> {
                     egui::Event::Paste(s) => Some(Input::Paste(s.clone())),
                     egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) => Some(Input::Preedit(text.clone())),
                     egui::Event::Ime(egui::ImeEvent::Commit(text)) => Some(Input::Commit(text.clone())),
+                    egui::Event::Key { key: egui::Key::A, pressed: true, modifiers, .. } if modifiers.command && !modifiers.alt => {
+                        Some(Input::SelectAll)
+                    }
                     egui::Event::Key { key: k, pressed: true, modifiers, .. } => {
+                        // Ctrl (Cmd on a Mac) or Alt jump by word; Ctrl alone by document.
+                        let word = modifiers.command || modifiers.alt;
                         let key = match k {
                             egui::Key::Enter => Key::Insert("\n".into()),
+                            egui::Key::Backspace if word => Key::WordBackspace,
                             egui::Key::Backspace => Key::Backspace,
+                            egui::Key::Delete if word => Key::WordDelete,
                             egui::Key::Delete => Key::Delete,
+                            egui::Key::ArrowLeft if word => Key::WordLeft,
                             egui::Key::ArrowLeft => Key::Left,
+                            egui::Key::ArrowRight if word => Key::WordRight,
                             egui::Key::ArrowRight => Key::Right,
                             egui::Key::ArrowUp => Key::Up,
                             egui::Key::ArrowDown => Key::Down,
+                            egui::Key::Home if modifiers.command => Key::DocStart,
+                            egui::Key::Home => Key::LineStart,
+                            egui::Key::End if modifiers.command => Key::DocEnd,
+                            egui::Key::End => Key::LineEnd,
                             _ => return None,
                         };
                         Some(Input::Key { key, shift: modifiers.shift })
@@ -72,7 +87,7 @@ pub fn apply(
     board: &mut Clipboard,
     mut sel: DocRange,
     inputs: Vec<Input>,
-    vertical: &mut dyn FnMut(DocPos, bool) -> Option<DocPos>,
+    vertical: &mut dyn FnMut(DocPos, Probe) -> Option<DocPos>,
     keep_goal: &mut bool,
     pending: &mut Option<Pending>,
     preedit: &mut String,
@@ -108,6 +123,10 @@ pub fn apply(
                 page_select::press(session, sel, &key, false, vertical)?
             }
             Input::Key { key, shift } => page_select::press(session, sel, &key, shift, vertical)?,
+            Input::SelectAll => {
+                session.end_typing();
+                page_select::select_all(&session.doc).unwrap_or(sel)
+            }
             Input::Copy | Input::Cut => {
                 if let Some((frag, copied)) = clipboard::copy(session, sel) {
                     ui.ctx().copy_text(copied.plain.clone());
