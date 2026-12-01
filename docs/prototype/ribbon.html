@@ -474,7 +474,7 @@ pre.txt{margin:0;background:var(--chrome-2);border:1px solid var(--line);border-
           <div class="tblwrap"><div data-table="gap"></div></div>
           <div class="s-note">Source: ALM system extract, mapped by row label (data link: <span class="fld" contenteditable="false">ALM_*.xlsx ▸ Gap</span>).</div>
           <i class="rt abs" style="top:236px">P12-S3 data refresh link</i>
-          <div class="npstrip" id="tbxStrip" role="button" tabindex="0" title="Open in Data view"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H4v-7h16v7h-2M7 14h10v7H7z"/><path d="M3 3l18 18"/></svg><span class="lbl">TB extract · data table · not printed</span><span class="open">Open in Data view ›</span></div>
+          <div class="npstrip" id="tbxStrip" role="button" tabindex="0" title="Open in Data view"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H4v-7h16v7h-2M7 14h10v7H7z"/><path d="M3 3l18 18"/></svg><span class="lbl">TB extract · data table · not printed</span><span class="open">Open in Data view ›</span><i class="rt">P11-S9</i></div>
           <div class="figure" id="fig1">
             <div class="s-caption" style="justify-content:center"><span>Chart 1: Inflow, outflow and net gap</span></div>
             <div class="chartwrap" id="chart1"></div>
@@ -1061,7 +1061,7 @@ const RIBBON={
   G('Auditing','P11-S5',L('Trace','trace','rtab:trace')+L('Show<br>formulas','showf','formulas','fxBtn')+L('Problems','problems','ltab:problems'))],
  Data:[
   G('Refresh','P12-S3',L('Refresh<br>all','refresh',T('Refreshed 3 linked tables from this month\'s workbooks as one undo step'))+col(S('Data links','link','rtab:table'),S('Last refresh','date',T('Last refreshed 29-Nov-2026 from TB_2026-10.xlsx'))))
-  +G('Data tables','NEW',`<button class="rb L" data-viewbtn="data" title="Data view">${ic('table')}<span>Data<br>view</span></button>`+col(S('New data table','ctable',T('New data table: link an Excel sheet or CSV, or paste data')),S('Show in print','pdf',T('Open Data view and use the Show in print switch'))))
+  +G('Data tables','P11-S10 P12-S7',`<button class="rb L" data-viewbtn="data" title="Data view">${ic('table')}<span>Data<br>view</span></button>`+col(S('New data table','ctable',T('New data table: link an Excel sheet or CSV, or paste data')),S('Show in print','pdf',T('Open Data view and use the Show in print switch'))))
   +G('Monthly cycle','P9-S7',L('New<br>period','roll',T('New period: November 2026 file from this one'))+L('Compare with<br>last month','compare',T('Compare with Board memo Sep-2026.ldg')))
   +G('Import','P12',col(S('Word document','word',T('Word import with an import report')),S('Excel sheet','excel',T('Excel import: formulas become id references')),S('HTML template <i class="rt new">Proposed</i>','html',T('Import HTML template: CSS read as styles and page layout'))))],
  Review:[
@@ -1069,7 +1069,7 @@ const RIBBON={
   +G('Proofing','P16-S2',L('Spelling','spell',T('Spelling: English (UK) dictionary'))+L('Language','lang',T('Document language: English (UK)')))
   +G('Compare','P9-S7',L('Compare<br>versions','compare',T('Changed values and paragraphs side by side')))],
  View:[
-  G('Views','NEW',`<button class="rb L" data-viewbtn="doc" title="Document">${ic('size')}<span>Document</span></button>`+`<button class="rb L" data-viewbtn="data" title="Data view">${ic('table')}<span>Data<br>view</span></button>`)
+  G('Views','P11-S10',`<button class="rb L" data-viewbtn="doc" title="Document">${ic('size')}<span>Document</span></button>`+`<button class="rb L" data-viewbtn="data" title="Data view">${ic('table')}<span>Data<br>view</span></button>`)
   +G('Zoom','P8-S8',L('Fit<br>width','fitw','zoom:fit')+L('100%','zoomin','zoom:1')+L('Two<br>pages','twop','zoom:.6'))
   +G('Show','',col(S('Outline panel','outline',T('Outline panel on the left')),S('Inspector panel','panel',T('Inspector on the right: Styles, Trace, Table, Page')),S('Roadmap tags','tag',T('Use the check box in the title bar'))))
   +G('Reader view','NEW',L('Text a reader<br>gets from PDF','textview',T('Shows the Markdown-shaped text and the attached report.md')))
@@ -1117,16 +1117,16 @@ function sheetGrid(s){
 function renderDataView(){
  const s=SHEETS.find(x=>x.k===sheet);
  $('#dataview').innerHTML=`<div class="dvbar"><div class="dvsrc"><b>${esc(s.name)}</b> <span class="dvkind">${s.kind}</span>
-   <span class="dvlink">${ic('link')} Linked to <code>${esc(s.src)}</code> · last refresh <b>${esc(s.file)}</b>, ${esc(s.when)}</span></div>
+   <span class="dvlink">${ic('link')} Linked to <code>${esc(s.src)}</code> · last refresh <b>${esc(s.file)}</b>, ${esc(s.when)} <i class="rt">P12-S7</i></span></div>
    <div class="dvact"><button class="btn" data-dvrefresh="1">${ic('refresh')} Refresh</button><button class="btn" data-act="toast:Change source: pick a workbook pattern, sheet, range and how rows are matched">Change source…</button>
-   <label class="sw"><input type="checkbox" id="prnSw" ${s.print?'checked':''}><span class="knob"></span>Show in print</label></div></div>
+   <label class="sw"><input type="checkbox" id="prnSw" ${s.print?'checked':''}><span class="knob"></span>Show in print <i class="rt">P11-S9</i></label></div></div>
    ${s.print?'':`<div class="dvnote">${NOPRN}<span><b>Not printed.</b> This table is kept for calculation only: it never appears in the PDF, Word or LaTeX export, and Excel export puts it on a hidden-by-default sheet. ${esc(s.where)}.</span></div>`}
    ${s.k==='tbx'?`<div class="dvnote warn">${ic('problems')}<span>1 row in the source did not match on the last refresh: <b>2510 Deposit - NRB scheme</b>. Map it to a row in Deposits or mark it ignored.</span></div>`:''}
    <div class="dvgrid">${sheetGrid(s)}</div>`;}
 function renderSheetBar(){
  $('#sheetbar').innerHTML=`<button class="stab doc ${view==='doc'?'on':''}" data-view="doc">${ic('size')}Document</button><span class="ssep"></span>`+
   SHEETS.map(s=>`<button class="stab ${view==='data'&&sheet===s.k?'on':''} ${s.print?'':'np'}" data-sheet="${s.k}" title="${esc(s.kind+(s.print?'':' · not printed'))}">${s.print?'':NOPRN}${esc(s.name)}</button>`).join('')+
-  `<button class="stab add" data-act="toast:New data table: link an Excel sheet or CSV, or paste data">+</button><span class="grow"></span><span class="sbhint">${view==='data'?'Data view':'Sheets'} <i class="rt new">Proposed</i></span>`;}
+  `<button class="stab add" data-act="toast:New data table: link an Excel sheet or CSV, or paste data">+</button><span class="grow"></span><span class="sbhint">${view==='data'?'Data view':'Sheets'} <i class="rt">P11-S10</i></span>`;}
 function setView(v,k){view=v;if(k)sheet=k;$('#canvas').hidden=v!=='doc';$('#dataview').hidden=v==='doc';if(v==='data')renderDataView();renderSheetBar();
  $$('[data-viewbtn]').forEach(b=>b.classList.toggle('on',b.dataset.viewbtn===v));}
 function applyPrint(){SHEETS.filter(s=>s.k in TABLES).forEach(s=>{const w=$(`[data-table="${s.k}"]`);if(w)w.closest('.tblwrap').classList.toggle('noprint',!s.print);});
