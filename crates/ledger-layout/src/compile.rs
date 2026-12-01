@@ -17,7 +17,7 @@ use typst::{Library, LibraryExt, World};
 use typst_kit::fonts::FontStore;
 use typst_layout::PagedDocument;
 
-use crate::hit::{self, CaretBox, Files, Hit};
+use crate::hit::{self, CaretBox, Files, GlyphBox, Hit, LineBox};
 use crate::source::{DocSource, Part};
 use crate::window;
 use ledger_model::PageSetup;
@@ -422,6 +422,62 @@ impl Layout {
         let start = self.blocks.iter().find(|b| b.block == block).map_or(0, |b| b.page);
         let pages = self.doc.pages();
         (start..pages.len()).find_map(|i| hit::caret(&self.files, &pages[i].frame, i, block, offset))
+    }
+
+    /// The glyphs of paragraphs and headings on `page` (P8-S4).
+    pub fn glyphs(&self, page: usize) -> Vec<GlyphBox> {
+        self.doc.pages().get(page).map_or_else(Vec::new, |p| hit::glyph_boxes(&self.files, &p.frame))
+    }
+
+    /// The text of each paragraph and heading on `page`, a box per line.
+    pub fn text_lines(&self, page: usize) -> Vec<LineBox> {
+        hit::lines(self.glyphs(page))
+    }
+
+    /// Where blocks come in the document: compare `(order(block), offset)` to sort positions.
+    pub fn block_order(&self, block: u64) -> Option<usize> {
+        self.parts.iter().position(|p| p.block == block)
+    }
+
+    /// Boxes to shade on `page` for the selection from `start` to `end`
+    /// (block and character offset, in document order): one per line.
+    pub fn selection_boxes(&self, page: usize, start: (u64, usize), end: (u64, usize)) -> Vec<LineBox> {
+        let (Some(sb), Some(eb)) = (self.block_order(start.0), self.block_order(end.0)) else { return vec![] };
+        let order: HashMap<u64, usize> = self.parts.iter().enumerate().map(|(i, p)| (p.block, i)).collect();
+        let inside = |g: &GlyphBox| {
+            let k = (order.get(&g.block).copied().unwrap_or(usize::MAX), g.at);
+            k >= (sb, start.1) && k < (eb, end.1)
+        };
+        hit::lines(self.glyphs(page).into_iter().filter(inside))
+    }
+
+    /// Where the caret goes one line up or down from `offset` in `block`,
+    /// keeping to `goal_x` (points) as near as the line allows. Crosses to the
+    /// next or previous page at its first or last line. `None` at the start or
+    /// end of the document.
+    pub fn vertical(&self, block: u64, offset: usize, up: bool, goal_x: f32) -> Option<Hit> {
+        let b = self.caret(block, offset)?;
+        let same_line = |h: &Option<Hit>| match h {
+            Some(Hit::Text { block, offset }) => self.caret(*block, *offset).is_some_and(|c| c.page == b.page && (c.top - b.top).abs() < 0.5),
+            _ => false,
+        };
+        let y = if up { b.top - 1.5 } else { b.bottom + 1.5 };
+        let here = self.hit(b.page, goal_x, y);
+        if here.is_some() && !same_line(&here) {
+            return here;
+        }
+        // The first or last line on this page: go to the neighbouring page.
+        let mut page = b.page;
+        loop {
+            page = if up { page.checked_sub(1)? } else { page + 1 };
+            if page >= self.page_count() {
+                return None;
+            }
+            let y = if up { self.page_size(page).1 } else { 0.0 };
+            if let Some(h) = self.hit(page, goal_x, y) {
+                return Some(h);
+            }
+        }
     }
 
     /// The PDF of this layout.

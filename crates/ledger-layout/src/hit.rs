@@ -219,6 +219,68 @@ pub(crate) fn caret(files: &Files, frame: &Frame, page: usize, block: u64, offse
     after
 }
 
+/// One glyph of a paragraph or heading on a page: the character it starts at
+/// (a field's glyphs all carry the field's place) and its box in points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GlyphBox {
+    pub block: u64,
+    pub at: usize,
+    pub x0: f32,
+    pub x1: f32,
+    pub top: f32,
+    pub bottom: f32,
+}
+
+/// Every glyph of text blocks on `frame`, in drawing order (P8-S4). Table cells,
+/// captions, headers and footers are left out.
+pub(crate) fn glyph_boxes(files: &Files, frame: &Frame) -> Vec<GlyphBox> {
+    let mut out = Vec::new();
+    for g in items(frame).glyphs {
+        let Some((part, target)) = piece_of(files, g.span) else { continue };
+        let at = match target {
+            Target::Text { start, text } => start + chars_in(text, g.off),
+            Target::Field { at } => *at,
+            Target::Cell { .. } => continue,
+        };
+        out.push(GlyphBox { block: part.block, at, x0: g.x0 as f32, x1: g.x1 as f32, top: g.top as f32, bottom: g.bottom as f32 });
+    }
+    out
+}
+
+/// A line's worth of glyphs of one block: the characters `from..to` it shows
+/// and the box around them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LineBox {
+    pub block: u64,
+    pub from: usize,
+    pub to: usize,
+    pub x0: f32,
+    pub top: f32,
+    pub x1: f32,
+    pub bottom: f32,
+}
+
+/// Join neighbouring glyphs of the same block on the same line.
+pub(crate) fn lines(glyphs: impl IntoIterator<Item = GlyphBox>) -> Vec<LineBox> {
+    let mut out: Vec<LineBox> = Vec::new();
+    for g in glyphs {
+        if let Some(l) = out.last_mut()
+            && l.block == g.block
+            && (l.top - g.top).abs() < 0.5
+            && (l.bottom - g.bottom).abs() < 0.5
+            && g.x0 >= l.x0 - 0.5
+        {
+            l.from = l.from.min(g.at);
+            l.to = l.to.max(g.at + 1);
+            l.x0 = l.x0.min(g.x0);
+            l.x1 = l.x1.max(g.x1);
+            continue;
+        }
+        out.push(LineBox { block: g.block, from: g.at, to: g.at + 1, x0: g.x0, top: g.top, x1: g.x1, bottom: g.bottom });
+    }
+    out
+}
+
 /// Every text run of a frame, one per line.
 pub(crate) fn text_of(frame: &Frame) -> String {
     fn walk(frame: &Frame, out: &mut String) {
