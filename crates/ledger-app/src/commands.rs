@@ -19,10 +19,49 @@ pub enum Tab {
     References,
     Review,
     View,
+    /// Contextual: shown while a table is the selection.
+    TableDesign,
+    TableLayout,
+    /// Contextual: shown while a chart is the selection.
+    ChartDesign,
+    ChartFormat,
 }
 
 impl Tab {
     pub const ALL: [Tab; 7] = [Tab::File, Tab::Home, Tab::Insert, Tab::Layout, Tab::References, Tab::Review, Tab::View];
+
+    /// The permanent tabs plus the contextual ones the selection calls for.
+    pub fn shown(state: &State) -> Vec<Tab> {
+        let mut v = Tab::ALL.to_vec();
+        if state.on_table || state.in_grid {
+            v.extend([Tab::TableDesign, Tab::TableLayout]);
+        }
+        if state.on_chart || state.on_columns {
+            v.extend([Tab::ChartDesign, Tab::ChartFormat]);
+        }
+        v
+    }
+
+    pub fn contextual(self) -> bool {
+        !Tab::ALL.contains(&self)
+    }
+
+    /// The key that follows Alt for this tab.
+    pub fn key_tip(self) -> char {
+        match self {
+            Tab::File => 'F',
+            Tab::Home => 'H',
+            Tab::Insert => 'N',
+            Tab::Layout => 'P',
+            Tab::References => 'S',
+            Tab::Review => 'R',
+            Tab::View => 'W',
+            Tab::TableDesign => 'D',
+            Tab::TableLayout => 'L',
+            Tab::ChartDesign => 'C',
+            Tab::ChartFormat => 'O',
+        }
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -33,6 +72,10 @@ impl Tab {
             Tab::References => "References",
             Tab::Review => "Review",
             Tab::View => "View",
+            Tab::TableDesign => "Table Design",
+            Tab::TableLayout => "Table Layout",
+            Tab::ChartDesign => "Chart Design",
+            Tab::ChartFormat => "Chart Format",
         }
     }
 }
@@ -69,6 +112,18 @@ pub struct State {
 }
 
 impl LedgerApp {
+    pub fn ribbon_keytips(&self) -> crate::ribbon::KeyTips {
+        self.ribbon.keytips
+    }
+
+    pub fn ribbon_search(&self) -> &str {
+        &self.ribbon.search
+    }
+
+    pub fn start_key_tips(&mut self) {
+        self.ribbon.keytips = crate::ribbon::KeyTips::Tabs;
+    }
+
     pub fn ribbon_tab(&self) -> Tab {
         self.ribbon.tab
     }
@@ -152,22 +207,22 @@ pub fn all() -> Vec<Cmd> {
         cmd(PageBreak, "Page break", "Br", Insert, "Blocks"),
         cmd(InsertTable, "Table…", "Tb", Insert, "Table"),
         cmd(Chart(ChartAction::Insert), "Chart from selected cells…", "Ch", Insert, "Chart"),
-        cmd(Chart(ChartAction::Properties(Side::Only)), "Chart properties…", "Pr", Insert, "Chart"),
-        cmd(Chart(ChartAction::Properties(Side::Left)), "Left chart properties…", "Pr", Insert, "Chart"),
-        cmd(Chart(ChartAction::Properties(Side::Right)), "Right chart properties…", "Pr", Insert, "Chart"),
-        cmd(Chart(ChartAction::SideBySide), "Put with the chart below, side by side", "2c", Insert, "Chart"),
-        cmd(Chart(ChartAction::Split), "Split two-column row", "1c", Insert, "Chart"),
+        cmd(Chart(ChartAction::Properties(Side::Only)), "Chart properties…", "Pr", ChartDesign, "Chart"),
+        cmd(Chart(ChartAction::Properties(Side::Left)), "Left chart properties…", "Pr", ChartDesign, "Chart"),
+        cmd(Chart(ChartAction::Properties(Side::Right)), "Right chart properties…", "Pr", ChartDesign, "Chart"),
+        cmd(Chart(ChartAction::SideBySide), "Put with the chart below, side by side", "2c", ChartFormat, "Arrange"),
+        cmd(Chart(ChartAction::Split), "Split two-column row", "1c", ChartFormat, "Arrange"),
         cmd(PageSetup, "Page setup…", "Pg", Layout, "Page"),
     ]);
     for (name, action) in crate::table_style::MENU_ITEMS {
         if let Some(a) = action {
-            v.push(cmd(Table(a), name, "Tb", Layout, "Table"));
+            v.push(cmd(Table(a), name, "Tb", TableLayout, table_group(a)));
         }
     }
     v.extend([
-        cmd(NumberFormat, "Number format…", "0.0", Layout, "Table"),
-        cmd(TableStyle, "Table style…", "St", Layout, "Table"),
-        cmd(TableProperties, "Table properties…", "Tp", Layout, "Table"),
+        cmd(NumberFormat, "Number format…", "0.0", TableDesign, "Format"),
+        cmd(TableStyle, "Table style…", "St", TableDesign, "Format"),
+        cmd(TableProperties, "Table properties…", "Tp", TableDesign, "Format"),
         cmd(InsertField, "Field from selected cell", "[]", References, "Fields"),
         cmd(ShowFormulas, "Show formulas", "fx", References, "Formulas"),
         cmd(ZoomIn, "Zoom in", "+", View, "Zoom"),
@@ -175,6 +230,66 @@ pub fn all() -> Vec<Cmd> {
         cmd(ZoomReset, "Actual size (100%)", "1:1", View, "Zoom"),
     ]);
     v
+}
+
+fn table_group(a: crate::grid::TableAction) -> &'static str {
+    use crate::grid::TableAction::*;
+    match a {
+        InsertRowAbove | InsertRowBelow | InsertColumnLeft | InsertColumnRight | DeleteRows | DeleteColumns => "Rows and columns",
+        MoveRowsUp | MoveRowsDown | MoveColumnsLeft | MoveColumnsRight => "Move",
+        MergeCells | UnmergeCells => "Merge",
+        _ => "Alignment and width",
+    }
+}
+
+/// Fuzzy search over the registry: the letters of `query` in order inside the
+/// name (or the tab's name), earlier and tighter matches first.
+pub fn search(query: &str, state: &State) -> Vec<Cmd> {
+    let q: Vec<char> = query.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
+    if q.is_empty() {
+        return vec![];
+    }
+    let mut hits: Vec<(i32, Cmd)> = all()
+        .into_iter()
+        .filter_map(|c| {
+            let hay: Vec<char> = c.name.to_lowercase().chars().collect();
+            let (mut at, mut score, mut last) = (0usize, 0i32, None::<usize>);
+            for ch in &q {
+                let i = hay[at..].iter().position(|h| h == ch)? + at;
+                score += match last {
+                    Some(l) if i == l + 1 => 0,
+                    Some(l) => (i - l) as i32,
+                    None => i as i32 * 2,
+                };
+                last = Some(i);
+                at = i + 1;
+            }
+            let word_start = hay.windows(2).any(|w| w[0] == ' ' && w[1] == q[0]) || hay[0] == q[0];
+            Some((score - word_start as i32 * 3 + if state.enabled(c.action) { 0 } else { 100 }, c))
+        })
+        .collect();
+    hits.sort_by_key(|(s, _)| *s);
+    hits.into_iter().map(|(_, c)| c).collect()
+}
+
+/// Key tips for the buttons of a tab: a unique letter (or digit) each.
+pub fn key_tips(cmds: &[Cmd]) -> Vec<(char, Action)> {
+    let mut used: Vec<char> = vec![];
+    let mut out = vec![];
+    for c in cmds {
+        let pick = c
+            .name
+            .chars()
+            .filter(|ch| ch.is_ascii_alphabetic())
+            .map(|ch| ch.to_ascii_uppercase())
+            .chain('1'..='9')
+            .find(|ch| !used.contains(ch));
+        if let Some(ch) = pick {
+            used.push(ch);
+            out.push((ch, c.action));
+        }
+    }
+    out
 }
 
 /// The registered command for an action, if any.
@@ -194,6 +309,39 @@ mod tests {
             assert!(v[i + 1..].iter().all(|d| d.action != c.action), "{} registered twice", c.name);
             assert!(v[i + 1..].iter().all(|d| d.name != c.name), "name {} used twice", c.name);
         }
+    }
+
+    #[test]
+    fn search_finds_by_letters_in_order() {
+        let s = State { writable: true, in_text: true, ..Default::default() };
+        assert_eq!(search("bld", &s).first().map(|c| c.name), Some("Bold"));
+        assert_eq!(search("pdf", &s).first().map(|c| c.name), Some("Export PDF…"));
+        assert!(search("zzzq", &s).is_empty());
+        // Enabled commands come before disabled ones.
+        let hits = search("align", &s);
+        assert!(s.enabled(hits[0].action));
+    }
+
+    #[test]
+    fn key_tips_are_unique_per_tab() {
+        let v = all();
+        for t in Tab::ALL {
+            let cmds: Vec<Cmd> = v.iter().copied().filter(|c| c.tab == t).collect();
+            let tips = key_tips(&cmds);
+            let mut keys: Vec<char> = tips.iter().map(|(k, _)| *k).collect();
+            keys.sort();
+            keys.dedup();
+            assert_eq!(keys.len(), cmds.len(), "{t:?}");
+        }
+    }
+
+    #[test]
+    fn contextual_tabs_follow_the_selection() {
+        assert_eq!(Tab::shown(&State::default()).len(), 7);
+        let t = Tab::shown(&State { on_table: true, ..Default::default() });
+        assert!(t.contains(&Tab::TableDesign) && t.contains(&Tab::TableLayout) && !t.contains(&Tab::ChartDesign));
+        let c = Tab::shown(&State { on_chart: true, ..Default::default() });
+        assert!(c.contains(&Tab::ChartDesign) && c.contains(&Tab::ChartFormat));
     }
 
     #[test]

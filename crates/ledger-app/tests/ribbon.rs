@@ -3,7 +3,9 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use ledger_app::commands::{self, Tab};
 use ledger_app::{FilePicker, LedgerApp, Session};
-use ledger_model::sample;
+use eframe::egui;
+use ledger_app::ribbon::KeyTips;
+use ledger_model::{BlockKind, DocPos, DocRange, sample};
 
 struct NoPicker;
 impl FilePicker for NoPicker {
@@ -86,4 +88,97 @@ fn registry_covers_every_ribbon_tab() {
     for t in [Tab::File, Tab::Home, Tab::Insert, Tab::Layout, Tab::References, Tab::View] {
         assert!(all.iter().any(|c| c.tab == t), "{t:?} is empty");
     }
+}
+
+fn select_block(h: &mut Harness<'_, LedgerApp>, pred: impl Fn(&BlockKind) -> bool) {
+    let id = h.state().session.doc.blocks.iter().find(|b| pred(&b.kind)).expect("block").id;
+    h.state_mut().preview.set_selection(Some(DocRange::new(DocPos::new(id, 0), DocPos::new(id, 1))));
+    h.step();
+    h.step();
+}
+
+#[test]
+fn chart_and_table_tabs_appear_with_the_selection() {
+    let mut h = harness(1400.0);
+    settle(&mut h);
+    assert!(h.query_by_label("Chart Design").is_none() && h.query_by_label("Table Layout").is_none());
+    select_block(&mut h, |k| matches!(k, BlockKind::Chart { .. }));
+    click(&mut h, "Chart Design");
+    assert!(h.query_by_label("Chart properties…").is_some());
+    click(&mut h, "Chart Format");
+    assert!(h.query_by_label("Put with the chart below, side by side").is_some());
+    select_block(&mut h, |k| matches!(k, BlockKind::Table { .. }));
+    assert!(h.query_by_label("Chart Design").is_none(), "the chart tabs go with the chart");
+    click(&mut h, "Table Layout");
+    assert!(h.query_by_label("Insert row above").is_some());
+    click(&mut h, "Table Design");
+    assert!(h.query_by_label("Table style…").is_some());
+}
+
+fn type_in_search(h: &mut Harness<'_, LedgerApp>, text: &str) {
+    let b = h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Search commands");
+    b.click();
+    h.step();
+    h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Search commands").type_text(text);
+    h.step();
+    h.step();
+}
+
+#[test]
+fn search_runs_the_best_match_on_enter() {
+    let mut h = harness(1400.0);
+    let first = h.state().session.doc.blocks[0].id;
+    h.state_mut().session.delete_block(first);
+    h.step();
+    let n = h.state().session.doc.blocks.len();
+    type_in_search(&mut h, "undo");
+    assert!(h.query_by_label("No command matches.").is_none(), "results show");
+    h.key_press(egui::Key::Enter);
+    h.step();
+    h.step();
+    assert_eq!(h.state().session.doc.blocks.len(), n + 1, "Undo ran");
+    assert!(h.state().ribbon_search().is_empty());
+}
+
+#[test]
+fn key_tips_reach_every_command_from_the_keyboard() {
+    let mut h = harness(1400.0);
+    let first = h.state().session.doc.blocks[0].id;
+    h.state_mut().session.delete_block(first);
+    h.step();
+    let n = h.state().session.doc.blocks.len();
+    h.state_mut().start_key_tips();
+    h.step();
+    h.key_press(egui::Key::H);
+    h.step();
+    assert_eq!(h.state().ribbon_keytips(), KeyTips::Buttons(Tab::Home));
+    let home: Vec<_> = commands::all().into_iter().filter(|c| c.tab == Tab::Home).collect();
+    let (letter, _) = commands::key_tips(&home).into_iter().find(|(_, a)| *a == ledger_app::app::Action::Undo).unwrap();
+    h.key_press(egui::Key::from_name(&letter.to_string()).unwrap());
+    h.step();
+    h.step();
+    assert_eq!(h.state().session.doc.blocks.len(), n + 1, "Alt, H, then the Undo tip");
+    assert_eq!(h.state().ribbon_keytips(), KeyTips::Off);
+    // Escape backs out one level.
+    h.state_mut().start_key_tips();
+    h.step();
+    h.key_press(egui::Key::W);
+    h.step();
+    h.key_press(egui::Key::Escape);
+    h.step();
+    assert_eq!(h.state().ribbon_keytips(), KeyTips::Tabs);
+    h.key_press(egui::Key::Escape);
+    h.step();
+    assert_eq!(h.state().ribbon_keytips(), KeyTips::Off);
+}
+
+fn settle(h: &mut Harness<'_, LedgerApp>) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while h.state().preview.page_count() == 0 || !h.state().preview.is_current() {
+        assert!(std::time::Instant::now() < end, "never caught up");
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        h.step();
+    }
+    h.step();
+    h.step();
 }

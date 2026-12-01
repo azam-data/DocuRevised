@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-12-01 · P8-S10 Contextual tabs, command search, KeyTips
+
+Result: Table Design and Table Layout tabs appear (in the link colour) while a table is the selection, Chart Design and Chart Format while a chart or a two-chart row is; they leave with it. The table commands moved from Layout into them (rows and columns, move, merge, alignment and width; number format, style, properties); chart properties and "side by side"/"split" went to the chart tabs. A "Search commands" box in the tab row ranks the registry by letters in order, shows the hits in place of the body, and Enter runs the first enabled one. Alt (pressed and released alone) shows KeyTips on the tabs, then a letter shows the tab's button tips (first free letter of each name); Esc goes back one level. Every registry command is reachable by Alt, tab, button.
+
+| Item | Result |
+| --- | --- |
+| Chart and table tabs appear and go with the selection, their buttons are there (`tests/ribbon.rs`) | pass |
+| Search then Enter runs Undo; Alt, H, Undo tip runs it; Esc backs out (`tests/ribbon.rs`) | pass |
+| Fuzzy ranking, unique tips per tab, tab set per selection (`commands.rs` unit tests) | pass |
+| Screenshot of the ribbon at 1000 px (icon mode): `docs/screenshots/p8-s10-ribbon.png` | attached |
+| Real Alt key on Windows (Alt can focus the system menu), look of the contextual tabs | not run; owner |
+
+Findings: egui has no Alt key event, so KeyTips follow the Alt modifier going down and up with no other key between; while tips are on, keys and text are taken before the page sees them. Bold/italic/underline do not show their on-state in the ribbon yet.
+
 ## 2026-12-01 · P8-S9 Ribbon shell and command registry
 
 Result: in page mode the menu bar and toolbar give way to a ribbon: Quick Access Toolbar (Save, Undo, Redo), tabs File (backstage: new, open, sample, recent, save, exports, import, quit), Home, Insert, Layout, References, Review, View, and a minimise button (a clicked tab peeks open until something runs). `commands.rs` registers every command once (action, name, icon, tab, group) with one `State::enabled` check; the ribbon reads it. Groups collapse to icon buttons below 1000 px and keep their accessible names. The classic block column keeps the old menus.
