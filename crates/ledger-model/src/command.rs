@@ -1,10 +1,12 @@
+use std::collections::VecDeque;
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::chart::ChartSpec;
-use crate::document::{Block, BlockKind, Document, PageSetup};
+use crate::document::{Block, BlockKind, Document, PageSetup, Paragraph, Run};
 use crate::ids::{BlockId, ChartId, ColId, RowId, TableId};
-use crate::table::{Cell, Column, Merge, Table, TableKind, TableStyle};
+use crate::table::{Cell, CellInput, Column, Merge, Table, TableKind, TableStyle};
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum CommandError {
@@ -302,18 +304,114 @@ fn take_where<K: Ord + Copy, V>(
     keys.into_iter().map(|k| (k, map.remove(&k).unwrap())).collect()
 }
 
-/// Undo and redo stacks of inverse commands.
-#[derive(Debug, Default)]
+/// Undo and redo history is trimmed from the oldest end beyond this many bytes (estimated).
+pub const HISTORY_BYTES: usize = 64 * 1024 * 1024;
+
+fn paragraph_bytes(p: &Paragraph) -> usize {
+    32 + p
+        .runs
+        .iter()
+        .map(|r| match r {
+            Run::Text { text, .. } => 48 + text.len(),
+            _ => 48,
+        })
+        .sum::<usize>()
+}
+
+fn kind_bytes(kind: &BlockKind) -> usize {
+    match kind {
+        BlockKind::Paragraph { para } | BlockKind::Heading { para, .. } => paragraph_bytes(para),
+        _ => 32,
+    }
+}
+
+fn cell_bytes(cell: &Cell) -> usize {
+    let input = match &cell.input {
+        CellInput::Text(t) | CellInput::Formula(t) => t.len(),
+        _ => 0,
+    };
+    48 + input + cell.format.as_ref().map_or(0, String::len)
+}
+
+fn table_bytes(t: &Table) -> usize {
+    256 + t.name.len() + 16 * (t.rows.len() + t.columns.len() + t.merges.len())
+        + t.cells.values().map(|c| 24 + cell_bytes(c)).sum::<usize>()
+}
+
+impl Command {
+    /// A rough size in bytes of what this command holds, for the history limit.
+    /// Cheap (no serialising): it only has to tell a one-cell edit from a whole table.
+    pub fn approx_bytes(&self) -> usize {
+        use Command::*;
+        64 + match self {
+            SetTitle { title } => title.len(),
+            InsertBlock { block, .. } => kind_bytes(&block.kind),
+            SetBlock { kind, .. } => kind_bytes(kind),
+            AddTable { table, .. } => table_bytes(table),
+            RenameTable { name, .. } => name.len(),
+            InsertRow { cells, .. } => cells.iter().map(|(_, c)| 24 + cell_bytes(c)).sum(),
+            InsertColumn { cells, .. } => cells.iter().map(|(_, c)| 24 + cell_bytes(c)).sum(),
+            SetCell { cell, .. } => cell.as_ref().map_or(0, cell_bytes),
+            SetMerges { merges, .. } => 16 * merges.len(),
+            SetChart { chart, .. } => chart.as_ref().map_or(0, |_| 512),
+            Batch(list) => list.iter().map(Command::approx_bytes).sum(),
+            _ => 128,
+        }
+    }
+}
+
+/// Undo and redo stacks of inverse commands, trimmed from the oldest end when
+/// they hold more than a memory limit (the newest step is always kept).
+#[derive(Debug)]
 pub struct History {
-    undo: Vec<Command>,
-    redo: Vec<Command>,
+    undo: VecDeque<(Command, usize)>,
+    redo: Vec<(Command, usize)>,
+    /// Estimated bytes held by both stacks.
+    bytes: usize,
+    limit: usize,
+}
+
+impl Default for History {
+    fn default() -> Self {
+        Self::with_limit(HISTORY_BYTES)
+    }
 }
 
 impl History {
+    pub fn with_limit(limit: usize) -> Self {
+        Self { undo: VecDeque::new(), redo: Vec::new(), bytes: 0, limit }
+    }
+
+    /// Estimated bytes held by the history.
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
+
+    /// Number of steps that can be undone.
+    pub fn undo_steps(&self) -> usize {
+        self.undo.len()
+    }
+
+    fn push_undo(&mut self, cmd: Command) {
+        let size = cmd.approx_bytes();
+        self.bytes += size;
+        self.undo.push_back((cmd, size));
+        while self.bytes > self.limit && self.undo.len() > 1 {
+            if let Some((_, size)) = self.undo.pop_front() {
+                self.bytes -= size;
+            }
+        }
+    }
+
+    fn clear_redo(&mut self) {
+        self.bytes -= self.redo.iter().map(|(_, s)| s).sum::<usize>();
+        self.redo.clear();
+    }
+
     pub fn apply(&mut self, doc: &mut Document, cmd: Command) -> Result<(), CommandError> {
         let inverse = cmd.apply(doc)?;
-        self.undo.push(inverse);
-        self.redo.clear();
+        self.push_undo(inverse);
+        self.clear_redo();
         Ok(())
     }
 
@@ -324,16 +422,18 @@ impl History {
             return self.apply(doc, cmd);
         }
         cmd.apply(doc)?;
-        self.redo.clear();
+        self.clear_redo();
         Ok(())
     }
 
     /// Returns false when there is nothing to undo.
     pub fn undo(&mut self, doc: &mut Document) -> bool {
-        match self.undo.pop() {
-            Some(cmd) => {
+        match self.undo.pop_back() {
+            Some((cmd, size)) => {
                 let redo = cmd.apply(doc).expect("an inverse command always applies");
-                self.redo.push(redo);
+                let redo_size = redo.approx_bytes();
+                self.bytes = self.bytes - size + redo_size;
+                self.redo.push((redo, redo_size));
                 true
             }
             None => false,
@@ -343,9 +443,11 @@ impl History {
     /// Returns false when there is nothing to redo.
     pub fn redo(&mut self, doc: &mut Document) -> bool {
         match self.redo.pop() {
-            Some(cmd) => {
+            Some((cmd, size)) => {
                 let undo = cmd.apply(doc).expect("a redo command always applies");
-                self.undo.push(undo);
+                let undo_size = undo.approx_bytes();
+                self.bytes = self.bytes - size + undo_size;
+                self.undo.push_back((undo, undo_size));
                 true
             }
             None => false,

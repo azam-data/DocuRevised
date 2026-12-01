@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-01 · P7-S2 Undo robustness
+
+Result: random command sequences cannot break undo. `proptest` applies up to 40 random commands (text, headings, blocks, tables added and removed, rows, columns, moves, merges, formulas, charts, batches, refused commands) to the sample document, then walks undo one step at a time (each step must equal the state before it), then redo the same way. History is now capped by memory (`HISTORY_BYTES`, 64 MB estimated, oldest steps dropped, newest always kept).
+
+| Item | Result |
+| --- | --- |
+| 10,000 random sequences through `History` (`ledger-model/tests/undo_proptest.rs`, about 30 s) | pass |
+| 400 random sequences through `Session` (cell edits, rows, columns, moves, tables, charts, undo, redo): values equal a fresh `Calc::new` after every step, after undo all and after redo all (`ledger-app/tests/undo_values.rs`) | pass |
+| Generators reach every command kind (guard tests) | pass |
+| History cap keeps size bounded, undo and redo still work, one huge step is kept | pass |
+
+Findings: the Session test uses 400 cases, not 10,000, because each step recalculates in IronCalc (about 35 s). `PROPTEST_CASES` does not override the counts set in the files.
+
 ## 2026-12-01 · P7-S1 Autosave and crash recovery
 
 Result: a recovery copy of unsaved work is written on a worker thread after 30 s idle or every 2 minutes, to the user's profile folder (`%LOCALAPPDATA%\Ledger\recovery`, never beside the document), and removed on save, New/Open and clean close. At start, copies left by an instance that is gone are offered with their time: Restore (back into the original file path), Keep both (new unsaved document, file untouched), Discard, Decide later. File > Recent files lists the last 10.
