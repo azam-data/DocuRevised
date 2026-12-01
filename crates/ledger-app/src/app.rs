@@ -396,7 +396,8 @@ impl LedgerApp {
                 if ui.small_button("+").on_hover_text("Zoom in").clicked() {
                     zoom = Some(Action::ZoomIn);
                 }
-                let pct = format!("{:.0}%", self.session.zoom() * 100.0);
+                let shown = if self.preview.page_mode() { self.preview.zoom() } else { self.session.zoom() };
+                let pct = format!("{:.0}%", shown * 100.0);
                 if ui.small_button(pct).on_hover_text("Actual size").clicked() {
                     zoom = Some(Action::ZoomReset);
                 }
