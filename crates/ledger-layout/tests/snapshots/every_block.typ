@@ -50,6 +50,9 @@
   unit: none,
   total-row: false,
   total-col: false,
+  key: none,
+  row-ids: (),
+  col-ids: (),
 ) = layout(avail => {
   let n = widths.len()
   let nrows = rows.len()
@@ -74,10 +77,22 @@
   // other cells on the row's first text line.
   // A right-aligned cell is a number: it never wraps, so text extraction keeps
   // it whole (P10-S1). Other cells may wrap.
-  let mk(c, bold) = table.cell(
+  //
+  // The first cell of each row carries two invisible marks (P8-S6) at the
+  // top left and bottom left of its text area, so the editor can find the
+  // row on the page (repeated header rows too) and, with the column widths
+  // and insets, every cell's box.
+  let (ix, iy) = (0.75 * fs, 0.35 * fs)
+  let marks(y) = if key != none and y < row-ids.len() {
+    let r = row-ids.at(y)
+    place(top + left, metadata((ledger: "row", b: key, r: r, cols: cols.map(w => w / 1pt), ids: col-ids, ix: ix / 1pt, iy: iy / 1pt)))
+    place(bottom + left, metadata((ledger: "row-end", b: key, r: r)))
+  }
+  let mk(c, bold, x, y) = table.cell(
     colspan: span(c),
     align: aligns.at(c.at(1)) + top,
     {
+      if x == 0 { marks(y) }
       let body = if c.at(3, default: false) { text(fill: ledger-error, c.at(0)) } else { c.at(0) }
       let body = if c.at(1) == "r" { box(body) } else { body }
       if bold { strong(body) } else { body }
@@ -86,7 +101,7 @@
   // A cell is bold in a totals row or column (the last one).
   let cells(r, y) = {
     let last = r.len() - 1
-    r.enumerate().filter(((i, c)) => c != none).map(((i, c)) => mk(c, (total-row and y == nrows - 1) or (total-col and i == last)))
+    r.enumerate().filter(((i, c)) => c != none).map(((i, c)) => mk(c, (total-row and y == nrows - 1) or (total-col and i == last), i, y))
   }
   let heavy = header > 0 and header < nrows and borders != "none"
   let hn = calc.min(header, nrows)
@@ -118,7 +133,7 @@
   // with its cells apart (P10-S1).
   text(size: fs, ligatures: false, hyphenate: false, table(
     columns: cols,
-    inset: (x: 0.75 * fs, y: 0.35 * fs),
+    inset: (x: ix, y: iy),
     stroke: stroke,
     fill: fill,
     ..if header > 0 {
@@ -157,6 +172,9 @@
   borders: "outline",
   shading: "none",
   unit: "in \"USD\"",
+  key: 15,
+  row-ids: (2, 3, 4, 5, 6,),
+  col-ids: (7, 8, 9,),
   (
     (("Item", "c"), ("Amounts", "c", 2), none,),
     (("", "l"), ("Value", "c"), ("Date", "c"),),

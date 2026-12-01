@@ -10,6 +10,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use ledger_model::{ColId, RowId};
+use typst::foundations::Value;
+use typst::introspection::{MetadataElem, Tag};
 use typst::layout::{Frame, FrameItem, Point, Transform};
 use typst::syntax::{FileId, Source, Span};
 
@@ -51,11 +53,62 @@ struct Glyph {
     len: usize,
 }
 
+/// A mark the prelude puts at the top left (`end` false) or bottom left of
+/// the text area of a table row's first cell (P8-S6), in page points.
+#[derive(Debug, Clone)]
+struct RowMark {
+    block: u64,
+    row: u64,
+    end: bool,
+    x: f64,
+    y: f64,
+    /// Column widths, column ids and the cell insets (top marks only).
+    cols: Vec<f64>,
+    ids: Vec<u64>,
+    inset: (f64, f64),
+}
+
 /// Every glyph, picture and shape of a frame, with absolute positions.
 struct Items {
     glyphs: Vec<Glyph>,
     /// Pictures and shapes: (x0, y0, x1, y1, span).
     boxes: Vec<(f64, f64, f64, f64, Span)>,
+    marks: Vec<RowMark>,
+}
+
+fn num(v: &Value) -> Option<f64> {
+    match v {
+        Value::Int(i) => Some(*i as f64),
+        Value::Float(f) => Some(*f),
+        _ => None,
+    }
+}
+
+/// A row mark from a `metadata((ledger: "row", ...))` element, if that is what it is.
+fn row_mark(value: &Value, x: f64, y: f64) -> Option<RowMark> {
+    let Value::Dict(d) = value else { return None };
+    let end = match d.get("ledger").ok()? {
+        Value::Str(s) if s.as_str() == "row" => false,
+        Value::Str(s) if s.as_str() == "row-end" => true,
+        _ => return None,
+    };
+    let block = num(d.get("b").ok()?)? as u64;
+    let row = num(d.get("r").ok()?)? as u64;
+    let list = |key: &str| match d.get(key) {
+        Ok(Value::Array(a)) => a.iter().filter_map(num).collect(),
+        _ => Vec::new(),
+    };
+    let one = |key: &str| d.get(key).ok().and_then(num).unwrap_or(0.0);
+    Some(RowMark {
+        block,
+        row,
+        end,
+        x,
+        y,
+        cols: list("cols"),
+        ids: list("ids").into_iter().map(|v| v as u64).collect(),
+        inset: (one("ix"), one("iy")),
+    })
 }
 
 fn collect(frame: &Frame, ts: Transform, out: &mut Items) {
@@ -91,13 +144,21 @@ fn collect(frame: &Frame, ts: Transform, out: &mut Items) {
                 let b = Point::new(size.x, size.y).transform(ts);
                 out.boxes.push((a.x.to_pt(), a.y.to_pt(), b.x.to_pt(), b.y.to_pt(), *span));
             }
+            FrameItem::Tag(Tag::Start(content, _)) => {
+                if let Some(m) = content.to_packed::<MetadataElem>() {
+                    let p = Point::zero().transform(ts);
+                    if let Some(mark) = row_mark(&m.value, p.x.to_pt(), p.y.to_pt()) {
+                        out.marks.push(mark);
+                    }
+                }
+            }
             FrameItem::Shape(_, _) | FrameItem::Link(..) | FrameItem::Tag(_) => {}
         }
     }
 }
 
 fn items(frame: &Frame) -> Items {
-    let mut out = Items { glyphs: vec![], boxes: vec![] };
+    let mut out = Items { glyphs: vec![], boxes: vec![], marks: vec![] };
     collect(frame, Transform::identity(), &mut out);
     out
 }
@@ -129,10 +190,17 @@ fn chars_in(s: &str, bytes: usize) -> usize {
 /// What is under `(x, y)` (points) on the page `frame`. A click beside a line
 /// goes to the nearest character on that line; between lines, to the nearest line.
 ///
-/// Text drawn by the prelude (table cells, unit captions) carries the prelude's
-/// spans or none; it leads to the block that starts above it (`blocks`, this page's
-/// block starts). P8-S6 maps table cells.
+/// A point inside a table is that table's cell, from the prelude's row marks
+/// (P8-S6). Other text drawn by the prelude (unit captions) carries the
+/// prelude's spans or none; it leads to the block that starts above it
+/// (`blocks`, this page's block starts).
 pub(crate) fn hit(files: &Files, frame: &Frame, blocks: &[(u64, f32)], x: f64, y: f64) -> Option<Hit> {
+    // Table cells first: an empty cell has no glyph to find (P8-S6).
+    for t in tables(frame) {
+        if let Some((row, col)) = t.cell_at(x as f32, y as f32) {
+            return Some(Hit::Cell { block: t.block, row, col });
+        }
+    }
     let it = items(frame);
     let prelude = prelude_id();
     let block_above = |y: f64| blocks.iter().rev().find(|b| b.1 as f64 <= y + 0.5).or(blocks.first()).map(|b| b.0);
@@ -297,5 +365,82 @@ pub(crate) fn text_of(frame: &Frame) -> String {
     }
     let mut out = String::new();
     walk(frame, &mut out);
+    out
+}
+
+/// One row of a table as drawn on a page (P8-S6): its id and its top and
+/// bottom in points (cell borders, not the text).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RowBox {
+    pub row: RowId,
+    pub top: f32,
+    pub bottom: f32,
+}
+
+/// One column: its id and its left and right edges in points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ColBox {
+    pub col: ColId,
+    pub x0: f32,
+    pub x1: f32,
+}
+
+/// A table's part on one page: the rows drawn there (repeated header rows
+/// included, in drawing order) and the columns.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableBox {
+    pub block: u64,
+    pub rows: Vec<RowBox>,
+    pub cols: Vec<ColBox>,
+}
+
+impl TableBox {
+    /// The rectangle around every row and column, in points: (x0, top, x1, bottom).
+    pub fn rect(&self) -> (f32, f32, f32, f32) {
+        let x0 = self.cols.first().map_or(0.0, |c| c.x0);
+        let x1 = self.cols.last().map_or(0.0, |c| c.x1);
+        let top = self.rows.iter().map(|r| r.top).fold(f32::MAX, f32::min);
+        let bottom = self.rows.iter().map(|r| r.bottom).fold(f32::MIN, f32::max);
+        (x0, top, x1, bottom)
+    }
+
+    /// The row and column under `(x, y)`, if inside the table.
+    pub fn cell_at(&self, x: f32, y: f32) -> Option<(RowId, ColId)> {
+        let r = self.rows.iter().find(|r| (r.top..=r.bottom).contains(&y))?;
+        let c = self.cols.iter().find(|c| (c.x0..=c.x1).contains(&x))?;
+        Some((r.row, c.col))
+    }
+}
+
+/// The tables on `frame`, from the prelude's row marks.
+pub(crate) fn tables(frame: &Frame) -> Vec<TableBox> {
+    let marks = items(frame).marks;
+    let mut out: Vec<TableBox> = Vec::new();
+    for (i, m) in marks.iter().enumerate() {
+        if m.end || m.cols.is_empty() || m.cols.len() != m.ids.len() {
+            continue;
+        }
+        // The bottom mark of the same row comes next among this row's marks.
+        let Some(end) = marks[i + 1..].iter().find(|e| e.end && e.block == m.block && e.row == m.row) else { continue };
+        let (ix, iy) = m.inset;
+        let row = RowBox { row: RowId(m.row), top: (m.y - iy) as f32, bottom: (end.y + iy) as f32 };
+        let x0 = m.x - ix;
+        let mut x = x0;
+        let cols: Vec<ColBox> = m
+            .cols
+            .iter()
+            .zip(&m.ids)
+            .map(|(w, id)| {
+                let c = ColBox { col: ColId(*id), x0: x as f32, x1: (x + w) as f32 };
+                x += w;
+                c
+            })
+            .collect();
+        // A new box when the block changes or the columns moved (another table instance).
+        match out.last_mut() {
+            Some(t) if t.block == m.block && t.cols.first().is_some_and(|c| (c.x0 - x0 as f32).abs() < 0.5) => t.rows.push(row),
+            _ => out.push(TableBox { block: m.block, rows: vec![row], cols }),
+        }
+    }
     out
 }

@@ -36,6 +36,10 @@ Other numbers: one page is 8.02 MB of pixels (1190 x 1684 x 4); converting all 1
 - Evicting Typst's cache after every layout (as the Typst CLI does) doubled the full layout; it is now done every 25 layouts.
 - Not measured: a cell edit in a big table (IronCalc still recalculates the workbook), the window with a contents list (Ledger has none until P9-S5).
 
+## After P8-S6 (row marks for table cells)
+
+Same example. Every table row now carries two invisible marks (10,000 at 200 pages). Keystroke mean (worst): 25 (42) ms at 90 pages, 28 (47) at 181; full layout after an edit 86 and 189 ms (was 153 at 190 pages: within the 30% run-to-run spread, but watch it). Full compile 9.0 s at 181 pages. Pages are fewer than before because P10-S1 changed table padding.
+
 ## Budgets (checked in CI by P15-S1)
 
 | What | Budget | Now (190 pages) |

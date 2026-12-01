@@ -28,7 +28,8 @@ use ledger_model::{Alignment, Block, BlockKind, Document, HeaderFooter, PageSetu
 
 pub use compile::{Assets, BlockPos, Compiler, Layout, PageImage, Rendered, Timings, Window};
 pub use source::{DocSource, Part, Piece, SourceCache, Target};
-pub use hit::{CaretBox, GlyphBox, Hit, LineBox};
+pub use hit::{CaretBox, ColBox, GlyphBox, Hit, LineBox, RowBox, TableBox};
+pub use table::TABLE_PT;
 pub use extract::{pdf_attachments, plain_text, table_csv};
 pub use text::str_lit;
 
@@ -128,7 +129,7 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, block: &Block) -> (String,
         }
         BlockKind::Table { table } => match doc.tables.get(table) {
             Some(t) if !t.rows.is_empty() && !t.columns.is_empty() => {
-                format!("{} {label}", table::mapped_table(calc, t, &mut map))
+                format!("{} {label}", table::mapped_table(calc, t, block.id.0, &mut map))
             }
             _ => format!("// table {} is missing or empty", table.0),
         },

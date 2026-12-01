@@ -68,12 +68,15 @@ pub struct GridSel {
     anchor: Pos,
     cursor: Pos,
     pub editing: Option<CellEdit>,
+    /// The page view holds these cells (P8-S6): it takes the keys and shows
+    /// the cell editor; the block column only shows the selection.
+    pub on_page: bool,
 }
 
 impl GridSel {
-    fn new(block: BlockId, t: &Table, r: usize, c: usize) -> Option<Self> {
+    pub(crate) fn new(block: BlockId, t: &Table, r: usize, c: usize) -> Option<Self> {
         let pos = Pos { row: *t.rows.get(r)?, col: t.columns.get(c)?.id, r, c };
-        Some(Self { table: t.id, block, anchor: pos, cursor: pos, editing: None })
+        Some(Self { table: t.id, block, anchor: pos, cursor: pos, editing: None, on_page: false })
     }
 
     /// The cursor cell's display position (row, column).
@@ -88,7 +91,7 @@ impl GridSel {
 
     /// Bring positions up to date after rows or columns moved or went away.
     /// Returns false if the table has no cells left to select.
-    fn resolve(&mut self, t: &Table) -> bool {
+    pub(crate) fn resolve(&mut self, t: &Table) -> bool {
         if t.rows.is_empty() || t.columns.is_empty() {
             return false;
         }
@@ -115,7 +118,7 @@ impl GridSel {
     }
 
     /// Display ranges of the selected rows and columns.
-    fn bounds(&self) -> (std::ops::RangeInclusive<usize>, std::ops::RangeInclusive<usize>) {
+    pub(crate) fn bounds(&self) -> (std::ops::RangeInclusive<usize>, std::ops::RangeInclusive<usize>) {
         let (a, b) = (self.anchor, self.cursor);
         (a.r.min(b.r)..=a.r.max(b.r), a.c.min(b.c)..=a.c.max(b.c))
     }
@@ -310,14 +313,14 @@ pub(crate) fn table_block(
     let focused = ui.memory(|m| m.has_focus(wid));
     let mut sel = ed.grid.take_if(|g| g.block == block);
     match sel.as_mut() {
-        Some(g) if focused && g.editing.is_none() => {
+        Some(g) if focused && g.editing.is_none() && !g.on_page => {
             ui.memory_mut(|m| {
                 m.set_focus_lock_filter(
                     wid,
                     EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true },
                 )
             });
-            if !grid_keys(ui, session, g, t, &lay, read_only, ops) {
+            if !grid_keys(ui, session, g, t, &|r, c| lay.anchor(r, c), read_only, ops) {
                 sel = None;
             }
         }
@@ -388,6 +391,9 @@ pub(crate) fn table_block(
                 let text = t.cell(row, col.id).map(|c| edit_text(&session.doc, t.id, &c.input)).unwrap_or_default();
                 g.start_edit(text);
             }
+            if let Some(g) = sel.as_mut() {
+                g.on_page = false;
+            }
             ui.memory_mut(|m| m.request_focus(wid));
             ed.current = Some(Caret::Block(block));
             ops.push(Op::Go(Caret::Block(block)));
@@ -449,6 +455,7 @@ pub(crate) fn table_block(
     // The cell editor.
     if let Some(g) = sel.as_mut()
         && g.editing.is_some()
+        && !g.on_page
     {
         crate::cell_editor::show(ui, g, t, wid, &cell_rect(g.cursor.r, g.cursor.c), size, pad, ops);
     }
@@ -458,13 +465,14 @@ pub(crate) fn table_block(
 }
 
 /// Keys with a cell selected and no cell being edited. Returns false when the
-/// selection is given up (Escape, or the caret leaves the table).
-fn grid_keys(
+/// selection is given up (Escape, or the caret leaves the table). `anchor`
+/// gives the top-left cell of the merge a cell is in (the page view uses it too).
+pub(crate) fn grid_keys(
     ui: &mut Ui,
     session: &Session,
     g: &mut GridSel,
     t: &Table,
-    lay: &Layout,
+    anchor: &dyn Fn(usize, usize) -> (usize, usize),
     read_only: bool,
     ops: &mut Vec<Op>,
 ) -> bool {
@@ -509,7 +517,7 @@ fn grid_keys(
         let (rows, cols) = g.bounds();
         ops.push(Op::Grid(GridOp::Paste(g.table, *rows.start(), *cols.start(), text)));
     } else if key(ui, Modifiers::NONE, Key::Enter) || key(ui, Modifiers::NONE, Key::F2) {
-        let (r, c) = lay.anchor(r, c);
+        let (r, c) = anchor(r, c);
         g.go(t, r, c, false);
         let text =
             t.cell(g.cursor.row, g.cursor.col).map(|c| edit_text(&session.doc, t.id, &c.input)).unwrap_or_default();
@@ -531,7 +539,7 @@ fn grid_keys(
             s
         });
         if !typed.is_empty() {
-            let (r, c) = lay.anchor(r, c);
+            let (r, c) = anchor(r, c);
             g.go(t, r, c, false);
             g.start_edit(typed);
             if let Some(e) = g.editing.as_mut() {

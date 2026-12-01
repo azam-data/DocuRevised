@@ -417,6 +417,11 @@ impl Layout {
         hit::hit(&self.files, &p.frame, &starts, x as f64, y as f64)
     }
 
+    /// The tables on `page`: rows and columns with their boxes (P8-S6).
+    pub fn tables(&self, page: usize) -> Vec<crate::TableBox> {
+        self.doc.pages().get(page).map_or_else(Vec::new, |p| hit::tables(&p.frame))
+    }
+
     /// Where the caret before character `offset` of a paragraph or heading is drawn.
     pub fn caret(&self, block: u64, offset: usize) -> Option<CaretBox> {
         let start = self.blocks.iter().find(|b| b.block == block).map_or(0, |b| b.page);
