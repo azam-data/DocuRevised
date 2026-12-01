@@ -1,0 +1,1147 @@
+<title>Ledger Ribbon Interface</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap">
+<style>
+/* Layout: a desktop app window filling the viewport. Title bar, menu bar, toolbar, formula bar on top;
+   Outline panel left, sky-blue canvas with real pages in the middle, inspector right; status bar at the bottom. */
+:root{
+  --chrome:#f4f6f9; --chrome-2:#e8edf3; --chrome-3:#dde4ec; --line:#cfd8e2; --ink:#1c2633; --ink-2:#5a6878; --ink-3:#8392a3;
+  --accent:#286edc; --accent-soft:rgba(40,110,220,.12); --accent-ink:#fff;
+  --canvas:#d6eaf8; --page-shadow:0 1px 2px rgba(20,50,90,.18),0 6px 18px rgba(20,50,90,.12);
+  --ok:#1f8a4c; --ok-soft:#e3f4ea; --bad:#c0392b; --bad-soft:#fbe6e3; --warn:#a86a12; --warn-soft:#fdf1dc;
+  --overlay:rgba(18,28,40,.38);
+  /* paper is always paper: these do not change with the theme */
+  --paper:#ffffff; --pink:#1b1d21; --pink-2:#555b63; --prule:#2b2f35; --pshade:#eef1f5; --pfield-fg:#1e5aaa; --pfield-bg:#e1ecfa;
+  --c1:#2f6db5; --c2:#e0884a; --c3:#2a9d6e;
+  --ui:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --doc:'Libertinus Serif','Source Serif 4',Georgia,'Times New Roman',serif;
+  --num:'Inter',system-ui,'Segoe UI',sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --chrome:#1d232b; --chrome-2:#252c35; --chrome-3:#2e3640; --line:#3a4450; --ink:#e3e8ee; --ink-2:#a3afbd; --ink-3:#7d8a99;
+  --accent:#5b97f0; --accent-soft:rgba(91,151,240,.18); --accent-ink:#0d1520;
+  --canvas:#1c3346; --page-shadow:0 1px 2px rgba(0,0,0,.5),0 8px 22px rgba(0,0,0,.35);
+  --ok:#43c07a; --ok-soft:#18382a; --bad:#ec6b5e; --bad-soft:#40211e; --warn:#e3aa48; --warn-soft:#3b2e15;
+  --overlay:rgba(0,0,0,.55); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --chrome:#1d232b; --chrome-2:#252c35; --chrome-3:#2e3640; --line:#3a4450; --ink:#e3e8ee; --ink-2:#a3afbd; --ink-3:#7d8a99;
+  --accent:#5b97f0; --accent-soft:rgba(91,151,240,.18); --accent-ink:#0d1520;
+  --canvas:#1c3346; --page-shadow:0 1px 2px rgba(0,0,0,.5),0 8px 22px rgba(0,0,0,.35);
+  --ok:#43c07a; --ok-soft:#18382a; --bad:#ec6b5e; --bad-soft:#40211e; --warn:#e3aa48; --warn-soft:#3b2e15;
+  --overlay:rgba(0,0,0,.55); color-scheme:dark}
+html,body{height:100%}
+body{background:var(--chrome);color:var(--ink);font-family:var(--ui);font-size:13px;overflow:hidden}
+*{box-sizing:border-box}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.app{height:100%;display:flex;flex-direction:column;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+
+/* title + menu */
+.titlebar{display:flex;align-items:center;gap:10px;padding:6px 12px;background:var(--chrome-2);border-bottom:1px solid var(--line);min-height:34px}
+.logo{width:18px;height:18px;border-radius:4px;background:var(--accent);display:grid;place-items:center;color:var(--accent-ink);font-weight:700;font-size:11px;flex:none}
+.titlebar .name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.titlebar .meta{color:var(--ink-2);white-space:nowrap}
+.titlebar .grow{flex:1}
+.tagtoggle{display:flex;align-items:center;gap:6px;color:var(--ink-2);font-size:12px;white-space:nowrap}
+.wbtn{display:flex;gap:6px;margin-left:4px}.wbtn i{width:11px;height:11px;border-radius:50%;background:var(--chrome-3);border:1px solid var(--line)}
+.menubar{display:flex;gap:2px;padding:2px 8px;border-bottom:1px solid var(--line);background:var(--chrome);flex-wrap:wrap}
+.menubar>button{background:none;border:0;padding:4px 9px;border-radius:5px}
+.menubar>button:hover,.menubar>button.open{background:var(--chrome-3)}
+.menu{position:fixed;z-index:40;min-width:250px;background:var(--chrome);border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:5px}
+.menu button{display:flex;width:100%;align-items:center;gap:10px;background:none;border:0;padding:6px 10px;border-radius:5px;text-align:left}
+.menu button:hover{background:var(--accent);color:var(--accent-ink)}
+.menu button:hover .kb,.menu button:hover .rt{color:inherit;border-color:currentColor}
+.menu .kb{margin-left:auto;color:var(--ink-3);font-size:11.5px}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+.menu .lbl{padding:4px 10px 2px;color:var(--ink-3);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+
+/* toolbar */
+.toolbar{display:flex;align-items:center;gap:4px;padding:5px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:var(--chrome)}
+.tb{height:28px;min-width:28px;padding:0 7px;border:1px solid transparent;background:none;border-radius:5px;display:inline-flex;align-items:center;gap:5px}
+.tb:hover{background:var(--chrome-3)}
+.tb.on{background:var(--accent-soft);border-color:var(--accent)}
+.sep{width:1px;height:20px;background:var(--line);margin:0 4px}
+.toolbar select{height:28px;border:1px solid var(--line);background:var(--chrome);border-radius:5px;padding:0 6px}
+.toolbar svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7}
+
+/* formula bar */
+.fbar{display:flex;align-items:center;gap:8px;padding:4px 10px;border-bottom:1px solid var(--line);background:var(--chrome)}
+.namebox{width:150px;flex:none;height:26px;border:1px solid var(--line);border-radius:5px;padding:0 8px;display:flex;align-items:center;font-variant-numeric:tabular-nums;background:var(--chrome-2);white-space:nowrap;overflow:hidden}
+.fx{color:var(--ink-3);font-style:italic;font-weight:600;font-family:var(--doc)}
+#fin{flex:1;min-width:0;height:26px;border:1px solid var(--line);border-radius:5px;padding:0 8px;background:var(--paper);color:#1b1d21;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+#fin[readonly]{background:var(--chrome-2);color:var(--ink)}
+.fhint{color:var(--ink-3);font-size:12px;white-space:nowrap}
+
+/* main area */
+.main{flex:1;display:flex;min-height:0}
+.side{width:236px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;background:var(--chrome);min-height:0}
+.side.right{border-right:0;border-left:1px solid var(--line);width:290px}
+.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 6px;gap:2px;flex:none}
+.tabs button{border:0;background:none;padding:8px 8px 7px;border-bottom:2px solid transparent;color:var(--ink-2);font-weight:500;font-size:12.5px}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--accent)}
+.tabs .cnt{display:inline-block;min-width:16px;padding:0 4px;border-radius:8px;background:var(--chrome-3);font-size:10.5px;margin-left:3px}
+.tabs .cnt.bad{background:var(--bad);color:#fff}
+.pane{flex:1;overflow:auto;padding:10px}
+.pane h4{margin:6px 0 8px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);font-weight:600}
+.outline a{display:block;padding:4px 8px;border-radius:5px;color:var(--ink);text-decoration:none;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.outline a:hover{background:var(--chrome-3)}
+.outline a.l2{padding-left:20px;color:var(--ink-2)}
+.outline a.obj{padding-left:32px;color:var(--ink-3);font-size:12px}
+.outline a.on{background:var(--accent-soft);color:var(--ink)}
+.drag{float:right;color:var(--ink-3);opacity:0;font-size:11px}
+.outline a:hover .drag{opacity:1}
+.item{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border-radius:6px;cursor:pointer}
+.item:hover{background:var(--chrome-3)}
+.dot{width:8px;height:8px;border-radius:50%;margin-top:5px;flex:none}
+.dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}.dot.warn{background:var(--warn)}
+.item small{display:block;color:var(--ink-2);margin-top:2px}
+
+/* canvas + pages */
+.canvas{flex:1;overflow:auto;background:var(--canvas);min-width:0;position:relative}
+.pages{display:flex;flex-direction:column;align-items:center;gap:26px;padding:28px 24px 60px;zoom:var(--z,1)}
+.page{width:640px;height:905px;background:var(--paper);color:var(--pink);box-shadow:var(--page-shadow);position:relative;padding:58px 62px 54px;font-family:var(--doc);font-size:11.2px;line-height:1.48;overflow:hidden;flex:none}
+.page.land{width:905px;height:640px;padding:46px 62px 44px}
+.page .run{position:absolute;top:24px;left:62px;right:62px;display:flex;justify-content:space-between;font-size:8.6px;color:var(--pink-2);font-family:var(--ui);border-bottom:.6px solid #c9ced5;padding-bottom:4px}
+.page .foot{position:absolute;bottom:22px;left:62px;right:62px;display:flex;justify-content:space-between;font-size:8.6px;color:var(--pink-2);font-family:var(--ui)}
+.wm{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-family:var(--ui);font-weight:700;font-size:78px;letter-spacing:.08em;color:rgba(190,30,30,.055);transform:rotate(-32deg)}
+.blk{position:relative;border-radius:2px;outline:none}
+.blk[contenteditable="true"]:hover{box-shadow:0 0 0 1px rgba(40,110,220,.18)}
+.blk:focus{box-shadow:0 0 0 1px rgba(40,110,220,.45)}
+.page p{margin:0 0 8px;text-align:justify;hyphens:auto}
+.s-title{font-size:20px;font-weight:700;line-height:1.2;margin:2px 0 2px;letter-spacing:-.005em;text-wrap:balance}
+.s-subtitle{font-size:12.5px;color:var(--pink-2);font-style:italic;margin:0 0 12px}
+.s-h1{font-size:13.6px;font-weight:700;margin:14px 0 6px}
+.s-h2{font-size:12px;font-weight:700;font-style:italic;margin:10px 0 4px}
+.s-caption{font-family:var(--ui);font-size:8.8px;font-weight:600;margin:8px 0 3px;display:flex;justify-content:space-between;gap:10px}
+.s-caption .unit{font-weight:400;font-style:italic;color:var(--pink-2)}
+.s-note{font-family:var(--ui);font-size:8.2px;color:var(--pink-2);margin:3px 0 8px}
+.s-quote{border-left:2px solid #b8c1cc;padding-left:10px;font-style:italic;color:#333}
+.page ul{margin:0 0 8px;padding-left:18px}.page li{margin:0 0 2px}
+.memo{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:2px 10px;font-family:var(--ui);font-size:8.8px;border-top:1.4px solid var(--prule);border-bottom:.7px solid var(--prule);padding:6px 0;margin:0 0 14px}
+.memo b{font-weight:600;color:var(--pink-2)}
+.memo .bank{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;font-size:11.5px;font-weight:700;color:var(--pink);margin-bottom:3px}
+.memo .bank span{font-weight:500;font-size:8.8px;color:var(--pink-2)}
+.fld{background:var(--pfield-bg);color:var(--pfield-fg);border-radius:2px;padding:0 2px;white-space:nowrap;font-variant-numeric:tabular-nums;cursor:pointer}
+.fld:hover{outline:1px solid var(--pfield-fg)}
+.fnref{font-size:7px;vertical-align:super;color:var(--pfield-fg)}
+.footnotes{position:absolute;left:62px;right:62px;bottom:44px;font-size:8.2px;color:var(--pink-2);border-top:.6px solid #c9ced5;padding-top:4px;width:120px}
+.footnotes span{display:block;width:500px}
+.sectionmark{position:absolute;left:0;right:0;bottom:-2px;text-align:center;font-family:var(--ui);font-size:8px;color:#7b8794;letter-spacing:.06em}
+
+/* document tables */
+.ltab{width:100%;border-collapse:collapse;font-family:var(--num);font-size:8.6px;font-variant-numeric:tabular-nums;table-layout:fixed}
+.ltab th{font-weight:600;background:var(--pshade);border-top:.9px solid var(--prule);border-bottom:.6px solid var(--prule);padding:3px 5px;text-align:center}
+.ltab thead tr+tr th{border-top:.4px solid #b9c0c8}
+.ltab td{padding:2.6px 5px;border-bottom:.35px solid #d8dde3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltab td.n{text-align:right}
+.ltab tr.total td{font-weight:700;border-top:.7px solid var(--prule);border-bottom:1px solid var(--prule)}
+.ltab tr.sub td{color:var(--pink-2);font-style:italic}
+.ltab tr.chk td{font-size:8.2px;color:var(--pink-2)}
+.ltab td[data-id]{cursor:cell}
+.ltab td.inp{background:linear-gradient(90deg,transparent calc(100% - 3px),rgba(30,90,170,.25) 0)}
+.ltab td.sel{outline:2px solid var(--accent);outline-offset:-2px;background:rgba(40,110,220,.10)}
+.ltab td.prec{background:rgba(42,157,110,.14)}
+.ltab td.dept{background:rgba(224,136,74,.16)}
+.ltab td.chkok{color:#1f7a45;font-weight:600}
+.ltab td.chkbad{color:#fff;background:#c0392b;font-weight:700}
+.ltab td.formula{font-family:ui-monospace,Consolas,monospace;font-size:7.8px;color:#1e5aaa;text-align:left}
+.ltab td input{width:100%;border:0;padding:0;margin:0;font:inherit;text-align:right;background:#fff;color:#000;outline:none}
+.tblwrap{position:relative}
+.tblwrap:hover .tblhandle{opacity:1}
+.tblhandle{position:absolute;left:-18px;top:0;opacity:0;font-family:var(--ui);font-size:10px;color:#7b8794;cursor:grab}
+.figure{margin:6px 0 4px;text-align:center}
+.figure svg{width:100%;height:auto;display:block}
+.figure.sel svg{outline:1.5px solid var(--accent);outline-offset:3px}
+.chartwrap{position:relative;cursor:pointer}
+.chartwrap .grip{position:absolute;width:7px;height:7px;background:#fff;border:1.5px solid #286edc;display:none}
+.figure.sel .grip{display:block}
+.twocol{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+
+/* inspector */
+.prop{display:grid;grid-template-columns:96px 1fr;gap:6px 8px;align-items:center;margin-bottom:12px}
+.prop label{color:var(--ink-2);font-size:12px}
+.prop select,.prop input[type=text],.prop input[type=number]{width:100%;height:26px;border:1px solid var(--line);border-radius:5px;background:var(--chrome);padding:0 6px}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{flex:1;border:0;background:none;padding:4px 0;font-size:12px}
+.seg button.on{background:var(--accent);color:var(--accent-ink)}
+.stylelist button{display:flex;width:100%;justify-content:space-between;align-items:baseline;gap:8px;border:1px solid transparent;background:none;padding:6px 8px;border-radius:6px;text-align:left}
+.stylelist button:hover{background:var(--chrome-3)}
+.stylelist button.on{border-color:var(--accent);background:var(--accent-soft)}
+.stylelist .sample{font-family:var(--doc);color:var(--ink)}
+.stylelist small{color:var(--ink-3);font-size:11px;white-space:nowrap}
+.trace .node{border:1px solid var(--line);border-radius:7px;padding:7px 9px;margin:0 0 6px;background:var(--chrome-2);cursor:pointer}
+.trace .node:hover{border-color:var(--accent)}
+.trace .node.root{border-color:var(--accent);background:var(--accent-soft)}
+.trace .ref{font-weight:600}
+.trace .f{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:var(--ink-2);word-break:break-all}
+.trace .v{float:right;font-variant-numeric:tabular-nums;font-weight:600}
+.trace .kids{margin-left:14px;border-left:1px dashed var(--line);padding-left:8px}
+.legend{display:flex;gap:10px;font-size:11.5px;color:var(--ink-2);margin:0 0 10px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.empty{color:var(--ink-3);padding:16px 4px;line-height:1.5}
+.btn{border:1px solid var(--line);background:var(--chrome);border-radius:6px;padding:5px 12px}
+.btn:hover{background:var(--chrome-3)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.danger{border-color:var(--bad);color:var(--bad)}
+.link{color:var(--accent);background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:2px}
+
+/* status bar */
+.status{display:flex;align-items:center;gap:14px;padding:4px 12px;border-top:1px solid var(--line);background:var(--chrome-2);font-size:12px;color:var(--ink-2);white-space:nowrap;overflow:hidden;padding-bottom:max(4px,env(safe-area-inset-bottom,0px))}
+.status .grow{flex:1}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:10px;font-weight:600;font-size:11.5px;cursor:pointer;border:0}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}.pill.bad{background:var(--bad-soft);color:var(--bad)}.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.zoom{display:flex;align-items:center;gap:4px}
+.zoom button{border:0;background:none;padding:0 5px}
+
+/* roadmap tags */
+.rt{display:none;font-style:normal;font-family:var(--ui);font-size:9.5px;font-weight:600;line-height:1;padding:2px 4px;border-radius:3px;background:#7a3fc2;color:#fff;letter-spacing:.02em;white-space:nowrap;vertical-align:middle;text-transform:none}
+.rt.new{background:#c2410c}
+body.tags .rt{display:inline-block}
+.rt.abs{position:absolute;z-index:3}
+.page .rt.abs{right:-1px}
+
+/* dialogs */
+.scrim{position:fixed;inset:0;background:var(--overlay);z-index:50;display:grid;place-items:center;padding:16px}
+.dlg{background:var(--chrome);border:1px solid var(--line);border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:min(860px,100%);max-height:min(640px,100%);display:flex;flex-direction:column;overflow:hidden}
+.dlg.sm{width:min(560px,100%)}
+.dlg header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.dlg header h3{margin:0;font-size:14.5px;font-weight:600}
+.dlg header .x{margin-left:auto;border:0;background:none;font-size:18px;color:var(--ink-2);line-height:1}
+.dlg .body{padding:16px;overflow:auto;flex:1;min-height:0}
+.dlg footer{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:10px 16px;border-top:1px solid var(--line);background:var(--chrome-2);flex-wrap:wrap}
+.dlg footer .grow{flex:1;color:var(--ink-2);font-size:12px;min-width:120px}
+.split{display:grid;grid-template-columns:210px 1fr;gap:16px;min-height:0}
+.fmtlist button{display:flex;flex-direction:column;align-items:flex-start;width:100%;border:1px solid transparent;background:none;border-radius:7px;padding:8px 10px;text-align:left;margin-bottom:3px}
+.fmtlist button:hover{background:var(--chrome-3)}
+.fmtlist button.on{background:var(--accent-soft);border-color:var(--accent)}
+.fmtlist small{color:var(--ink-2);font-size:11.5px}
+.opt{display:flex;gap:8px;align-items:flex-start;margin:0 0 9px}
+.opt input{margin-top:2px}
+.opt small{display:block;color:var(--ink-2)}
+.banner{border-radius:8px;padding:9px 12px;margin:0 0 14px;display:flex;gap:10px;align-items:flex-start}
+.banner.ok{background:var(--ok-soft);color:var(--ok)}
+.banner.bad{background:var(--bad-soft);color:var(--bad)}
+.banner.warn{background:var(--warn-soft);color:var(--warn)}
+.banner .t{color:var(--ink)}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.tcard{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--chrome-2);cursor:pointer;text-align:left}
+.tcard:hover,.tcard.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.tcard b{display:block;margin-top:8px;font-weight:600}
+.tcard small{color:var(--ink-2)}
+.thumb{aspect-ratio:1/1.414;background:#fff;border-radius:3px;box-shadow:0 1px 3px rgba(0,0,0,.15);padding:12% 11%;display:flex;flex-direction:column;gap:5%;overflow:hidden}
+.thumb.land{aspect-ratio:1.414/1;padding:8% 9%}
+.thumb i{display:block;height:4%;background:#cfd6de;border-radius:1px}
+.thumb i.h{background:#2b2f35;height:6%;width:70%}
+.thumb i.a{background:var(--c1);width:40%}
+.thumb i.t{height:20%;background:repeating-linear-gradient(#e8ecf1 0 2px,#fff 2px 7px);border-top:2px solid #2b2f35}
+.thumb i.c{height:22%;background:linear-gradient(90deg,#2f6db5 0 12%,#fff 12% 18%,#2f6db5 18% 30%,#fff 30% 36%,#e0884a 36% 48%,#fff 48% 54%,#2f6db5 54% 66%,#fff 66%) bottom/100% 70% no-repeat}
+.thumb i.s{width:55%}
+.thumb.html{background:linear-gradient(160deg,#0f3b5f,#1c6d8c)}
+.thumb.html i{background:rgba(255,255,255,.55)}
+.thumb.html i.h{background:#fff}
+.thumb.html i.k{height:16%;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:3px}
+.drop{border:1.5px dashed var(--line);border-radius:8px;padding:14px;text-align:center;color:var(--ink-2);margin-bottom:14px}
+.drop b{color:var(--ink)}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:14px}
+.cmp figure{margin:0}
+.cmp figcaption{font-size:12px;color:var(--ink-2);margin-bottom:6px}
+.htmlprev{border-radius:6px;overflow:hidden;border:1px solid var(--line);font-family:'Inter',sans-serif;background:#f6f8fb;color:#13293d;font-size:10.5px}
+.htmlprev .hero{background:linear-gradient(135deg,#0f3b5f,#1c6d8c);color:#fff;padding:14px}
+.htmlprev .hero b{font-size:14px;display:block}
+.htmlprev .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:10px}
+.htmlprev .cards div{background:#fff;border-radius:6px;box-shadow:0 2px 6px rgba(15,59,95,.14);padding:6px}
+.htmlprev .cards b{display:block;font-size:13px;color:#0f3b5f}
+.htmlprev p{margin:0 10px 10px;font-size:10px;color:#3a4e62}
+.ldgprev{background:#fff;color:#1b1d21;border:1px solid var(--line);border-radius:6px;overflow:hidden;font-family:var(--doc);font-size:10.5px}
+.ldgprev .hero{background:#0f3b5f;color:#fff;padding:14px;font-family:var(--ui)}
+.ldgprev .hero b{font-size:14px;display:block}
+.ldgprev .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:10px}
+.ldgprev .cards div{border:.8px solid #9fb3c6;background:#f1f5f9;padding:6px;font-family:var(--ui)}
+.ldgprev .cards b{display:block;font-size:13px;color:#0f3b5f}
+.ldgprev p{margin:0 10px 10px;font-size:10px}
+.rep{width:100%;border-collapse:collapse;font-size:12px}
+.rep th,.rep td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.rep th{color:var(--ink-2);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.tag{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;font-weight:600}
+.tag.ok{background:var(--ok-soft);color:var(--ok)}.tag.warn{background:var(--warn-soft);color:var(--warn)}.tag.bad{background:var(--bad-soft);color:var(--bad)}
+pre.txt{margin:0;background:var(--chrome-2);border:1px solid var(--line);border-radius:7px;padding:12px;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.45;overflow:auto;white-space:pre;color:var(--ink);max-height:360px}
+.secrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.secbox{border:1px solid var(--line);border-radius:8px;padding:10px;cursor:pointer;background:var(--chrome-2)}
+.secbox.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.secbox small{display:block;color:var(--ink-2)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px}
+.grid2 .prop{margin:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{background:var(--accent-soft);color:var(--accent);border-radius:4px;padding:1px 6px;font-size:11.5px;border:0}
+.toast{position:fixed;left:50%;bottom:calc(40px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--chrome);padding:9px 16px;border-radius:8px;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:calc(100% - 32px)}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}
+.steps li{display:flex;gap:10px;margin-bottom:9px;align-items:flex-start}
+.steps li::before{counter-increment:s;content:counter(s);width:20px;height:20px;flex:none;border-radius:50%;background:var(--chrome-3);display:grid;place-items:center;font-size:11px;font-weight:600}
+.maplist{columns:2;column-gap:24px;font-size:12.5px;line-height:1.55;margin:0;padding-left:18px}
+.maplist li{break-inside:avoid;margin-bottom:4px}
+
+/* ribbon */
+[hidden]{display:none!important}
+.qat{display:flex;gap:2px;margin-left:4px}
+.qat button{border:0;background:none;width:26px;height:24px;border-radius:4px;display:grid;place-items:center}
+.qat button:hover{background:var(--chrome-3)}
+.qat svg,.rb svg{stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.qat svg{width:15px;height:15px}
+.rtabs{display:flex;gap:2px;padding:0 8px;background:var(--chrome-2);overflow-x:auto;scrollbar-width:none}
+.rtabs button{border:0;background:none;padding:6px 12px 7px;border-radius:6px 6px 0 0;color:var(--ink-2);font-weight:500;white-space:nowrap;border:1px solid transparent;border-bottom:0;margin-bottom:-1px}
+.rtabs button:hover{color:var(--ink)}
+.rtabs button.on{background:var(--chrome);color:var(--accent);border-color:var(--line);font-weight:600}
+.rtabs .file{background:var(--accent);color:var(--accent-ink);margin:4px 6px 4px 0;border-radius:5px;padding:2px 14px;font-weight:600}
+.rtabs .file:hover{color:var(--accent-ink);filter:brightness(1.08)}
+.rtabs .grow{flex:1}
+.rtabs .collapse{color:var(--ink-3);font-size:12px}
+.ribbon{background:var(--chrome);border-top:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;align-items:stretch;padding:6px 6px 0;overflow-x:auto;min-height:104px}
+.ribbon.min{min-height:0;padding:0;border-top:0}
+.ribbon.min .rpanel{display:none}
+.rpanel{display:flex;align-items:stretch}
+.rgroup{display:flex;flex-direction:column;padding:0 8px;border-right:1px solid var(--line);flex:none}
+.rgroup:last-child{border-right:0}
+.rgbody{display:flex;align-items:flex-start;gap:3px;flex:1}
+.rglabel{font-size:11px;color:var(--ink-3);text-align:center;padding:3px 0 4px;white-space:nowrap;display:flex;gap:5px;justify-content:center;align-items:center}
+.rcol{display:flex;flex-direction:column;gap:1px}
+.rb{border:1px solid transparent;background:none;border-radius:5px;color:var(--ink)}
+.rb:hover{background:var(--chrome-3);border-color:var(--line)}
+.rb.on{background:var(--accent-soft);border-color:var(--accent)}
+.rb.L{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 6px;min-width:54px;max-width:78px;font-size:11.5px;line-height:1.15;text-align:center;height:72px}
+.rb.L svg{width:28px;height:28px;flex:none;color:var(--accent)}
+.rb.s{display:flex;align-items:center;gap:6px;padding:2px 6px;font-size:12px;height:23px;white-space:nowrap}
+.rb.s svg{width:15px;height:15px;flex:none;color:var(--ink-2)}
+.rb.i{width:26px;height:24px;display:grid;place-items:center;padding:0}
+.rb.i svg{width:15px;height:15px}
+.rrow{display:flex;gap:1px;align-items:center}
+.rsel{height:24px;border:1px solid var(--line);border-radius:4px;background:var(--chrome);padding:0 4px;font-size:12px}
+.gal{display:grid;grid-template-columns:repeat(4,86px);grid-auto-rows:34px;gap:3px;border:1px solid var(--line);border-radius:5px;padding:3px;background:var(--chrome-2)}
+.gal button{border:1px solid var(--line);background:var(--paper);color:#1b1d21;border-radius:3px;font-family:var(--doc);font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 6px;text-align:left}
+.gal button:hover,.gal button.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.rgroup .rt{font-size:8.5px;padding:1px 3px}
+
+/* data view */
+.center{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.center>.canvas{flex:1}
+.dataview{flex:1;overflow:auto;background:var(--chrome);min-height:0;display:flex;flex-direction:column}
+.dvbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--chrome-2)}
+.dvsrc{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;min-width:0}
+.dvsrc>b{font-size:14px}
+.dvkind{font-size:11px;padding:1px 7px;border-radius:9px;background:var(--chrome-3);color:var(--ink-2)}
+.dvlink{display:inline-flex;gap:5px;align-items:center;color:var(--ink-2);font-size:12px}
+.dvlink svg,.dvact svg,.dvnote svg,.stab svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.dvlink code{font-size:11.5px;background:var(--chrome);padding:0 4px;border-radius:3px;border:1px solid var(--line)}
+.dvact{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dvact .btn{display:inline-flex;gap:6px;align-items:center}
+.sw{display:inline-flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;user-select:none}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.sw .knob{width:34px;height:19px;border-radius:10px;background:var(--chrome-3);border:1px solid var(--line);position:relative;transition:background .15s}
+.sw .knob::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:var(--ink-3);transition:transform .15s}
+.sw input:checked+.knob{background:var(--accent);border-color:var(--accent)}
+.sw input:checked+.knob::after{transform:translateX(15px);background:var(--accent-ink)}
+.sw input:focus-visible+.knob{outline:2px solid var(--accent);outline-offset:2px}
+.dvnote{display:flex;gap:8px;align-items:flex-start;margin:10px 14px 0;padding:8px 12px;border-radius:7px;background:var(--chrome-2);border:1px dashed var(--ink-3);color:var(--ink);line-height:1.45}
+.dvnote.warn{background:var(--warn-soft);border:0;color:var(--ink)}
+.dvnote.warn svg{color:var(--warn)}
+.dvgrid{padding:12px 14px 20px;overflow:auto}
+.dgrid{border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:12.5px;background:var(--paper);color:#1b1d21;min-width:520px}
+.dgrid th{background:#eef1f5;color:#5a6878;font-weight:500;font-size:11px;border:1px solid #d5dbe2;padding:3px 8px;min-width:90px}
+.dgrid th.rn{min-width:34px;width:34px;text-align:center}
+.dgrid td{border:1px solid #e1e5ea;padding:3px 8px;white-space:nowrap;cursor:cell}
+.dgrid td.hd{font-weight:600;background:#f6f8fa}
+.dgrid td.n{text-align:right}
+.dgrid td.inp{box-shadow:inset -3px 0 0 rgba(30,90,170,.35)}
+.dgrid td.cok{color:#1f7a45;font-weight:600}.dgrid td.cbad{background:#c0392b;color:#fff;font-weight:700}
+.dgrid td.miss{background:#fdf1dc;color:#8a5a0e}
+.dgrid td.sel{outline:2px solid #286edc;outline-offset:-2px}
+.sheetbar{display:flex;align-items:stretch;gap:2px;padding:0 8px;background:var(--chrome-2);border-top:1px solid var(--line);min-height:30px;overflow-x:auto;scrollbar-width:thin}
+.stab{display:inline-flex;align-items:center;gap:6px;border:1px solid transparent;border-top:0;background:none;padding:4px 12px;border-radius:0 0 6px 6px;color:var(--ink-2);white-space:nowrap;font-size:12.5px;margin-top:-1px}
+.stab:hover{color:var(--ink);background:var(--chrome-3)}
+.stab.on{background:var(--chrome);color:var(--ink);border-color:var(--line);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
+.stab.np{font-style:italic}
+.stab.np svg{color:var(--ink-3)}
+.stab.add{font-size:15px;padding:0 10px}
+.ssep{width:1px;background:var(--line);margin:6px 4px}
+.sheetbar .grow{flex:1}
+.sbhint{align-self:center;color:var(--ink-3);font-size:11.5px;white-space:nowrap}
+/* not printed: on the page */
+.tblwrap.noprint{opacity:.5;background:repeating-linear-gradient(135deg,transparent 0 6px,rgba(120,130,145,.14) 6px 7px);outline:1px dashed #7b8794;outline-offset:2px}
+.tblwrap.noprint::after{content:"Not printed";position:absolute;top:-9px;right:-4px;font:600 8.5px/1 Inter,system-ui,sans-serif;background:#4b5563;color:#fff;padding:3px 6px;border-radius:3px;letter-spacing:.03em}
+.npstrip{display:flex;align-items:center;gap:6px;margin:2px 0 8px;padding:3px 8px;border:1px dashed #7b8794;border-radius:3px;font:500 8.4px/1.3 Inter,system-ui,sans-serif;color:#4b5563;background:repeating-linear-gradient(135deg,#fff 0 6px,#f0f2f5 6px 7px);cursor:pointer}
+.npstrip:hover{border-color:#286edc;color:#1e5aaa}
+.npstrip svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:1.8;flex:none}
+.npstrip .open{margin-left:auto;color:#1e5aaa}
+.npstrip.printed{border-style:solid;background:#fff}
+@media (max-width:1100px){.side.right{width:250px}}
+@media (max-width:900px){.side{display:none}.side.right{display:none}.fhint{display:none}.namebox{width:110px}}
+@media (max-width:560px){
+  .titlebar .meta,.wbtn,.status .hide-s{display:none}
+  .split,.cmp,.grid2,.secrow{grid-template-columns:1fr}
+  .maplist{columns:1}
+  .toolbar .opt-s{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="app" id="app">
+  <div class="titlebar">
+    <div class="logo">L</div>
+    <div class="qat"><button title="Save (Ctrl+S)" data-act="toast:Saved safely: temp file, then replace, .bak kept"><svg viewBox="0 0 16 16"><path d="M3 2h8l2 2v10H3zM5 2v4h6V2M5 14V9h6v5"/></svg></button><button title="Undo (Ctrl+Z)" data-act="undo"><svg viewBox="0 0 16 16"><path d="M5 4 2 7l3 3M2 7h8a4 4 0 0 1 0 8H7"/></svg></button><button title="Redo (Ctrl+Y)" data-act="redo"><svg viewBox="0 0 16 16"><path d="m11 4 3 3-3 3M14 7H6a4 4 0 0 0 0 8h3"/></svg></button></div>
+    <div class="name" id="docname">Board memo Oct-2026.ldg</div>
+    <div class="meta">· Ledger</div>
+    <div class="grow"></div>
+    <label class="tagtoggle"><input type="checkbox" id="tagsOn" checked> Show roadmap sessions</label>
+    <div class="wbtn"><i></i><i></i><i></i></div>
+  </div>
+  <div class="rtabs" role="tablist" id="rtabs"></div>
+  <div class="ribbon" id="ribbon"></div>
+  <select id="styleSel" hidden aria-hidden="true"><option value="normal">Normal</option><option value="title">Title</option><option value="subtitle">Subtitle</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option><option value="caption">Caption</option><option value="note">Note</option><option value="quote">Quote</option></select>
+  <div class="fbar">
+    <div class="namebox" id="namebox">Deposits ▸ B6</div>
+    <span class="fx">fx</span>
+    <input id="fin" aria-label="Formula bar" value="=SUM(B2:B5)" readonly>
+    <span class="fhint" id="fhint">Click a cell to see its formula. Double-click an input to change it.</span>
+    <i class="rt">P8-S6</i>
+  </div>
+
+  <div class="main">
+    <aside class="side" id="left">
+      <div class="tabs" role="tablist">
+        <button class="on" data-ltab="outline">Outline</button>
+        <button data-ltab="checks">Checks <span class="cnt" id="chkCnt">3</span></button>
+        <button data-ltab="problems">Problems <span class="cnt" id="probCnt">0</span></button>
+      </div>
+      <div class="pane" id="lpane"></div>
+    </aside>
+
+    <div class="center"><main class="canvas" id="canvas">
+      <div class="pages" id="pages">
+
+        <!-- PAGE 1 -->
+        <section class="page" id="pg1" data-page="1">
+          <div class="wm">CONFIDENTIAL</div>
+          <div class="run"><span>Sample Bank Ltd. · Board memo 11/2026</span><span>Confidential</span></div>
+          <i class="rt abs" style="top:6px">P9-S6 header, watermark</i>
+          <div class="memo blk" data-style="memo">
+            <div class="bank">Sample Bank Ltd. <span>Treasury &amp; ALM Division</span></div>
+            <b>To</b><span>Board of Directors</span><b>Memo no.</b><span>BM-11/2026</span>
+            <b>From</b><span>Head of Treasury</span><b>Date</b><span class="fld" data-f="memoDate" contenteditable="false">30 November 2026</span>
+            <b>Subject</b><span style="grid-column:2/-1">Monthly liquidity and balance sheet report</span>
+          </div>
+          <i class="rt abs" style="top:58px">P9-S9 memo header block</i>
+          <h1 class="blk s-title" id="h-title" data-style="title" contenteditable="true">Liquidity and balance sheet report</h1>
+          <div class="blk s-subtitle" data-style="subtitle" contenteditable="true">Position as at <span class="fld" data-f="repDate" contenteditable="false">31 October 2026</span></div>
+
+          <h2 class="blk s-h1" id="h-1" data-style="h1" contenteditable="true">1. Highlights</h2>
+          <i class="rt abs" style="top:186px">P8-S4 typing on the page</i>
+          <p class="blk" data-style="normal" contenteditable="true">Total deposits stood at Tk <span class="fld" data-f="totDep" contenteditable="false"></span> crore on <span class="fld" data-f="repDate" contenteditable="false">31 October 2026</span>, <span class="fld" data-f="depDir" contenteditable="false"></span> <span class="fld" data-f="depChg" contenteditable="false"></span> from September. The advance-deposit ratio was <span class="fld" data-f="adr" contenteditable="false"></span>, <span class="fld" data-f="adrWithin" contenteditable="false"></span> the regulatory limit of <span class="fld" data-f="lim" contenteditable="false"></span>.<span class="fnref">1</span></p>
+          <ul class="blk" data-style="normal" contenteditable="true">
+            <li>Term deposits grew by Tk <span class="fld" data-f="tdChg" contenteditable="false"></span> crore, the largest movement this month.</li>
+            <li>Current account balances fell after quarter-end corporate outflows.</li>
+            <li>The structural liquidity profile stays positive up to five years.</li>
+          </ul>
+          <i class="rt abs" style="top:260px">P9-S2 lists · P8-S5 fields</i>
+
+          <h2 class="blk s-h1" id="h-2" data-style="h1" contenteditable="true">2. Deposits</h2>
+          <div class="s-caption"><span>Table 1: Deposits by product</span><span class="unit" data-unitcap="dep"></span></div>
+          <div class="tblwrap"><span class="tblhandle">⠿</span><div data-table="dep"></div></div>
+          <i class="rt abs" style="top:392px">P8-S6 table on the page · P9-S8 check cell</i>
+          <div class="s-note">Source: general ledger trial balance, <span class="fld" data-f="tbFile" contenteditable="false">TB_2026-10.xlsx</span>, refreshed 29-Nov-2026.</div>
+
+          <h2 class="blk s-h1" id="h-3" data-style="h1" contenteditable="true">3. Key ratios</h2>
+          <div class="s-caption"><span>Table 2: Advance-deposit ratio</span><span class="unit" data-unitcap="rat"></span></div>
+          <div class="tblwrap"><div data-table="rat"></div></div>
+          <div class="s-note">Total deposits come from Table 1 by cross-table reference, so both tables always agree.</div>
+          <div class="footnotes"><span><sup>1</sup> Limit set by the central bank's circular on the advance-deposit ratio; made-up figures.</span></div>
+          <i class="rt abs" style="bottom:56px">P9-S5 footnotes</i>
+          <div class="foot"><span>Liquidity and balance sheet report · October 2026</span><span>Page 1 of 3</span></div>
+        </section>
+
+        <!-- PAGE 2 -->
+        <section class="page" id="pg2" data-page="2">
+          <div class="wm">CONFIDENTIAL</div>
+          <div class="run"><span>Sample Bank Ltd. · Board memo 11/2026</span><span>Confidential</span></div>
+          <h2 class="blk s-h1" id="h-4" data-style="h1" contenteditable="true" style="margin-top:0">4. Structural liquidity</h2>
+          <p class="blk" data-style="normal" contenteditable="true">The cumulative gap is <span class="fld" data-f="cum1" contenteditable="false"></span> crore in the first month and turns positive by three months at <span class="fld" data-f="cum2" contenteditable="false"></span> crore. Long-dated term deposits create the outflow in the last bucket, which the gap absorbs in full: the cumulative position closes at <span class="fld" data-f="cumEnd" contenteditable="false"></span>.</p>
+          <div class="s-caption"><span>Table 3: Maturity gap by time bucket</span><span class="unit" data-unitcap="gap"></span></div>
+          <div class="tblwrap"><div data-table="gap"></div></div>
+          <div class="s-note">Source: ALM system extract, mapped by row label (data link: <span class="fld" contenteditable="false">ALM_*.xlsx ▸ Gap</span>).</div>
+          <i class="rt abs" style="top:236px">P12-S3 data refresh link</i>
+          <div class="npstrip" id="tbxStrip" role="button" tabindex="0" title="Open in Data view"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H4v-7h16v7h-2M7 14h10v7H7z"/><path d="M3 3l18 18"/></svg><span class="lbl">TB extract · data table · not printed</span><span class="open">Open in Data view ›</span><i class="rt">P11-S9</i></div>
+          <div class="figure" id="fig1">
+            <div class="s-caption" style="justify-content:center"><span>Chart 1: Inflow, outflow and net gap</span></div>
+            <div class="chartwrap" id="chart1"></div>
+          </div>
+          <i class="rt abs" style="top:356px">P8-S8 select and resize · P9-S4 caption</i>
+          <h3 class="blk s-h2" data-style="h2" contenteditable="true">Management view</h3>
+          <p class="blk" data-style="normal" contenteditable="true">ALCO considers the profile comfortable. Treasury will keep at least Tk 500 crore of the up-to-one-month gap covered by unencumbered government securities and review the over-five-years bucket at the December meeting.</p>
+          <div class="blk s-quote" data-style="quote" contenteditable="true">Action for the Board: note the report. No approval is required this month.</div>
+          <div class="sectionmark">─────── Section break (next page, landscape) ───────</div>
+          <div class="foot"><span>Liquidity and balance sheet report · October 2026</span><span>Page 2 of 3</span></div>
+        </section>
+
+        <!-- PAGE 3 landscape -->
+        <section class="page land" id="pg3" data-page="3">
+          <div class="wm">CONFIDENTIAL</div>
+          <div class="run"><span>Sample Bank Ltd. · Annex</span><span>Confidential</span></div>
+          <i class="rt abs" style="top:6px">P9-S6 landscape section</i>
+          <h2 class="blk s-h1" id="h-5" data-style="h1" contenteditable="true" style="margin-top:0">Annex A: Deposit maturity by product</h2>
+          <div class="s-caption"><span>Table 4: Contractual maturity of deposits</span><span class="unit">Figures in crore taka</span></div>
+          <div data-table="annex"></div>
+          <div class="s-note">Presentation table (no formulas). Behavioural maturity for savings and current accounts follows the bank's approved ALM policy.</div>
+          <div class="twocol" style="margin-top:10px">
+            <div class="blk" data-style="normal" contenteditable="true" style="text-align:justify">Two-column row: notes sit beside a small chart. Each column takes any block: text, a table, a chart or an image.</div>
+            <div id="chart2"></div>
+          </div>
+          <i class="rt abs" style="bottom:70px">P5-S2 two-column row · P9-S3 any block</i>
+          <div class="foot"><span>Liquidity and balance sheet report · October 2026</span><span>Page 3 of 3</span></div>
+        </section>
+      </div>
+    </main>
+      <div class="dataview" id="dataview" hidden></div>
+      <nav class="sheetbar" id="sheetbar" aria-label="Sheets"></nav>
+    </div>
+
+    <aside class="side right" id="right">
+      <div class="tabs" role="tablist">
+        <button data-rtab="styles">Styles</button>
+        <button class="on" data-rtab="trace">Trace</button>
+        <button data-rtab="table">Table</button>
+        <button data-rtab="page">Page</button>
+      </div>
+      <div class="pane" id="rpane"></div>
+    </aside>
+  </div>
+
+  <footer class="status" id="status"></footer>
+</div>
+
+<div id="layer"></div>
+
+<script>
+(function(){
+'use strict';
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- model: inputs (crore taka, made-up) and formulas ---------- */
+const TN={dep:'Deposits',rat:'Ratios',gap:'Gap'};
+const I={
+ 'dep!B2':4523.10,'dep!C2':4488.65,'dep!B3':5104.20,'dep!C3':5021.75,'dep!B4':1052.30,'dep!C4':1098.40,'dep!B5':291.80,'dep!C5':284.15,
+ 'dep!B7':10971.40,
+ 'rat!B2':8603.75,'rat!B5':0.87,
+ 'gap!B2':2150.00,'gap!C2':2255.75,'gap!B3':1320.25,'gap!C3':1150.75,'gap!B4':2875.00,'gap!C4':2530.75,'gap!B5':3360.50,'gap!C5':1940.00,'gap!B6':1890.00,'gap!C6':3718.50
+};
+const ORIG=Object.assign({},I);
+const F={}, V={};
+const v=id=>id in I?I[id]:V[id];
+function def(id,f,deps,fn,kind){F[id]={f,deps,fn,kind:kind||'num'}}
+for(let r=2;r<=5;r++){def(`dep!D${r}`,`=B${r}-C${r}`,[`dep!B${r}`,`dep!C${r}`],()=>v(`dep!B${r}`)-v(`dep!C${r}`));}
+def('dep!B6','=SUM(B2:B5)',['dep!B2','dep!B3','dep!B4','dep!B5'],()=>[2,3,4,5].reduce((a,r)=>a+v('dep!B'+r),0));
+def('dep!C6','=SUM(C2:C5)',['dep!C2','dep!C3','dep!C4','dep!C5'],()=>[2,3,4,5].reduce((a,r)=>a+v('dep!C'+r),0));
+def('dep!D6','=B6-C6',['dep!B6','dep!C6'],()=>v('dep!B6')-v('dep!C6'));
+for(let r=2;r<=6;r++){def(`dep!E${r}`,`=D${r}/C${r}`,[`dep!D${r}`,`dep!C${r}`],()=>v(`dep!D${r}`)/v(`dep!C${r}`),'pct');}
+def('dep!B8','=B6-B7',['dep!B6','dep!B7'],()=>v('dep!B6')-v('dep!B7'),'check');
+def('rat!B3','=Deposits!B6',['dep!B6'],()=>v('dep!B6'));
+def('rat!B4','=B2/B3',['rat!B2','rat!B3'],()=>v('rat!B2')/v('rat!B3'),'pct');
+def('rat!B6','=B5-B4',['rat!B5','rat!B4'],()=>v('rat!B5')-v('rat!B4'),'pct');
+def('rat!B7','=IF(B4<=B5,0,B4-B5)',['rat!B4','rat!B5'],()=>v('rat!B4')<=v('rat!B5')?0:v('rat!B4')-v('rat!B5'),'checkpct');
+for(let r=2;r<=6;r++){def(`gap!D${r}`,`=B${r}-C${r}`,[`gap!B${r}`,`gap!C${r}`],()=>v(`gap!B${r}`)-v(`gap!C${r}`));
+  if(r===2)def('gap!E2','=D2',['gap!D2'],()=>v('gap!D2'));
+  else def(`gap!E${r}`,`=E${r-1}+D${r}`,[`gap!E${r-1}`,`gap!D${r}`],()=>v(`gap!E${r-1}`)+v(`gap!D${r}`));}
+['B','C','D'].forEach(c=>def(`gap!${c}7`,`=SUM(${c}2:${c}6)`,[2,3,4,5,6].map(r=>`gap!${c}${r}`),()=>[2,3,4,5,6].reduce((a,r)=>a+v(`gap!${c}${r}`),0)));
+def('gap!B8','=E6',['gap!E6'],()=>v('gap!E6'),'check');
+const PCT=new Set(['rat!B5']);
+const kindOf=id=>F[id]?F[id].kind:(PCT.has(id)?'pct':'num');
+const r2=x=>Math.round((x+Math.sign(x)*1e-9)*100)/100;
+function recalc(){for(const id in F)V[id]=F[id].fn();}
+recalc();
+
+/* fields in text: what each one shows and which cell it reads */
+const FIELDS={
+ totDep:{cell:'dep!B6',show:()=>fmtIN(v('dep!B6'),2)},
+ depChg:{cell:'dep!E6',show:()=>fmtPct(Math.abs(v('dep!E6')))},
+ depDir:{cell:'dep!E6',show:()=>v('dep!E6')>=0?'up':'down'},
+ tdChg:{cell:'dep!D3',show:()=>fmtIN(v('dep!D3'),2)},
+ adr:{cell:'rat!B4',show:()=>fmtPct(v('rat!B4'))},
+ adrWithin:{cell:'rat!B7',show:()=>v('rat!B7')===0?'within':'above'},
+ lim:{cell:'rat!B5',show:()=>fmtPct(v('rat!B5'))},
+ cum1:{cell:'gap!E2',show:()=>fmtNum(v('gap!E2'),2)},
+ cum2:{cell:'gap!E3',show:()=>fmtNum(v('gap!E3'),2)},
+ cumEnd:{cell:'gap!E6',show:()=>{const x=r2(v('gap!E6'));return x===0?'zero':fmtNum(x,2)+' crore'}},
+};
+
+/* ---------- number formatting: lakh/crore grouping, negatives in brackets, zero as dash ---------- */
+function grpIN(s){if(s.length<=3)return s;const l=s.slice(-3);return s.slice(0,-3).replace(/\B(?=(\d{2})+(?!\d))/g,',')+','+l;}
+function grpW(s){return s.replace(/\B(?=(\d{3})+(?!\d))/g,',');}
+let grouping='in';
+function fmtIN(x,dp){const a=Math.abs(x).toFixed(dp);const [i,d]=a.split('.');return (grouping==='in'?grpIN(i):grpW(i))+(d?'.'+d:'');}
+function fmtNum(x,dp){if(Math.abs(x)<Math.pow(10,-dp)/2)return '-';const s=fmtIN(x,dp);return x<0?'('+s+')':s;}
+function fmtPct(x){const s=(Math.abs(x)*100).toFixed(2)+'%';return x<0?'('+s+')':s;}
+const UNITS={crore:{f:1,dp:2,cap:'Figures in crore taka'},lakh:{f:100,dp:2,cap:'Figures in lakh taka'},million:{f:10,dp:2,cap:'Figures in million taka'},thousand:{f:10000,dp:0,cap:'Figures in thousand taka'},taka:{f:1e7,dp:0,cap:'Figures in taka'}};
+const unitOf={dep:'crore',rat:'crore',gap:'crore'};
+function show(id){const t=id.split('!')[0],k=kindOf(id),x=v(id);
+  if(k==='pct')return fmtPct(x);
+  if(k==='check')return Math.abs(r2(x))<0.005?'0.00 ✓':fmtNum(x*UNITS[unitOf[t]].f,UNITS[unitOf[t]].dp)+' ✗';
+  if(k==='checkpct')return x===0?'0.00 ✓':fmtPct(x)+' ✗';
+  const u=UNITS[unitOf[t]];return fmtNum(x*u.f,u.dp);}
+const isCheck=id=>/^check/.test(kindOf(id));
+const checkOk=id=>Math.abs(r2(v(id)))<0.005;
+const ref=id=>{const [t,c]=id.split('!');return TN[t]+'!'+c};
+
+/* ---------- tables ---------- */
+const TABLES={
+ dep:{head:`<tr><th rowspan="2" style="width:30%">Product</th><th colspan="2">Balance</th><th colspan="2">Movement</th></tr><tr><th>Oct-2026</th><th>Sep-2026</th><th>Amount</th><th>%</th></tr>`,
+  rows:[['Savings','dep!B2','dep!C2','dep!D2','dep!E2'],['Term deposit','dep!B3','dep!C3','dep!D3','dep!E3'],['Current','dep!B4','dep!C4','dep!D4','dep!E4'],['Special notice','dep!B5','dep!C5','dep!D5','dep!E5'],
+   {cls:'total',c:['Total','dep!B6','dep!C6','dep!D6','dep!E6']},{cls:'sub',c:['GL balance (trial balance)','dep!B7','','','']},{cls:'chk',c:['Check: total less GL','dep!B8','','','']}]},
+ rat:{head:`<tr><th style="width:44%;text-align:left">Item</th><th style="width:20%">Oct-2026</th><th style="text-align:left">Basis</th></tr>`,
+  rows:[['Total advances','rat!B2','Gross, net of interest suspense'],['Total deposits','rat!B3','From Table 1'],{cls:'total',c:['Advance-deposit ratio','rat!B4','Advances ÷ deposits']},['Regulatory limit','rat!B5','Circular limit'],['Headroom','rat!B6','Percentage points'],{cls:'chk',c:['Check: ratio within limit','rat!B7','Zero when within']}]},
+ gap:{head:`<tr><th style="width:24%">Time bucket</th><th>Inflow</th><th>Outflow</th><th>Net gap</th><th>Cumulative gap</th></tr>`,
+  rows:[['Up to 1 month','gap!B2','gap!C2','gap!D2','gap!E2'],['1 to 3 months','gap!B3','gap!C3','gap!D3','gap!E3'],['3 to 12 months','gap!B4','gap!C4','gap!D4','gap!E4'],['1 to 5 years','gap!B5','gap!C5','gap!D5','gap!E5'],['Over 5 years','gap!B6','gap!C6','gap!D6','gap!E6'],
+   {cls:'total',c:['Total','gap!B7','gap!C7','gap!D7','']},{cls:'chk',c:['Check: cumulative gap at end','gap!B8','','','']}]}
+};
+const ANNEX=[['Savings',412.30,598.20,1480.50,1720.10,312.00],['Term deposit',1210.45,402.30,890.25,1420.40,1180.80],['Current',498.10,120.15,265.25,128.80,40.00],['Special notice',135.20,30.10,58.00,68.50,0.00]];
+let selId='dep!B6', showF=false, editing=null;
+
+function renderTables(){
+  for(const t in TABLES){const T=TABLES[t];let h=`<table class="ltab"><thead>${T.head}</thead><tbody>`;
+    for(const row of T.rows){const cells=Array.isArray(row)?row:row.c,cls=Array.isArray(row)?'':row.cls;h+=`<tr class="${cls}">`;
+      cells.forEach((c,i)=>{if(i===0||!/!/.test(c)){h+=`<td${i?'':''}>${esc(c)}</td>`;return;}
+        let k=['n'];if(c in I)k.push('inp');if(isCheck(c))k.push(checkOk(c)?'chkok':'chkbad');
+        if(showF&&F[c])k.push('formula');
+        const txt=showF&&F[c]?F[c].f:show(c);h+=`<td class="${k.join(' ')}" data-id="${c}" title="${esc(ref(c))}">${esc(txt)}</td>`;});
+      h+='</tr>';}
+    $(`[data-table="${t}"]`).innerHTML=h+'</tbody></table>';}
+  let a=`<table class="ltab"><thead><tr><th style="width:18%">Product</th><th>Up to 1 month</th><th>1 to 3 months</th><th>3 to 12 months</th><th>1 to 5 years</th><th>Over 5 years</th><th>Total</th></tr></thead><tbody>`;
+  const tot=[0,0,0,0,0,0];
+  ANNEX.forEach(r=>{const s=r.slice(1).reduce((x,y)=>x+y,0);a+=`<tr><td>${r[0]}</td>${r.slice(1).map((x,i)=>{tot[i]+=x;return `<td class="n">${fmtNum(x,2)}</td>`}).join('')}<td class="n">${fmtNum(s,2)}</td></tr>`;tot[5]+=s;});
+  a+=`<tr class="total"><td>Total</td>${tot.map(x=>`<td class="n">${fmtNum(x,2)}</td>`).join('')}</tr></tbody></table>`;
+  $('[data-table="annex"]').innerHTML=a;
+  for(const t in unitOf){const el=$(`[data-unitcap="${t}"]`);if(el)el.textContent=UNITS[unitOf[t]].cap;}
+  markTrace();
+}
+function renderFields(){$$('.fld[data-f]').forEach(el=>{const f=FIELDS[el.dataset.f];if(f)el.textContent=f.show();});}
+
+/* ---------- charts (SVG, drawn to one scale) ---------- */
+function chartGap(){
+  const W=516,H=226,L=52,R=12,T=14,B=46,cats=['Up to 1 month','1 to 3 months','3 to 12 months','1 to 5 years','Over 5 years'];
+  const inf=[2,3,4,5,6].map(r=>v('gap!B'+r)),out=[2,3,4,5,6].map(r=>v('gap!C'+r)),net=[2,3,4,5,6].map(r=>v('gap!D'+r));
+  const all=[...inf,...out,...net];let lo=Math.min(0,...all),hi=Math.max(...all);
+  const step=1000;lo=Math.floor(lo/step)*step;hi=Math.ceil(hi/step)*step;
+  const y=x=>T+(hi-x)/(hi-lo)*(H-T-B),bw=(W-L-R)/cats.length;
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Chart 1: inflow, outflow and net gap by time bucket" font-family="Inter,system-ui,sans-serif">`;
+  for(let t=lo;t<=hi;t+=step){s+=`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="${t===0?'#5d6670':'#e4e8ed'}" stroke-width="${t===0?0.9:0.6}"/><text x="${L-6}" y="${y(t)+3}" font-size="8" text-anchor="end" fill="#5d6670">${t<0?'('+grpIN(String(-t))+')':grpIN(String(t))}</text>`;}
+  cats.forEach((c,i)=>{const x0=L+i*bw+bw*0.17,w=bw*0.3;
+    s+=`<rect x="${x0}" y="${y(Math.max(0,inf[i]))}" width="${w}" height="${Math.abs(y(inf[i])-y(0))}" fill="#2f6db5"/>`;
+    s+=`<rect x="${x0+w+2}" y="${y(Math.max(0,out[i]))}" width="${w}" height="${Math.abs(y(out[i])-y(0))}" fill="#e0884a"/>`;
+    s+=`<text x="${L+i*bw+bw/2}" y="${H-B+13}" font-size="8" text-anchor="middle" fill="#3a4048">${c}</text>`;});
+  const pts=net.map((n,i)=>`${L+i*bw+bw/2},${y(n)}`).join(' ');
+  s+=`<polyline points="${pts}" fill="none" stroke="#2a9d6e" stroke-width="1.6"/>`;
+  net.forEach((n,i)=>{s+=`<circle cx="${L+i*bw+bw/2}" cy="${y(n)}" r="2.6" fill="#2a9d6e"/><text x="${L+i*bw+bw/2}" y="${y(n)+(n<0?12:-6)}" font-size="7.5" text-anchor="middle" fill="#1f6e4d" font-weight="600">${fmtNum(n,0)}</text>`;});
+  s+=`<g font-size="8" fill="#3a4048"><rect x="${W/2-120}" y="${H-16}" width="8" height="8" fill="#2f6db5"/><text x="${W/2-108}" y="${H-9}">Inflow</text><rect x="${W/2-62}" y="${H-16}" width="8" height="8" fill="#e0884a"/><text x="${W/2-50}" y="${H-9}">Outflow</text><line x1="${W/2+4}" x2="${W/2+16}" y1="${H-12}" y2="${H-12}" stroke="#2a9d6e" stroke-width="1.6"/><text x="${W/2+20}" y="${H-9}">Net gap (line)</text></g>`;
+  s+=`<text x="12" y="${T+(H-T-B)/2}" font-size="8" fill="#5d6670" transform="rotate(-90 12 ${T+(H-T-B)/2})" text-anchor="middle">Tk crore</text>`;
+  return s+'</svg>';
+}
+function chartPie(){
+  const data=ANNEX.map(r=>[r[0],r.slice(1).reduce((a,b)=>a+b,0)]),tot=data.reduce((a,b)=>a+b[1],0),cols=['#2f6db5','#e0884a','#2a9d6e','#8a6bbf'];
+  let a=-Math.PI/2,s=`<svg viewBox="0 0 300 130" role="img" aria-label="Share of deposits by product" font-family="Inter,system-ui,sans-serif">`;
+  data.forEach((d,i)=>{const b=a+d[1]/tot*2*Math.PI,cx=62,cy=64,r=52,lg=b-a>Math.PI?1:0;
+    s+=`<path d="M${cx},${cy} L${cx+r*Math.cos(a)},${cy+r*Math.sin(a)} A${r},${r} 0 ${lg} 1 ${cx+r*Math.cos(b)},${cy+r*Math.sin(b)} Z" fill="${cols[i]}" stroke="#fff" stroke-width="1"/>`;
+    s+=`<rect x="140" y="${22+i*22}" width="9" height="9" fill="${cols[i]}"/><text x="155" y="${30+i*22}" font-size="9" fill="#2b2f35">${d[0]}  ${(d[1]/tot*100).toFixed(1)}%</text>`;a=b;});
+  return s+'</svg>';
+}
+function renderCharts(){$('#chart1').innerHTML=chartGap()+['nw','ne','sw','se'].map(p=>`<span class="grip" style="${p[0]==='n'?'top':'bottom'}:-4px;${p[1]==='w'?'left':'right'}:-4px"></span>`).join('');$('#chart2').innerHTML=chartPie();}
+
+/* ---------- selection, trace ---------- */
+const DEPENDENTS={};for(const id in F)F[id].deps.forEach(d=>(DEPENDENTS[d]=DEPENDENTS[d]||[]).push(id));
+const FIELD_USERS={};for(const k in FIELDS)(FIELD_USERS[FIELDS[k].cell]=FIELD_USERS[FIELDS[k].cell]||[]).push(k);
+if(!FIELD_USERS['gap!D2'])FIELD_USERS['gap!D2']=[];
+function markTrace(){$$('.ltab td.sel,.ltab td.prec,.ltab td.dept').forEach(e=>e.classList.remove('sel','prec','dept'));
+  if(!selId)return;const c=$(`td[data-id="${selId}"]`);if(c)c.classList.add('sel');
+  (F[selId]?F[selId].deps:[]).forEach(d=>{const e=$(`td[data-id="${d}"]`);if(e)e.classList.add('prec');});
+  (DEPENDENTS[selId]||[]).forEach(d=>{const e=$(`td[data-id="${d}"]`);if(e)e.classList.add('dept');});}
+function selectCell(id,scroll){selId=id;$('#namebox').textContent=TN[id.split('!')[0]]+' ▸ '+id.split('!')[1];
+  const fin=$('#fin');if(F[id]){fin.value=F[id].f;fin.readOnly=true;$('#fhint').textContent='Calculated. Click a reference in Trace to follow it.';}
+  else{fin.value=String(r2(v(id)*(kindOf(id)==='pct'?1:UNITS[unitOf[id.split('!')[0]]].f)));fin.readOnly=false;$('#fhint').textContent='Input cell. Type a new value and press Enter.';}
+  markTrace();if(rtab!=='table')setR('trace');else renderR();
+  if(scroll){const e=$(`td[data-id="${id}"]`);if(e)e.scrollIntoView({block:'center',behavior:'smooth'});}}
+function nodeHTML(id,root,depth){
+  const f=F[id];let h=`<div class="node${root?' root':''}" data-go="${id}"><span class="v">${esc(show(id))}</span><span class="ref">${esc(ref(id))}</span><div class="f">${f?esc(f.f):'input'+(id==='dep!B7'?' · from TB_2026-10.xlsx':'')}</div></div>`;
+  if(f&&depth<2){h+=`<div class="kids">${f.deps.map(d=>nodeHTML(d,false,depth+1)).join('')}</div>`;}
+  return h;}
+function traceHTML(){
+  if(!selId)return `<div class="empty">Select a table cell or a field to trace where its value comes from.</div>`;
+  const deps=DEPENDENTS[selId]||[],fu=FIELD_USERS[selId]||[];
+  return `<h4>Trace calculation <i class="rt">P11-S5</i></h4>
+   <div class="legend"><span><i style="background:rgba(42,157,110,.4)"></i>Precedent</span><span><i style="background:rgba(224,136,74,.45)"></i>Dependent</span></div>
+   <div class="trace">${nodeHTML(selId,true,0)}</div>
+   <h4 style="margin-top:14px">Used by</h4><div class="trace">${deps.map(d=>`<div class="node" data-go="${d}"><span class="v">${esc(show(d))}</span><span class="ref">${esc(ref(d))}</span><div class="f">${esc(F[d].f)}</div></div>`).join('')}
+   ${fu.map(k=>`<div class="node" data-fld="${k}"><span class="v">${esc(FIELDS[k].show())}</span><span class="ref">Text field</span><div class="f">${k==='adrWithin'||k==='depDir'?'Word chosen from the value':'Section '+( /cum/.test(k)?'4':'1')+', paragraph 1'}</div></div>`).join('')}
+   ${!deps.length&&!fu.length?'<div class="empty" style="padding:4px">Nothing else uses this cell.</div>':''}</div>
+   ${isCheck(selId)?`<div class="banner ${checkOk(selId)?'ok':'bad'}" style="margin-top:12px">${checkOk(selId)?'Check passes: the value is zero.':'Check fails. Export will warn until this is zero.'}</div>`:''}`;}
+
+/* ---------- right panel ---------- */
+let rtab='trace';
+const STYLES=[['title','Title','Libertinus 20 bold'],['subtitle','Subtitle','12.5 italic'],['h1','Heading 1','13.6 bold, keep with next'],['h2','Heading 2','12 bold italic'],['normal','Normal','11.2, justified'],['caption','Caption','Sans 8.8 semibold'],['note','Note','Sans 8.2 grey'],['quote','Quote','Italic, left rule'],['strong','Strong (character)','Bold'],['emph','Emphasis (character)','Italic']];
+let curStyle='normal';
+function renderR(){$$('[data-rtab]').forEach(b=>b.classList.toggle('on',b.dataset.rtab===rtab));const p=$('#rpane');
+  if(rtab==='trace')p.innerHTML=traceHTML();
+  else if(rtab==='styles')p.innerHTML=`<h4>Paragraph and character styles <i class="rt">P9-S1</i></h4><div class="stylelist">${STYLES.map(s=>`<button data-style-pick="${s[0]}" class="${s[0]===curStyle?'on':''}"><span class="sample" style="${s[0]==='title'?'font-size:17px;font-weight:700':s[0]==='h1'?'font-size:14px;font-weight:700':s[0]==='h2'?'font-weight:700;font-style:italic':s[0]==='subtitle'||s[0]==='quote'||s[0]==='emph'?'font-style:italic':s[0]==='caption'||s[0]==='note'?'font-family:var(--ui);font-size:12px':s[0]==='strong'?'font-weight:700':''}">${s[1]}</span><small>${s[2]}</small></button>`).join('')}</div>
+   <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" data-act="toast:Modify style: every paragraph using it updates">Modify…</button><button class="btn" data-act="toast:New style from the selection">New style</button></div>
+   <p style="color:var(--ink-3);font-size:12px;line-height:1.5;margin-top:14px">Styles map one-to-one to Word styles and LaTeX macros, so exports keep them.</p>`;
+  else if(rtab==='table'){const t=selId?selId.split('!')[0]:'dep';
+   p.innerHTML=`<h4>${TN[t]} table</h4>
+   <div class="prop"><label>Kind</label><div class="seg"><button>Plain</button><button class="on">Computational</button></div>
+   <label>Display unit <i class="rt">P9-S8</i></label><select id="unitSel">${Object.keys(UNITS).map(u=>`<option value="${u}" ${unitOf[t]===u?'selected':''}>${u==='taka'?'Absolute (taka)':u[0].toUpperCase()+u.slice(1)}</option>`).join('')}</select>
+   <label>Grouping</label><div class="seg" id="grpSeg"><button data-g="in" class="${grouping==='in'?'on':''}">Lakh/crore</button><button data-g="w" class="${grouping==='w'?'on':''}">Thousands</button></div>
+   <label>Borders</label><select><option>Finance (rules only)</option><option>Grid</option><option>None</option></select>
+   <label>Header rows</label><select><option>2, repeat on each page</option><option>1</option></select>
+   <label>Width</label><select><option>Fit page width</option><option>Fixed</option></select></div>
+   <h4>Checks <i class="rt">P9-S8</i></h4>
+   <div class="opt"><input type="checkbox" checked id="ft"><label for="ft">Footing check on totals<small>Sum of rounded values must equal the rounded total.</small></label></div>
+   <div class="opt"><input type="checkbox" checked id="rf"><label for="rf">Clear inputs on roll-forward<small>Blue-marked cells are cleared in next month's file.</small></label></div>
+   <h4>Data link <i class="rt">P12-S3</i></h4>
+   <div class="prop"><label>Workbook</label><input type="text" value="TB_*.xlsx" aria-label="Workbook pattern"><label>Sheet</label><input type="text" value="TB" aria-label="Sheet"><label>Match by</label><select><option>Row and column labels</option><option>Position</option></select></div>
+   <button class="btn" data-act="refresh">Refresh from workbook…</button>
+   <h4 style="margin-top:16px">Conditional format <i class="rt">P11-S7</i></h4>
+   <div class="opt"><input type="checkbox" checked id="cf1"><label for="cf1">Negatives in brackets</label></div>
+   <div class="opt"><input type="checkbox" id="cf2"><label for="cf2">Red when above limit cell <code>Ratios!B5</code></label></div>`;}
+  else p.innerHTML=`<h4>Page and section <i class="rt">P9-S6</i></h4>
+   <div class="prop"><label>Section</label><span>1 of 2 (pages 1 to 2)</span><label>Paper</label><select><option>A4</option><option>Letter</option></select>
+   <label>Orientation</label><div class="seg"><button class="on">Portrait</button><button>Landscape</button></div>
+   <label>Margins</label><select><option>Normal 22 mm</option><option>Narrow 15 mm</option></select>
+   <label>Page numbers</label><select><option>Page x of y</option><option>1, 2, 3</option><option>i, ii, iii</option></select>
+   <label>Watermark</label><input type="text" value="CONFIDENTIAL" aria-label="Watermark"></div>
+   <button class="btn" data-act="pagesetup">Page setup…</button>
+   <h4 style="margin-top:16px">Document</h4>
+   <div class="prop"><label>Report date <i class="rt">P9-S7</i></label><input type="text" value="31-Oct-2026" aria-label="Report date"><label>Language</label><select><option>English (UK)</option><option>English (US)</option></select><label>Template</label><span>Monthly board memo</span></div>`;}
+
+/* ---------- left panel ---------- */
+let ltab='outline';
+function checks(){return [['dep!B8','Deposits total agrees with GL','Table 1, row 7'],['rat!B7','ADR within regulatory limit','Table 2, row 6'],['gap!B8','Gap profile closes at zero','Table 3, row 7']];}
+function renderL(){$$('[data-ltab]').forEach(b=>b.classList.toggle('on',b.dataset.ltab===ltab));const p=$('#lpane');
+  const fail=checks().filter(c=>!checkOk(c[0])).length;$('#chkCnt').textContent=fail?fail:3;$('#chkCnt').classList.toggle('bad',!!fail);
+  if(ltab==='outline'){p.innerHTML=`<h4>Outline <i class="rt">P8-S8</i></h4><div class="outline">
+   <a data-go-el="h-title">Liquidity and balance sheet report<span class="drag">⠿</span></a>
+   <a class="l2" data-go-el="h-1">1. Highlights<span class="drag">⠿</span></a>
+   <a class="l2" data-go-el="h-2">2. Deposits<span class="drag">⠿</span></a><a class="obj" data-go-el="h-2">▦ Table 1: Deposits by product</a>
+   <a class="l2" data-go-el="h-3">3. Key ratios<span class="drag">⠿</span></a><a class="obj" data-go-el="h-3">▦ Table 2: Advance-deposit ratio</a>
+   <a class="l2" data-go-el="h-4">4. Structural liquidity<span class="drag">⠿</span></a><a class="obj" data-go-el="h-4">▦ Table 3: Maturity gap</a><a class="obj" data-go-el="fig1">▮ Chart 1: Inflow, outflow and net gap</a>
+   <a class="l2" data-go-el="h-5">Annex A: Deposit maturity<span class="drag">⠿</span></a></div>
+   <p style="color:var(--ink-3);font-size:12px;line-height:1.5;margin-top:12px">Drag a heading to move its whole section. Click to go there.</p>`;}
+  else if(ltab==='checks'){p.innerHTML=`<h4>Checks <i class="rt">P9-S8</i></h4>`+checks().map(c=>`<div class="item" data-go="${c[0]}"><span class="dot ${checkOk(c[0])?'ok':'bad'}"></span><div>${c[1]}<small>${c[2]} · ${esc(show(c[0]))}</small></div></div>`).join('')+
+   `<h4 style="margin-top:14px">Footing</h4><div class="item"><span class="dot ok"></span><div>All totals foot after rounding<small>4 total rows checked</small></div></div>`;}
+  else{p.innerHTML=`<h4>Problems <i class="rt">P11-S5</i></h4>`+(fail?checks().filter(c=>!checkOk(c[0])).map(c=>`<div class="item" data-go="${c[0]}"><span class="dot bad"></span><div>${c[1]} fails<small>${esc(ref(c[0]))} shows ${esc(show(c[0]))}. Fix the input or refresh the trial balance.</small></div></div>`).join(''):'<div class="item"><span class="dot ok"></span><div>No errors<small>42 formulas calculated</small></div></div>')+
+   `<div class="item"><span class="dot warn"></span><div>Example of a plain-language error<small><b>#DIV/0!</b> in Deposits!E5 would read: "Change % divides by last month's Special notice balance, which is blank. Fill Deposits!C5." </small></div></div>`;}
+  $('#probCnt').textContent=fail;$('#probCnt').classList.toggle('bad',!!fail);}
+
+/* ---------- status bar ---------- */
+function renderStatus(){const fail=checks().filter(c=>!checkOk(c[0])).length,dirty=Object.keys(I).some(k=>I[k]!==ORIG[k]);
+  $('#status').innerHTML=`<span>Page <b id="curpg">1</b> of 3</span><span class="hide-s">Section 1 · Portrait</span><span class="hide-s">1,148 words</span>
+   <button class="pill ok" data-ltab-go="problems">Calc ✓ 42 formulas</button>
+   <button class="pill ${fail?'bad':'ok'}" data-ltab-go="checks">${fail?fail+' check failing':'Checks 3/3 pass'}</button><i class="rt">P9-S8</i>
+   <span class="grow"></span><span class="hide-s">${dirty?'Edited · autosaved 18:44':'Saved 18:41'} <i class="rt">P7-S1</i></span>
+   <span class="zoom"><button data-z="-" aria-label="Zoom out">−</button><span id="zv">100%</span><button data-z="+" aria-label="Zoom in">+</button><button data-z="fit" class="hide-s">Fit width</button></span>`;
+  setZ(zoom);}
+let zoom=1;
+function setZ(z){zoom=Math.max(.4,Math.min(1.6,z));$('#pages').style.setProperty('--z',zoom);const zv=$('#zv');if(zv)zv.textContent=Math.round(zoom*100)+'%';}
+
+function all(){recalc();renderTables();renderFields();renderCharts();renderL();renderR();renderStatus();}
+
+/* ---------- menus ---------- */
+const MENUS={
+ file:[['New',`Ctrl+N`,'toast:New blank document'],['New from template…','','templates','P9-S9'],['New period from this file…','','rollforward','P9-S7'],['Open…','Ctrl+O','toast:Open a .ldg file'],['Open recent','','toast:Recent files: Board memo Sep-2026.ldg, ALCO pack Q3.ldg','P7-S1'],'-',
+   ['Import Word document…','','toast:Word import: paragraphs, styles, tables (numbers detected), images, sections; with an import report','P12-S1'],['Import Excel sheet…','','toast:Excel import: formulas become id references, cross-sheet references become cross-table references','P12-S2'],['Import HTML template…','','htmlimport','NEW'],'-',
+   ['Save','Ctrl+S','toast:Saved safely: temp file, then replace, .bak kept'],['Save as…','','toast:Save as'],'-',['Page setup…','','pagesetup','P9-S6'],['Export…','Ctrl+E','export','P10, P13, P14'],'-',['Exit','','toast:Prototype: nothing to close']],
+ edit:[['Undo','Ctrl+Z','undo'],['Redo','Ctrl+Y','redo'],'-',['Cut','Ctrl+X','toast:Cut'],['Copy','Ctrl+C','toast:Copy: Ledger format, HTML and plain text','P8-S3'],['Paste','Ctrl+V','toast:Paste: styled text, lists and tables from Word, Excel or a browser','P12-S4'],'-',['Find and replace…','Ctrl+H','toast:Find and replace across text, captions and typed cell inputs; never calculated values','P9-S9']],
+ insert:[['Table','','toast:Insert table at the caret','P8-S8'],['Chart…','','toast:Chart dialog: column, bar, line, pie, combo, stacked, second axis, limit line'],['Image…','','toast:Insert image','P9-S3'],['Two-column row','','toast:Two-column row inserted'],'-',['Field','','toast:Fields: cell value, report date, page x of y, document title','P8-S5'],['Caption','','toast:Numbered caption added','P9-S4'],['Cross-reference…','','toast:Cross-reference to a heading, table or chart (number or page)','P9-S4'],['Footnote','Ctrl+Alt+F','toast:Footnote added','P9-S5'],['Table of contents','','toast:Table of contents block, click an entry to go there','P9-S5'],'-',['Page break','Ctrl+Enter','toast:Page break'],['Section break…','','pagesetup','P9-S6']],
+ format:[['Styles…','','rtab:styles','P9-S1'],['Bullets and numbering…','','toast:Lists: bulleted or numbered, 4 levels, 1. a) i.','P9-S2'],['Paragraph…','','toast:Spacing, indent, keep with next'],['Number format…','','toast:Number format: lakh/crore, brackets, zero as dash, %']],
+ table:[['Insert row above','','toast:Row inserted with a new stable id'],['Insert row below','','toast:Row inserted'],['Delete row','','toast:Row deleted; formulas that referenced it shrink their ranges'],'-',['Merge cells','','toast:Merged'],['Sort rows…','','toast:Sort rows; the totals row stays at the bottom','P11-S6'],['Fill down','Ctrl+D','toast:Filled down with relative references','P11-S6'],'-',['Make computational','','toast:Table is now computational'],['Table properties','','rtab:table']],
+ data:[['Refresh from workbook…','','refresh','P12-S3'],['Trace calculation','','rtab:trace','P11-S5'],['Problems','','ltab:problems','P11-S5'],['Named ranges…','','toast:Named ranges: usable in formulas and fields','P11-S6'],'-',['Compare with last month…','','toast:Compare with Board memo Sep-2026.ldg: changed values and paragraphs side by side','P9-S7']],
+ view:[['Show formulas','Ctrl+`','formulas'],['Text a reader gets from the PDF…','','textview','NEW'],'-',['Zoom: fit width','','zoom:fit','P8-S8'],['Zoom: 100%','','zoom:1'],['Zoom: two pages','','zoom:.6'],'-',['Theme: light','','theme:light'],['Theme: dark','','theme:dark'],['Theme: follow system','','theme:system']],
+ help:[['About this prototype…','','about'],['Keyboard shortcuts','','toast:Ctrl+arrows by word, Shift to select, Ctrl+` formulas','P8-S7'],['Check for updates','','toast:Version 1.0.0 is the latest','P17-S2']]
+};
+let openMenu=null;
+function closeMenu(){const m=$('.menu');if(m)m.remove();$$('.menubar>button').forEach(b=>b.classList.remove('open'));openMenu=null;}
+function showMenu(btn){closeMenu();openMenu=btn.dataset.menu;btn.classList.add('open');const r=btn.getBoundingClientRect(),m=document.createElement('div');m.className='menu';m.setAttribute('role','menu');
+  m.innerHTML=MENUS[openMenu].map(it=>it==='-'?'<hr>':`<button role="menuitem" data-act="${esc(it[2])}">${esc(it[0])}${it[3]?` <i class="rt${it[3]==='NEW'?' new':''}">${it[3]==='NEW'?'Proposed':it[3]}</i>`:''}<span class="kb">${it[1]}</span></button>`).join('');
+  document.body.appendChild(m);const w=m.offsetWidth;m.style.left=Math.max(8,Math.min(r.left,innerWidth-w-8))+'px';m.style.top=r.bottom+2+'px';const f=m.querySelector('button');if(f)f.focus();}
+
+/* ---------- dialogs ---------- */
+function dlg(title,body,foot,cls){$('#layer').innerHTML=`<div class="scrim" data-close="1"><div class="dlg ${cls||''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><h3>${title}</h3><button class="x" data-close="1" aria-label="Close">×</button></header><div class="body">${body}</div><footer>${foot}</footer></div></div>`;const b=$('#layer .dlg button:not(.x)');if(b)b.focus();}
+function closeDlg(){$('#layer').innerHTML='';}
+function toast(t){const o=$('.toast');if(o)o.remove();const d=document.createElement('div');d.className='toast';d.setAttribute('role','status');d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3200);}
+
+function failing(){return checks().filter(c=>!checkOk(c[0]));}
+let expFmt='pdf';
+const EXP={
+ pdf:['PDF','What readers receive','P10'],docx:['Word (.docx)','For colleagues who edit','P14-S3'],xlsx:['Excel (.xlsx)','Every table as a sheet, formulas kept','P14-S2'],
+ tex:['LaTeX folder','report.tex, figures, README','P13'],md:['Markdown (.md)','Plain text with pipe tables','NEW'],txt:['Plain text','Aligned tables, for email bodies','P10-S1']};
+function expOpts(){
+ const o={
+ pdf:`<div class="opt"><input type="checkbox" checked disabled id="o1"><label for="o1">Tagged PDF<small>Headings, table header cells and alt text for charts. Always on.</small></label></div>
+  <div class="opt"><input type="checkbox" checked id="o2"><label for="o2">Tables keep their layout when text is copied <i class="rt">P10-S1</i><small>Each row stays on one line in pdftotext -layout and copy-paste.</small></label></div>
+  <div class="opt"><input type="checkbox" checked id="o3"><label for="o3">Attach each table as CSV <i class="rt">P10-S1</i><small>Readers can open the numbers straight from the PDF's attachments.</small></label></div>
+  <div class="opt"><input type="checkbox" checked id="o4"><label for="o4">Embed a Markdown copy (report.md) <i class="rt new">Proposed</i><small>Attached file plus a reading order that copies out as Markdown: # headings, - lists, | pipe tables |. <button class="link" data-act="textview">See what a reader gets</button></small></label></div>
+  <div class="opt"><input type="checkbox" id="o5"><label for="o5">PDF/A-2b for archiving <i class="rt">P10-S2</i></label></div>
+  <div class="opt"><input type="checkbox" id="o6"><label for="o6">PDF/UA-1 accessibility <i class="rt">P10-S2</i></label></div>
+  <div class="prop" style="margin-top:6px"><label>Pages</label><select><option>All (3)</option><option>Current page</option><option>Range…</option></select><label>File name</label><input type="text" value="Board memo Oct-2026.pdf" aria-label="File name"></div>`,
+ docx:`<div class="opt"><input type="checkbox" checked id="d1"><label for="d1">Styles as Word styles, lists as Word numbering</label></div><div class="opt"><input type="checkbox" checked id="d2"><label for="d2">Sections, headers, footers, watermark</label></div><div class="opt"><input type="checkbox" checked id="d3"><label for="d3">Minimum column widths so digits never wrap</label></div><div class="opt"><input type="checkbox" disabled id="d4"><label for="d4">Native Word charts<small>Later. Charts go in as pictures.</small></label></div>`,
+ xlsx:`<div class="opt"><input type="checkbox" checked id="x1"><label for="x1">One sheet per computational table</label></div><div class="opt"><input type="checkbox" checked id="x2"><label for="x2">Keep formulas (cross-table references become cross-sheet)</label></div><div class="opt"><input type="checkbox" checked id="x3"><label for="x3">Lakh/crore number formats, display units, conditional formats</label></div>`,
+ tex:`<p style="margin-top:0">Writes a folder:</p><pre class="txt">Board memo Oct-2026/
+  report.tex      styles as macros, xltabular tables
+  figures/        charts as one-page PDFs
+  README.txt      xelatex report.tex  (run twice)</pre><div class="opt" style="margin-top:10px"><input type="checkbox" checked id="t1"><label for="t1">Comment marking each block in the source</label></div>`,
+ md:`<div class="opt"><input type="checkbox" checked id="m1"><label for="m1">Tables as pipe tables, numbers as shown<small>Right-aligned number columns, unit caption under the table.</small></label></div>
+  <div class="opt"><input type="checkbox" checked id="m2"><label for="m2">Charts as images in a folder<small>report_files/chart-1.svg, with the chart's data as a table under it.</small></label></div>
+  <div class="opt"><input type="checkbox" id="m3"><label for="m3">Fields as values (not live)</label></div>
+  <pre class="txt" style="max-height:170px">${esc(genMD().split('\n').slice(0,16).join('\n'))}\n…</pre>`,
+ txt:`<div class="opt"><input type="checkbox" checked id="p1"><label for="p1">Columns aligned with spaces, two or more between columns</label></div><div class="opt"><input type="checkbox" id="p2"><label for="p2">Wrap at 80 characters</label></div>`};
+ return o[expFmt];}
+function exportDlg(){const f=failing();
+ const ban=f.length?`<div class="banner bad"><b>!</b><div class="t"><b>${f.length} check failing.</b> Readers would see numbers that do not agree.<div class="chips">${f.map(c=>`<button class="chip" data-go="${c[0]}" data-close="1">Go to ${esc(ref(c[0]))}</button>`).join('')}</div></div></div>`:
+   `<div class="banner ok"><b>✓</b><div class="t">All 3 checks pass, no errors, no blank roll-forward inputs. <i class="rt">P9-S8</i></div></div>`;
+ dlg('Export',`${ban}<div class="split"><div class="fmtlist">${Object.keys(EXP).map(k=>`<button data-fmt="${k}" class="${k===expFmt?'on':''}"><span>${EXP[k][0]} <i class="rt${EXP[k][2]==='NEW'?' new':''}">${EXP[k][2]==='NEW'?'Proposed':EXP[k][2]}</i></span><small>${EXP[k][1]}</small></button>`).join('')}</div><div id="expopts" style="min-width:0">${expOpts()}</div></div>`,
+  `<span class="grow">Every format reads the same calculated values as the screen.</span><button class="btn" data-close="1">Cancel</button><button class="btn ${f.length?'danger':'pri'}" data-act="doexport">${f.length?'Export anyway':'Export'}</button>`);}
+
+function genMD(){const row=(c,w)=>'| '+c.map((x,i)=>i?x.padStart(w[i]):x.padEnd(w[i])).join(' | ')+' |';
+ const tbl=(hdr,rows)=>{const w=hdr.map((h,i)=>Math.max(h.length,...rows.map(r=>r[i].length)));return [row(hdr,w),'| '+w.map((n,i)=>i?'-'.repeat(n-1)+':':'-'.repeat(n)).join(' | ')+' |',...rows.map(r=>row(r,w))].join('\n');};
+ const dr=[2,3,4,5].map(r=>[['','Savings','Term deposit','Current','Special notice'][r-1],show('dep!B'+r),show('dep!C'+r),show('dep!D'+r),show('dep!E'+r)]);dr.push(['**Total**',show('dep!B6'),show('dep!C6'),show('dep!D6'),show('dep!E6')]);
+ const gr=[2,3,4,5,6].map((r,i)=>[['Up to 1 month','1 to 3 months','3 to 12 months','1 to 5 years','Over 5 years'][i],show('gap!B'+r),show('gap!C'+r),show('gap!D'+r),show('gap!E'+r)]);
+ const t=el=>el.textContent.replace(/\s+/g,' ').trim();
+ return `# Liquidity and balance sheet report
+
+*Position as at 31 October 2026*
+
+**To:** Board of Directors · **From:** Head of Treasury · **Memo no.:** BM-11/2026 · **Date:** 30 November 2026
+
+## 1. Highlights
+
+${t($('#h-1').nextElementSibling.nextElementSibling)}[^1]
+
+${$$('#pg1 ul li').map(li=>'- '+t(li)).join('\n')}
+
+## 2. Deposits
+
+**Table 1: Deposits by product** (${UNITS[unitOf.dep].cap.toLowerCase()})
+
+${tbl(['Product','Oct-2026','Sep-2026','Change','%'],dr)}
+
+## 4. Structural liquidity
+
+**Table 3: Maturity gap by time bucket**
+
+${tbl(['Time bucket','Inflow','Outflow','Net gap','Cumulative'],gr)}
+
+![Chart 1: Inflow, outflow and net gap](report_files/chart-1.svg)
+
+[^1]: Limit set by the central bank's circular on the advance-deposit ratio.`;}
+function genLayoutText(){const pad=(s,n,r)=>r?s.padStart(n):s.padEnd(n);
+ const L=['                  Liquidity and balance sheet report','                     Position as at 31 October 2026','','1. Highlights','Total deposits stood at Tk '+FIELDS.totDep.show()+' crore on 31 October 2026, ...','','Table 1: Deposits by product                         '+UNITS[unitOf.dep].cap,
+  pad('Product',20)+pad('Oct-2026',12,1)+pad('Sep-2026',12,1)+pad('Amount',12,1)+pad('%',9,1)];
+ [['Savings',2],['Term deposit',3],['Current',4],['Special notice',5],['Total',6]].forEach(([n,r])=>L.push(pad(n,20)+pad(show('dep!B'+r),12,1)+pad(show('dep!C'+r),12,1)+pad(show('dep!D'+r),12,1)+pad(show('dep!E'+r),9,1)));
+ return L.join('\n');}
+function textDlg(mode){mode=mode||'md';
+ dlg('Text a reader gets from the PDF <i class="rt new">Proposed</i>',`<p style="margin-top:0;color:var(--ink-2);line-height:1.5">A PDF cannot render itself as Markdown in Notepad, but its text can be shaped so that what comes out <b>reads</b> as Markdown. Ledger writes the PDF's reading order with Markdown marks and attaches <code>report.md</code>; copy-paste, pdftotext and screen readers then give a clean document.</p>
+ <div class="tabs" style="padding:0;margin-bottom:10px"><button data-tv="md" class="${mode==='md'?'on':''}">Attached report.md</button><button data-tv="lay" class="${mode==='lay'?'on':''}">pdftotext -layout today (D7)</button></div>
+ <pre class="txt">${esc(mode==='md'?genMD():genLayoutText())}</pre>`,`<span class="grow">Numbers come from the same values as the page.</span><button class="btn" data-act="copytext">Copy</button><button class="btn pri" data-close="1">Done</button>`);}
+
+let tplSel='memo';
+function templatesDlg(){const cards=[['blank','Blank report','A4 portrait, house styles','<i class="h"></i><i></i><i></i><i class="s"></i>'],['memo','Monthly board memo','Memo header, highlights, tables, charts','<i class="h"></i><i class="a"></i><i></i><i class="t"></i><i></i><i class="c"></i>'],['liq','Treasury liquidity pack','Gap tables, ADR, LCR and NSFR pages','<i class="h"></i><i class="t"></i><i class="t"></i><i class="s"></i>'],['alm','ALM annex (landscape)','Wide tables in a landscape section','<i class="h"></i><i class="t"></i><i class="t"></i>',1],['html','Quarterly review','Imported from quarterly-review.html','<i class="h"></i><i class="k"></i><i></i><i class="s"></i>',0,1]];
+ dlg('New from template <i class="rt">P9-S9</i>',`<div class="gallery">${cards.map(c=>`<button class="tcard ${tplSel===c[0]?'on':''}" data-tpl="${c[0]}"><div class="thumb ${c[4]?'land':''} ${c[5]?'html':''}">${c[3]}</div><b>${c[1]}</b><small>${c[2]}</small></button>`).join('')}
+  <button class="tcard" data-act="htmlimport" style="display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;border-style:dashed"><span style="font-size:26px;color:var(--accent)">+</span><b>Import HTML template…</b><small>Bring in a design made as a web page <i class="rt new">Proposed</i></small></button></div>`,
+  `<span class="grow">Templates hold styles, page setup, sections and placeholder blocks (.ldgt).</span><button class="btn" data-close="1">Cancel</button><button class="btn pri" data-act="toast:New document from template (prototype)">Create</button>`);}
+function htmlImportDlg(){
+ dlg('Import HTML template <i class="rt new">Proposed</i>',`<div class="drop"><b>quarterly-review.html</b> · 1 stylesheet, 2 fonts, 1 logo · <button class="link" data-act="toast:Choose an .html file or a folder with its CSS">Choose another…</button></div>
+ <div class="cmp"><figure><figcaption>The HTML in a browser</figcaption><div class="htmlprev"><div class="hero"><b>Quarterly review</b>Q3 2026 · Treasury</div><div class="cards"><div>Deposits<b>10,971</b></div><div>ADR<b>78.4%</b></div><div>LCR<b>164%</b></div></div><p>Lorem-free sample text sits under the cards in a 12-column grid with soft shadows.</p></div></figure>
+ <figure><figcaption>As a Ledger template (same look, page-shaped)</figcaption><div class="ldgprev"><div class="hero"><b>Quarterly review</b>Q3 2026 · Treasury</div><div class="cards"><div>Deposits<b>«field»</b></div><div>ADR<b>«field»</b></div><div>LCR<b>«field»</b></div></div><p>Body text uses the template's own font and colour as the Normal style.</p></div></figure></div>
+ <table class="rep"><thead><tr><th>In the HTML</th><th>In Ledger</th><th></th></tr></thead><tbody>
+ <tr><td>&lt;h1&gt;, &lt;h2&gt;, &lt;p&gt; with CSS fonts, sizes, colours</td><td>Title, Heading 1-2, Normal styles</td><td><span class="tag ok">Kept</span></td></tr>
+ <tr><td>@font-face Poppins, Lora</td><td>Fonts embedded in the template</td><td><span class="tag ok">Kept</span></td></tr>
+ <tr><td>Hero band with gradient</td><td>Shaded full-width block (solid colour)</td><td><span class="tag warn">Nearest</span></td></tr>
+ <tr><td>CSS grid of three cards with shadows</td><td>Three-column row of shaded boxes, no shadow</td><td><span class="tag warn">Nearest</span></td></tr>
+ <tr><td>&lt;table&gt; with figures</td><td>Computational table, numbers detected</td><td><span class="tag ok">Kept</span></td></tr>
+ <tr><td>{{deposits}} placeholders</td><td>Placeholder fields to bind to cells</td><td><span class="tag ok">Kept</span></td></tr>
+ <tr><td>Hover effects, JavaScript, sticky header</td><td>Not used on paper</td><td><span class="tag bad">Dropped</span></td></tr>
+ </tbody></table>
+ <p style="color:var(--ink-2);font-size:12px;line-height:1.5;margin-bottom:0">Why this looks better than Word's import: the CSS is read as styles and page layout, then laid out by the same engine that prints. Anything that has no LaTeX equivalent (D6) becomes the nearest allowed form and is listed here.</p>`,
+ `<span class="grow">5 kept, 2 converted, 1 dropped</span><button class="btn" data-close="1">Cancel</button><button class="btn pri" data-act="toast:Template saved: Quarterly review.ldgt">Save as template</button>`);}
+function pageDlg(){dlg('Page setup <i class="rt">P9-S6</i>',`<div class="secrow"><div class="secbox on"><b>Section 1</b><small>Pages 1-2 · A4 portrait</small></div><div class="secbox"><b>Section 2</b><small>Page 3 · A4 landscape</small></div><div class="secbox" data-act="toast:Section break inserted at the caret"><b>+ Add section</b><small>Break at the caret</small></div></div>
+ <div class="grid2"><div class="prop"><label>Paper</label><select><option>A4 (210 × 297 mm)</option><option>Letter</option></select><label>Orientation</label><div class="seg"><button class="on">Portrait</button><button>Landscape</button></div><label>Top / bottom</label><input type="text" value="22 mm / 20 mm" aria-label="Top and bottom margins"><label>Left / right</label><input type="text" value="22 mm / 22 mm" aria-label="Left and right margins"></div>
+ <div class="prop"><label>Header left</label><input type="text" value="{Bank} · Board memo {Memo no.}" aria-label="Header left"><label>Header right</label><input type="text" value="Confidential" aria-label="Header right"><label>Footer right</label><input type="text" value="Page {page} of {pages}" aria-label="Footer right"><label>Numbering</label><select><option>Continue from previous</option><option>Restart at 1</option></select></div></div>
+ <div class="opt" style="margin-top:10px"><input type="checkbox" checked id="pw"><label for="pw">Watermark: <b>CONFIDENTIAL</b><small>Also DRAFT. Text only; same in PDF, Word and LaTeX.</small></label></div>
+ <div class="opt"><input type="checkbox" id="pf"><label for="pf">Different first page</label></div>`,`<button class="btn" data-close="1">Cancel</button><button class="btn pri" data-close="1">Apply to section 1</button>`);}
+function rollDlg(){dlg('New period from this file <i class="rt">P9-S7</i>',`<div class="grid2"><div class="prop"><label>From</label><span>October 2026 (31-Oct-2026)</span><label>New report date</label><input type="text" value="30-Nov-2026" aria-label="New report date"><label>Save as</label><input type="text" value="Board memo Nov-2026.ldg" aria-label="File name"></div>
+ <div><div class="opt"><input type="checkbox" checked id="r1"><label for="r1">Clear 23 input cells marked "clear on roll-forward"</label></div><div class="opt"><input type="checkbox" checked id="r2"><label for="r2">Move Oct-2026 values into the Sep-2026 column<small>Keeps last month's values as the comparison column.</small></label></div><div class="opt"><input type="checkbox" checked id="r3"><label for="r3">Refresh from TB_2026-11.xlsx after rolling</label></div></div></div>
+ <h4 style="margin:14px 0 8px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)">After rolling, you will see</h4>
+ <ol class="steps"><li>Headers, dates and the memo number move to November; TODAY() reads the report date, so a re-exported PDF never changes by itself.</li><li>A checklist of blank inputs and any errors, with click-to-go.</li><li>"Compare with last month" listing every changed number and sentence.</li></ol>`,
+ `<button class="btn" data-close="1">Cancel</button><button class="btn pri" data-act="toast:Rolled forward to November 2026 (prototype)">Create November file</button>`,'sm');}
+function refreshDlg(){dlg('Refresh from workbook <i class="rt">P12-S3</i>',`<div class="prop"><label>Workbook</label><span>TB_2026-10.xlsx <span style="color:var(--ink-3)">(matches TB_*.xlsx, newest)</span></span><label>Sheet</label><span>TB · rows matched by label</span></div>
+ <table class="rep"><thead><tr><th>Cell</th><th>Label in workbook</th><th style="text-align:right">Now</th><th style="text-align:right">Workbook</th></tr></thead><tbody>
+ <tr><td>Deposits!B2</td><td>Savings deposits</td><td style="text-align:right">${show('dep!B2')}</td><td style="text-align:right">${fmtNum(ORIG['dep!B2'],2)}</td></tr>
+ <tr><td>Deposits!B3</td><td>Fixed / term deposits</td><td style="text-align:right">${show('dep!B3')}</td><td style="text-align:right">${fmtNum(ORIG['dep!B3'],2)}</td></tr>
+ <tr><td>Deposits!B7</td><td>Total deposits (GL 2100-2499)</td><td style="text-align:right">${show('dep!B7')}</td><td style="text-align:right">${fmtNum(ORIG['dep!B7'],2)}</td></tr>
+ <tr><td>Ratios!B2</td><td>Loans and advances, gross</td><td style="text-align:right">${show('rat!B2')}</td><td style="text-align:right">${fmtNum(ORIG['rat!B2'],2)}</td></tr></tbody></table>
+ <div class="banner warn" style="margin-top:12px"><b>!</b><div class="t">1 row in the workbook did not match: <b>"Deposit - NRB scheme"</b>. Map it to a row or ignore it.</div></div>`,
+ `<span class="grow">Applies as one undo step.</span><button class="btn" data-close="1">Cancel</button><button class="btn pri" data-act="dorefresh">Apply</button>`,'sm');}
+function aboutDlg(){dlg('About this prototype',`<p style="margin-top:0;line-height:1.55">A clickable picture of Ledger after the roadmap (Phases 7-17) is done. Nothing is saved or exported. The numbers are made up. Purple tags name the roadmap session that builds each part; orange tags are the three features you asked for that are not in the roadmap yet.</p>
+ <p style="line-height:1.55"><b>Things to try:</b> click a table cell and follow the Trace panel; double-click a blue-edged input (for example Savings, Oct-2026) and change it, then watch the total, the text, the chart and the check; switch the display unit in the Table tab; open Export with a failing check; open File > Import HTML template.</p>
+ <ul class="maplist"><li><b>Typing on real pages, caret, selection</b>: P8-S2, P8-S4, P8-S7</li><li><b>Table cells edited on the page, formula bar</b>: P8-S6</li><li><b>Fields in text</b>: P8-S5</li><li><b>Outline panel, zoom, objects</b>: P8-S8</li><li><b>Styles panel</b>: P9-S1</li><li><b>Lists</b>: P9-S2 · <b>Images</b>: P9-S3</li><li><b>Captions, cross-refs</b>: P9-S4 · <b>Footnotes, TOC</b>: P9-S5</li><li><b>Sections, landscape page, header, watermark</b>: P9-S6</li><li><b>New period, report date</b>: P9-S7</li><li><b>Check cells, display units</b>: P9-S8</li><li><b>Templates gallery, memo header</b>: P9-S9</li><li><b>PDF options, CSV attachments</b>: P10-S1, P10-S2</li><li><b>Trace, Problems, plain errors</b>: P11-S5</li><li><b>Fill, sort, named ranges</b>: P11-S6 · <b>Conditional format</b>: P11-S7</li><li><b>Word, Excel import</b>: P12-S1, P12-S2</li><li><b>Refresh from workbook</b>: P12-S3</li><li><b>LaTeX export</b>: P13 · <b>Word, Excel export</b>: P14</li><li><b>Autosave, recent files</b>: P7-S1</li><li><b>Dark theme, keyboard</b>: P16-S1 · <b>Updates</b>: P17-S2</li><li><b>HTML template import, Markdown export, Markdown text in PDF</b>: proposed, not yet in the roadmap</li></ul>
+ <p style="line-height:1.55;color:var(--ink-2)"><b>Guessed:</b> menu layout, panel placement and the toolbar are design guesses, not decided. The roadmap does not fix where Trace, Styles and Checks live; here they share a right-hand inspector. Fonts are stand-ins for Libertinus.</p>`,`<button class="btn pri" data-close="1">Close</button>`);}
+
+/* ---------- actions ---------- */
+let theme='system';
+function act(a,el){if(!a)return;closeMenu();
+ const [k,arg]=a.split(/:(.*)/s);
+ switch(k){
+  case 'toast':toast(arg);break;
+  case 'export':exportDlg();break;
+  case 'templates':templatesDlg();break;
+  case 'htmlimport':htmlImportDlg();break;
+  case 'pagesetup':pageDlg();break;
+  case 'rollforward':rollDlg();break;
+  case 'refresh':refreshDlg();break;
+  case 'textview':textDlg('md');break;
+  case 'about':aboutDlg();break;
+  case 'formulas':showF=!showF;$('#fxBtn').classList.toggle('on',showF);renderTables();break;
+  case 'rtab':setR(arg);break;
+  case 'ltab':ltab=arg;renderL();break;
+  case 'zoom':setZ(arg==='fit'?fitZ():+arg);break;
+  case 'theme':theme=arg;if(arg==='system')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',arg);break;
+  case 'undo':undo();break;
+  case 'redo':redo();break;
+  case 'doexport':closeDlg();toast(`Exported Board memo Oct-2026.${{pdf:'pdf',docx:'docx',xlsx:'xlsx',tex:'tex folder',md:'md',txt:'txt'}[expFmt]} (prototype: nothing written)`);break;
+  case 'dorefresh':pushUndo();['dep!B2','dep!B3','dep!B7','rat!B2'].forEach(id=>I[id]=ORIG[id]);closeDlg();all();toast('Refreshed 4 cells from TB_2026-10.xlsx as one undo step');break;
+  case 'copytext':{const t=$('#layer pre.txt').textContent;try{navigator.clipboard.writeText(t).then(()=>toast('Copied'),()=>toast('Select the text to copy it'));}catch(e){toast('Select the text to copy it');}break;}
+ }}
+function fitZ(){const w=$('#canvas').clientWidth-48;return Math.min(1.4,w/905);}
+function setR(t){rtab=t;renderR();}
+
+/* undo for cell edits */
+const UNDO=[],REDO=[];
+function pushUndo(){UNDO.push(Object.assign({},I));REDO.length=0;}
+function undo(){if(!UNDO.length){toast('Nothing to undo');return;}REDO.push(Object.assign({},I));Object.assign(I,UNDO.pop());all();toast('Undone');}
+function redo(){if(!REDO.length){toast('Nothing to redo');return;}UNDO.push(Object.assign({},I));Object.assign(I,REDO.pop());all();toast('Redone');}
+function commit(id,txt){const n=parseFloat(String(txt).replace(/[,\s]/g,'').replace(/^\((.*)\)$/,'-$1'));if(!isFinite(n)){toast('Type a number, for example 4,600.00');return false;}
+ const t=id.split('!')[0],val=kindOf(id)==='pct'?(n>1?n/100:n):n/UNITS[unitOf[t]].f;if(val===I[id])return true;pushUndo();I[id]=val;all();selectCell(id);return true;}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+ const t=e.target;
+ const mb=t.closest('.menubar>button');if(mb){if(openMenu===mb.dataset.menu)closeMenu();else showMenu(mb);return;}
+ if(!t.closest('.menu'))closeMenu();
+ if(t.closest('[data-close]')&&(t.dataset.close||t.closest('.x')||t.closest('footer')||t.closest('.chip'))){if(t.classList.contains('scrim')||t.closest('[data-close]')!==t.closest('.scrim')){closeDlg();}}
+ const go=t.closest('[data-go]');if(go){selectCell(go.dataset.go,true);}
+ const fld=t.closest('.fld[data-f]');if(fld&&FIELDS[fld.dataset.f]){selectCell(FIELDS[fld.dataset.f].cell,false);}
+ const fe=t.closest('[data-fld]');if(fe){const el=$(`.fld[data-f="${fe.dataset.fld}"]`);if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.animate&&el.animate([{outline:'2px solid #286edc'},{outline:'2px solid transparent'}],{duration:1200});}}
+ const td=t.closest('td[data-id]');if(td&&!td.querySelector('input'))selectCell(td.dataset.id);
+ const ge=t.closest('[data-go-el]');if(ge){const el=document.getElementById(ge.dataset.goEl);if(el)el.scrollIntoView({block:'start',behavior:'smooth'});$$('.outline a').forEach(a=>a.classList.toggle('on',a===ge));}
+ const lt=t.closest('[data-ltab]');if(lt){ltab=lt.dataset.ltab;renderL();}
+ const lg=t.closest('[data-ltab-go]');if(lg){ltab=lg.dataset.ltabGo;renderL();}
+ const rtb=t.closest('[data-rtab]');if(rtb)setR(rtb.dataset.rtab);
+ const sp=t.closest('[data-style-pick]');if(sp)applyStyle(sp.dataset.stylePick);
+ const fm=t.closest('[data-fmt]');if(fm){expFmt=fm.dataset.fmt;$$('[data-fmt]').forEach(b=>b.classList.toggle('on',b===fm));$('#expopts').innerHTML=expOpts();}
+ const tp=t.closest('[data-tpl]');if(tp){tplSel=tp.dataset.tpl;$$('[data-tpl]').forEach(b=>b.classList.toggle('on',b===tp));}
+ const tv=t.closest('[data-tv]');if(tv){textDlg(tv.dataset.tv);}
+ const g=t.closest('[data-g]');if(g){grouping=g.dataset.g;all();}
+ const z=t.closest('[data-z]');if(z){setZ(z.dataset.z==='fit'?fitZ():zoom+(z.dataset.z==='+'?.1:-.1));}
+ const seg=t.closest('.seg button');if(seg&&!g){seg.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===seg));}
+ const fig=t.closest('#chart1');$('#fig1').classList.toggle('sel',!!fig);if(fig)toast('Chart 1 selected: drag a corner to resize, drag to move. Bound to Gap!A2:D6');
+ const ac=t.closest('[data-act]');if(ac&&!ac.closest('.menubar'))act(ac.dataset.act,ac);
+ const cm=t.closest('[data-cmd]');if(cm){document.execCommand(cm.dataset.cmd);}
+});
+document.addEventListener('dblclick',e=>{const td=e.target.closest('td[data-id]');if(!td)return;const id=td.dataset.id;
+ if(F[id]){toast(`${ref(id)} is calculated: ${F[id].f}. Change its inputs instead.`);return;}
+ const inp=document.createElement('input');inp.value=String(r2(v(id)*(kindOf(id)==='pct'?100:UNITS[unitOf[id.split('!')[0]]].f)));inp.setAttribute('aria-label','Edit '+ref(id));td.textContent='';td.appendChild(inp);inp.focus();inp.select();
+ inp.addEventListener('keydown',k=>{if(k.key==='Enter'){k.preventDefault();if(commit(id,inp.value)===false)return;}else if(k.key==='Escape'){renderTables();}});
+ inp.addEventListener('blur',()=>{if(inp.isConnected)commit(id,inp.value)||renderTables();});});
+$('#fin').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.target.readOnly&&selId){commit(selId,e.target.value);}});
+document.addEventListener('focusin',e=>{const b=e.target.closest('.blk[data-style]');if(b&&b.dataset.style!=='memo'){curStyle=b.dataset.style;$('#styleSel').value=curStyle;lastBlk=b;if(rtab==='styles')renderR();}});
+let lastBlk=null;
+const CLS={title:'s-title',subtitle:'s-subtitle',h1:'s-h1',h2:'s-h2',caption:'s-caption',note:'s-note',quote:'s-quote',normal:''};
+function applyStyle(s){if(!(s in CLS)){toast('Character styles apply to the selected words');return;}curStyle=s;$('#styleSel').value=s;if(lastBlk){Object.values(CLS).forEach(c=>c&&lastBlk.classList.remove(c));if(CLS[s])lastBlk.classList.add(CLS[s]);lastBlk.dataset.style=s;}renderR();}
+$('#styleSel').addEventListener('change',e=>applyStyle(e.target.value));
+$('#unitSel')&&0;
+document.addEventListener('change',e=>{if(e.target.id==='unitSel'){const t=selId?selId.split('!')[0]:'dep';unitOf[t]=e.target.value;all();toast(`${TN[t]} now shows ${UNITS[e.target.value].cap.toLowerCase()}. Stored values are unchanged.`);}
+ if(e.target.id==='tagsOn')document.body.classList.toggle('tags',e.target.checked);});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){closeMenu();closeDlg();}
+ if((e.ctrlKey||e.metaKey)&&e.key==='`'){e.preventDefault();act('formulas');}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='e'){e.preventDefault();exportDlg();}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.target.closest('[contenteditable="true"]')){e.preventDefault();undo();}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'&&!e.target.closest('[contenteditable="true"]')){e.preventDefault();redo();}
+ if(openMenu&&(e.key==='ArrowDown'||e.key==='ArrowUp')){const items=$$('.menu button'),i=items.indexOf(document.activeElement);e.preventDefault();(items[(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length]).focus();}
+});
+$('#canvas').addEventListener('scroll',()=>{const c=$('#canvas').getBoundingClientRect();let cur=1;$$('.page').forEach(p=>{if(p.getBoundingClientRect().top<c.top+c.height/2)cur=p.dataset.page;});const el=$('#curpg');if(el)el.textContent=cur;});
+
+/* ---------- ribbon ---------- */
+const IC={
+ paste:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h4"/>',
+ cut:'<circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8 16 18 3M16 16 6 3"/>',
+ copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V4H4v13h4"/>',
+ brush:'<path d="M4 4h12v5H4zM10 9v4M8 13h4v8H8z"/>',
+ bullets:'<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+ numbers:'<path d="M10 6h11M10 12h11M10 18h11M3 5h2v4M3 15h3l-3 4h3"/>',
+ al:'<path d="M3 5h18M3 10h12M3 15h18M3 20h12"/>',ac:'<path d="M3 5h18M6 10h12M3 15h18M6 20h12"/>',ar:'<path d="M3 5h18M9 10h12M3 15h18M9 20h12"/>',aj:'<path d="M3 5h18M3 10h18M3 15h18M3 20h18"/>',
+ indent:'<path d="M3 5h18M11 10h10M11 15h10M3 20h18M3 9l4 3-4 3"/>',outdent:'<path d="M3 5h18M11 10h10M11 15h10M3 20h18M7 9l-4 3 4 3"/>',
+ find:'<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',replace:'<path d="M4 7h12l-3-3M20 17H8l3 3"/>',select:'<path d="M5 3l14 8-6 2-3 6z"/>',
+ table:'<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14h18M9 4v16M15 4v16"/>',
+ ctable:'<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M9 4v16"/><path d="M12 13h6M12 17h6M15 10v0"/><text x="12" y="8" font-size="0"/>',
+ chart:'<path d="M3 21h18M6 18v-6M10 18V6M14 18v-9M18 18v-4"/>',
+ image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m3 18 6-5 4 3 3-2 5 4"/>',
+ field:'<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h3M13 10l2 2-2 2"/>',xref:'<path d="M10 14a4 4 0 0 1 0-6l2-2a4 4 0 0 1 6 6l-1 1M14 10a4 4 0 0 1 0 6l-2 2a4 4 0 0 1-6-6l1-1"/>',
+ caption:'<rect x="4" y="3" width="16" height="12" rx="1"/><path d="M4 19h16M4 22h10"/>',foot:'<path d="M4 4h16M4 8h16M4 12h10M4 18h6M4 21h12"/><path d="M14 16v-3h2"/>',
+ toc:'<path d="M4 5h10M4 10h14M7 15h11M7 20h11M20 5v0"/>',cols:'<rect x="3" y="4" width="8" height="16" rx="1"/><rect x="13" y="4" width="8" height="16" rx="1"/>',
+ pbreak:'<path d="M5 3v6h14V3M5 21v-6h14v6M3 12h3M9 12h2M14 12h2M19 12h2"/>',sbreak:'<path d="M5 3v6h14V3M5 21v-6h14v6M3 12h18"/>',
+ margins:'<rect x="4" y="3" width="16" height="18" rx="1"/><rect x="7" y="6" width="10" height="12" stroke-dasharray="2 2"/>',orient:'<rect x="3" y="7" width="13" height="10" rx="1"/><rect x="11" y="3" width="10" height="13" rx="1"/>',
+ size:'<path d="M6 2h9l4 4v16H6z"/><path d="M15 2v4h4"/>',header:'<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 8h16M7 5.5h6"/>',footer:'<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 16h16M7 18.5h6"/>',
+ pnum:'<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M11 15h2v-5l-2 1"/>',wm:'<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M7 17 17 7" stroke-dasharray="2 2"/>',
+ rowins:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 12h18M12 7v3M10.5 8.5h3"/>',colins:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M12 4v16M7 12h3M8.5 10.5v3"/>',del:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="m9 9 6 6M15 9l-6 6"/>',
+ merge:'<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M7 12h10M9 10l-2 2 2 2M15 10l2 2-2 2"/>',borders:'<rect x="3" y="3" width="18" height="18"/><path d="M3 12h18M12 3v18" stroke-dasharray="2 2"/>',
+ shade:'<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 15l12-12M3 21 21 3M9 21l12-12"/>',numfmt:'<path d="M4 9h16M4 15h16M10 4 8 20M16 4l-2 16"/>',unit:'<path d="M4 18h16M6 18V8M10 18V5M14 18v-7M18 18v-3"/><path d="M3 3h6"/>',
+ sort:'<path d="M7 4v16M4 17l3 3 3-3M14 6h7M14 12h5M14 18h3"/>',fill:'<path d="M12 3v14M7 12l5 5 5-5M5 21h14"/>',props:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
+ fx:'<path d="M14 4h-2a3 3 0 0 0-3 3v13M6 11h7M15 12l5 7M20 12l-5 7"/>',sum:'<path d="M18 4H6l7 8-7 8h12"/>',fin:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+ date:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',lookup:'<circle cx="10" cy="10" r="5"/><path d="m20 20-6-6M8 10h4"/>',name:'<path d="M3 12 12 3h8v8l-9 9z"/><circle cx="16" cy="8" r="1.4"/>',
+ trace:'<circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="12" r="2"/><path d="M7 6.5 17 11M7 17.5 17 13"/>',showf:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M7 10h2M7 14h6M15 10h2"/>',
+ problems:'<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>',check:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/>',
+ refresh:'<path d="M20 11a8 8 0 0 0-14-5L4 8M4 3v5h5M4 13a8 8 0 0 0 14 5l2-2M20 21v-5h-5"/>',link:'<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
+ roll:'<rect x="3" y="5" width="12" height="15" rx="1"/><path d="M15 9h4v11H8v-0"/><path d="M17 3v4M15 5h4"/>',compare:'<rect x="3" y="4" width="8" height="16" rx="1"/><rect x="13" y="4" width="8" height="16" rx="1"/><path d="M5 9h4M15 9h4M5 13h4M15 13h2"/>',
+ word:'<path d="M6 2h9l4 4v16H6z"/><path d="m8 10 1.5 7 2.5-5 2.5 5 1.5-7"/>',excel:'<path d="M6 2h9l4 4v16H6z"/><path d="m9 10 6 7M15 10l-6 7"/>',html:'<path d="M6 2h9l4 4v16H6z"/><path d="m10 11-2 3 2 3M14 11l2 3-2 3"/>',
+ spell:'<path d="M4 15 7 5l3 10M5 12h4M12 15V5h3a2.5 2.5 0 0 1 0 5h-3M12 10h3.5a2.5 2.5 0 0 1 0 5H12M14 20l2 2 5-5"/>',lang:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+ zoomin:'<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M8 11h6M11 8v6"/>',fitw:'<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M7 12h10M9 10l-2 2 2 2M15 10l2 2-2 2"/>',
+ twop:'<rect x="2" y="4" width="9" height="16" rx="1"/><rect x="13" y="4" width="9" height="16" rx="1"/>',outline:'<path d="M4 5h6M7 10h10M7 15h10M4 20h6"/>',panel:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M15 4v16"/>',
+ tag:'<path d="M3 12 12 3h8v8l-9 9z"/>',moon:'<path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"/>',
+ pdf:'<path d="M6 2h9l4 4v16H6z"/><path d="M9 17v-5h2a1.5 1.5 0 0 1 0 3H9M14 17v-5h3"/>',tex:'<path d="M6 2h9l4 4v16H6z"/><path d="M9 11h5M11.5 11v6"/>',md:'<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 15V9l2.5 3L11 9v6M16 9v6M14 13l2 2 2-2"/>',
+ txt:'<path d="M6 2h9l4 4v16H6z"/><path d="M9 11h7M9 14h7M9 17h4"/>',textview:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h2M11 9h6M7 13h10M7 17h6"/>',bold:'',
+};
+const ic=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]||''}</svg>`;
+const L=(label,icon,a,id)=>`<button class="rb L"${id?` id="${id}"`:''} data-act="${esc(a)}" title="${esc(label.replace(/<br>/g,' ').replace(/<[^>]+>/g,''))}">${ic(icon)}<span>${label}</span></button>`;
+const S=(label,icon,a,id)=>`<button class="rb s" data-act="${esc(a)}"${id?` id="${id}"`:''}>${ic(icon)}${label}</button>`;
+const B=(title,inner,attr)=>`<button class="rb i" title="${esc(title)}" ${attr||''}>${inner}</button>`;
+const col=(...x)=>`<div class="rcol">${x.join('')}</div>`;
+const row=(...x)=>`<div class="rrow">${x.join('')}</div>`;
+const G=(label,tag,body)=>`<div class="rgroup"><div class="rgbody">${body}</div><div class="rglabel">${label}${tag?` <i class="rt${tag==='NEW'?' new':''}">${tag==='NEW'?'Proposed':tag}</i>`:''}</div></div>`;
+const T=m=>'toast:'+m;
+const RIBBON={
+ Home:[
+  G('Clipboard','P8-S3',L('Paste','paste',T('Paste: styled text, lists and tables from Word, Excel or a browser'))+col(S('Cut','cut',T('Cut')),S('Copy','copy',T('Copied as Ledger, HTML and plain text')),S('Format painter','brush',T('Format painter: click text to copy this look')))),
+  G('Font','',col(row(`<select class="rsel" aria-label="Font" style="width:130px"><option>Libertinus Serif</option><option>Libertinus Sans</option><option>Inter</option></select>`,`<select class="rsel" aria-label="Font size" style="width:52px"><option>11</option><option>10</option><option>12</option><option>14</option></select>`),
+   row(B('Bold (Ctrl+B)','<b>B</b>','data-cmd="bold"'),B('Italic (Ctrl+I)','<i style="font-family:Georgia,serif">I</i>','data-cmd="italic"'),B('Underline (Ctrl+U)','<u>U</u>','data-cmd="underline"'),B('Strikethrough','<s>S</s>','data-cmd="strikeThrough"'),B('Superscript','x<sup style="font-size:8px">2</sup>','data-cmd="superscript"'),B('Font colour','<span style="border-bottom:3px solid #c0392b;line-height:1;font-weight:600">A</span>','data-act="toast:Font colour"')))),
+  G('Paragraph','P9-S2',col(row(B('Bulleted list',ic('bullets'),'data-cmd="insertUnorderedList"'),B('Numbered list',ic('numbers'),'data-cmd="insertOrderedList"'),B('Decrease indent',ic('outdent'),'data-cmd="outdent"'),B('Increase indent',ic('indent'),'data-cmd="indent"')),
+   row(B('Align left',ic('al'),'data-cmd="justifyLeft"'),B('Centre',ic('ac'),'data-cmd="justifyCenter"'),B('Align right',ic('ar'),'data-cmd="justifyRight"'),B('Justify',ic('aj'),'data-cmd="justifyFull"')))),
+  G('Styles','P9-S1',`<div class="gal" id="rgal">${[['normal','Normal',''],['title','Title','font-weight:700;font-size:13px'],['subtitle','Subtitle','font-style:italic'],['h1','Heading 1','font-weight:700'],['h2','Heading 2','font-weight:700;font-style:italic'],['caption','Caption','font-family:Inter,sans-serif;font-size:10.5px;font-weight:600'],['note','Note','font-family:Inter,sans-serif;font-size:10.5px;color:#555'],['quote','Quote','font-style:italic;border-left:2px solid #b8c1cc']].map(s=>`<button data-style-pick="${s[0]}" style="${s[2]}">${s[1]}</button>`).join('')}</div>`),
+  G('Editing','P9-S9',col(S('Find','find',T('Find in text, captions and typed cell inputs')),S('Replace','replace',T('Replace never touches calculated values')),S('Select','select',T('Select all, objects, or a table'))))],
+ Insert:[
+  G('Tables','P8-S8',L('Table','table',T('Insert a plain table at the caret'))+L('Computational<br>table','ctable',T('Insert a computational table: cells take formulas')))
+  +G('Charts','P5',L('Chart','chart',T('Chart: column, bar, line, pie, combo, stacked, second axis, limit line')))
+  +G('Media','P9-S3',L('Image','image',T('Insert image: PNG, JPEG or SVG, stored inside the .ldg file'))+L('Two-column<br>row','cols',T('Two-column row: each column takes any block')))
+  +G('Fields and links','P8-S5 P9-S4',col(S('Field','field',T('Field: cell value, report date, page x of y, title')),S('Cross-reference','xref',T('Cross-reference to a heading, table or chart')),S('Caption','caption',T('Numbered caption added'))))
+  +G('References','P9-S5',col(S('Footnote','foot',T('Footnote added')),S('Table of contents','toc',T('Table of contents block')),S('List of tables','toc',T('List of tables and charts'))))
+  +G('Breaks','P9-S6',col(S('Page break','pbreak',T('Page break')),S('Section break','sbreak',T('Section break: next page, own orientation and margins'))))],
+ Layout:[
+  G('Page setup','P9-S6',L('Margins','margins',T('Margins: Normal 22 mm'))+L('Orientation','orient',T('This section: portrait. Section 2 is landscape.'))+L('Size','size',T('Paper: A4')))
+  +G('Header and footer','P9-S6',col(S('Header','header',T('Header: rich text with fields and a logo')),S('Footer','footer',T('Footer: Page {page} of {pages}')),S('Page numbers','pnum',T('Page numbers: x of y, restart per section'))))
+  +G('Background','P9-S6',L('Watermark','wm',T('Watermark: CONFIDENTIAL or DRAFT')))
+  +G('Arrange','P8-S8',col(S('Keep with next','al',T('Keep with next')),S('Move section up','outdent',T('Move section up')),S('Move section down','indent',T('Move section down'))))],
+ Table:[
+  G('Rows and columns','P2',col(S('Insert row','rowins',T('Row inserted with a new stable id')),S('Insert column','colins',T('Column inserted')),S('Delete','del',T('Deleted; ranges that referenced it shrink'))))
+  +G('Merge','',L('Merge<br>cells','merge',T('Merged header cells')))
+  +G('Format','P9-S8 P11-S7',col(S('Borders','borders',T('Borders: Finance (rules only)')),S('Shading','shade',T('Shading')),S('Number format','numfmt',T('#,##,##0.00 lakh/crore, negatives in brackets, zero as dash')))+L('Display<br>unit','unit','rtab:table'))
+  +G('Sort and fill','P11-S6',col(S('Sort rows','sort',T('Sort rows; the totals row stays at the bottom')),S('Fill down','fill',T('Fill down with relative references'))))
+  +G('Table','',L('Properties','props','rtab:table'))],
+ Formulas:[
+  G('Function library','P11',L('Insert<br>function','fx',T('About 500 functions; unsupported ones say so plainly'))+col(S('AutoSum','sum',T('=SUM over the column above')),S('Financial','fin',T('NPV, IRR, XIRR, PMT, RATE, bond functions')),S('Date and time','date',T('EOMONTH, EDATE, WORKDAY, YEARFRAC')))+col(S('Lookup','lookup',T('XLOOKUP, INDEX, MATCH')),S('Names','name',T('Named ranges usable in formulas and fields')),S('Check cell','check',T('Mark a cell as a check: must be zero')))),
+  G('Auditing','P11-S5',L('Trace','trace','rtab:trace')+L('Show<br>formulas','showf','formulas','fxBtn')+L('Problems','problems','ltab:problems'))],
+ Data:[
+  G('Refresh','P12-S3',L('Refresh<br>all','refresh',T('Refreshed 3 linked tables from this month\'s workbooks as one undo step'))+col(S('Data links','link','rtab:table'),S('Last refresh','date',T('Last refreshed 29-Nov-2026 from TB_2026-10.xlsx'))))
+  +G('Data tables','P11-S10 P12-S7',`<button class="rb L" data-viewbtn="data" title="Data view">${ic('table')}<span>Data<br>view</span></button>`+col(S('New data table','ctable',T('New data table: link an Excel sheet or CSV, or paste data')),S('Show in print','pdf',T('Open Data view and use the Show in print switch'))))
+  +G('Monthly cycle','P9-S7',L('New<br>period','roll',T('New period: November 2026 file from this one'))+L('Compare with<br>last month','compare',T('Compare with Board memo Sep-2026.ldg')))
+  +G('Import','P12',col(S('Word document','word',T('Word import with an import report')),S('Excel sheet','excel',T('Excel import: formulas become id references')),S('HTML template <i class="rt new">Proposed</i>','html',T('Import HTML template: CSS read as styles and page layout'))))],
+ Review:[
+  G('Checks','P9-S8',L('Run<br>checks','check','ltab:checks')+L('Problems','problems','ltab:problems'))
+  +G('Proofing','P16-S2',L('Spelling','spell',T('Spelling: English (UK) dictionary'))+L('Language','lang',T('Document language: English (UK)')))
+  +G('Compare','P9-S7',L('Compare<br>versions','compare',T('Changed values and paragraphs side by side')))],
+ View:[
+  G('Views','P11-S10',`<button class="rb L" data-viewbtn="doc" title="Document">${ic('size')}<span>Document</span></button>`+`<button class="rb L" data-viewbtn="data" title="Data view">${ic('table')}<span>Data<br>view</span></button>`)
+  +G('Zoom','P8-S8',L('Fit<br>width','fitw','zoom:fit')+L('100%','zoomin','zoom:1')+L('Two<br>pages','twop','zoom:.6'))
+  +G('Show','',col(S('Outline panel','outline',T('Outline panel on the left')),S('Inspector panel','panel',T('Inspector on the right: Styles, Trace, Table, Page')),S('Roadmap tags','tag',T('Use the check box in the title bar'))))
+  +G('Reader view','NEW',L('Text a reader<br>gets from PDF','textview',T('Shows the Markdown-shaped text and the attached report.md')))
+  +G('Theme','P16-S1',col(S('Light','al','theme:light'),S('Dark','moon','theme:dark'),S('Follow system','panel','theme:system')))],
+ Export:[
+  G('Send to readers','P10',L('PDF','pdf',T('Exported Board memo Oct-2026.pdf: tagged, tables as CSV attachments'))+L('Plain<br>text','txt',T('Plain text with aligned tables')))
+  +G('For editing','P13 P14',L('Word','word',T('Exported .docx'))+L('Excel','excel',T('Exported .xlsx, formulas kept'))+L('LaTeX','tex',T('Exported a LaTeX folder: report.tex, figures/, README')))
+  +G('Markdown','NEW',L('Markdown<br>(.md)','md',T('Exported report.md with pipe tables and a chart folder')))]
+};
+let ribTab='Home';
+function renderRibbon(){
+ $('#rtabs').innerHTML=`<button class="file" data-act="toast:File: New, Open, Recent, Save as, Templates (prototype shows the default page only)">File</button>`+Object.keys(RIBBON).map(k=>`<button role="tab" data-rib="${k}" class="${k===ribTab?'on':''}" aria-selected="${k===ribTab}">${k}</button>`).join('')+`<span class="grow"></span><button class="collapse" data-ribmin="1" title="Collapse the ribbon">⌃</button>`;
+ $('#ribbon').innerHTML=Object.keys(RIBBON).map(k=>`<div class="rpanel" data-rpanel="${k}" ${k===ribTab?'':'hidden'}>${[].concat(RIBBON[k]).join('')}</div>`).join('');
+ const fx=$('#fxBtn');if(fx)fx.classList.toggle('on',showF);
+ markStyle();}
+function markStyle(){$$('#rgal [data-style-pick]').forEach(b=>b.classList.toggle('on',b.dataset.stylePick===curStyle));}
+document.addEventListener('click',e=>{const r=e.target.closest('[data-rib]');if(r){ribTab=r.dataset.rib;$('#ribbon').classList.remove('min');$$('[data-rib]').forEach(b=>{b.classList.toggle('on',b===r);b.setAttribute('aria-selected',b===r)});$$('[data-rpanel]').forEach(p=>p.hidden=p.dataset.rpanel!==ribTab);}
+ if(e.target.closest('[data-ribmin]'))$('#ribbon').classList.toggle('min');
+ if(e.target.closest('[data-style-pick]')||e.target.closest('.blk'))setTimeout(markStyle,0);});
+document.addEventListener('focusin',()=>setTimeout(markStyle,0));
+renderRibbon();
+document.addEventListener('mousedown',e=>{if(e.target.closest('.rb.i,.rb.s,.rb.L,.gal button'))e.preventDefault();});
+
+/* ---------- data view: sheet tabs, linked sources, show in print ---------- */
+const TBX=[['1101','Cash in hand',412.35],['1201','Balance with central bank',1086.20],['1301','Balance with other banks',356.75],['1401','Government securities (HTM)',1590.40],['1501','Loans and advances, gross',8603.75],['2101','Savings deposits',4523.10],['2201','Fixed / term deposits',5104.20],['2301','Current deposits',1052.30],['2401','Special notice deposits',291.80],['2499','Total deposits (GL 2100-2499)',10971.40],['2510','Deposit - NRB scheme',18.65],['3101','Paid-up capital',650.00]];
+const ALMX=[['Up to 1 month','2150.00','2255.75'],['1 to 3 months','1320.25','1150.75'],['3 to 12 months','2875.00','2530.75'],['1 to 5 years','3360.50','1940.00'],['Over 5 years','1890.00','3718.50']];
+const SHEETS=[
+ {k:'dep',name:'Deposits',kind:'Computational table',src:'TB_*.xlsx ▸ TB, matched by label',file:'TB_2026-10.xlsx',when:'29-Nov-2026 17:05',print:true,where:'Table 1, page 1'},
+ {k:'rat',name:'Ratios',kind:'Computational table',src:'TB_*.xlsx ▸ TB, matched by label',file:'TB_2026-10.xlsx',when:'29-Nov-2026 17:05',print:true,where:'Table 2, page 1'},
+ {k:'gap',name:'Gap',kind:'Computational table',src:'ALM_*.xlsx ▸ Gap, matched by label',file:'ALM_2026-10.xlsx',when:'29-Nov-2026 17:06',print:true,where:'Table 3, page 2'},
+ {k:'tbx',name:'TB extract',kind:'Data table',src:'TB_*.xlsx ▸ TB!A1:C400',file:'TB_2026-10.xlsx',when:'29-Nov-2026 17:05',print:false,where:'Feeds Deposits and Ratios'},
+ {k:'almx',name:'ALM extract',kind:'Data table',src:'ALM_*.csv',file:'ALM_2026-10.csv',when:'29-Nov-2026 17:06',print:false,where:'Feeds Gap'}];
+let view='doc',sheet='dep';
+const PRN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 17H4v-7h16v7h-2M7 14h10v7H7z"/></svg>';
+const NOPRN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 17H4v-7h16v7h-2M7 14h10v7H7z"/><path d="M3 3l18 18"/></svg>';
+function sheetGrid(s){
+ const L='ABCDEF';let rows=[];
+ if(s.k in TABLES){const hdr={dep:['Product','Oct-2026','Sep-2026','Change','Change %'],rat:['Item','Oct-2026','Basis'],gap:['Time bucket','Inflow','Outflow','Net gap','Cumulative']}[s.k];
+  rows.push(hdr.map(h=>({t:h,h:1})));
+  TABLES[s.k].rows.forEach(r=>{const c=Array.isArray(r)?r:r.c;rows.push(c.map((x,i)=>!i||!/!/.test(x)?{t:x}:{t:showF&&F[x]?F[x].f:show(x),id:x,n:1,inp:x in I,chk:isCheck(x)?(checkOk(x)?'ok':'bad'):''}));});}
+ else if(s.k==='tbx'){rows.push([{t:'GL code',h:1},{t:'Account',h:1},{t:'Balance (crore)',h:1}]);TBX.forEach(r=>rows.push([{t:r[0]},{t:r[1],miss:r[0]==='2510'},{t:fmtNum(r[2],2),n:1}]));}
+ else{rows.push([{t:'bucket',h:1},{t:'inflow',h:1},{t:'outflow',h:1}]);ALMX.forEach(r=>rows.push([{t:r[0]},{t:r[1],n:1},{t:r[2],n:1}]));}
+ const w=Math.max(...rows.map(r=>r.length));
+ return `<table class="dgrid"><thead><tr><th class="rn"></th>${[...Array(w)].map((_,i)=>`<th>${L[i]}</th>`).join('')}</tr></thead><tbody>${rows.map((r,ri)=>`<tr><th class="rn">${ri+1}</th>${[...Array(w)].map((_,i)=>{const c=r[i]||{t:''};return `<td class="${c.h?'hd':''} ${c.n?'n':''} ${c.inp?'inp':''} ${c.chk?'c'+c.chk:''} ${c.miss?'miss':''} ${c.id&&c.id===selId?'sel':''}" ${c.id?`data-id="${c.id}"`:''} ${c.miss?'title="Not matched to any row on the last refresh"':''}>${esc(c.t)}</td>`}).join('')}</tr>`).join('')}</tbody></table>`;}
+function renderDataView(){
+ const s=SHEETS.find(x=>x.k===sheet);
+ $('#dataview').innerHTML=`<div class="dvbar"><div class="dvsrc"><b>${esc(s.name)}</b> <span class="dvkind">${s.kind}</span>
+   <span class="dvlink">${ic('link')} Linked to <code>${esc(s.src)}</code> · last refresh <b>${esc(s.file)}</b>, ${esc(s.when)} <i class="rt">P12-S7</i></span></div>
+   <div class="dvact"><button class="btn" data-dvrefresh="1">${ic('refresh')} Refresh</button><button class="btn" data-act="toast:Change source: pick a workbook pattern, sheet, range and how rows are matched">Change source…</button>
+   <label class="sw"><input type="checkbox" id="prnSw" ${s.print?'checked':''}><span class="knob"></span>Show in print <i class="rt">P11-S9</i></label></div></div>
+   ${s.print?'':`<div class="dvnote">${NOPRN}<span><b>Not printed.</b> This table is kept for calculation only: it never appears in the PDF, Word or LaTeX export, and Excel export puts it on a hidden-by-default sheet. ${esc(s.where)}.</span></div>`}
+   ${s.k==='tbx'?`<div class="dvnote warn">${ic('problems')}<span>1 row in the source did not match on the last refresh: <b>2510 Deposit - NRB scheme</b>. Map it to a row in Deposits or mark it ignored.</span></div>`:''}
+   <div class="dvgrid">${sheetGrid(s)}</div>`;}
+function renderSheetBar(){
+ $('#sheetbar').innerHTML=`<button class="stab doc ${view==='doc'?'on':''}" data-view="doc">${ic('size')}Document</button><span class="ssep"></span>`+
+  SHEETS.map(s=>`<button class="stab ${view==='data'&&sheet===s.k?'on':''} ${s.print?'':'np'}" data-sheet="${s.k}" title="${esc(s.kind+(s.print?'':' · not printed'))}">${s.print?'':NOPRN}${esc(s.name)}</button>`).join('')+
+  `<button class="stab add" data-act="toast:New data table: link an Excel sheet or CSV, or paste data">+</button><span class="grow"></span><span class="sbhint">${view==='data'?'Data view':'Sheets'} <i class="rt">P11-S10</i></span>`;}
+function setView(v,k){view=v;if(k)sheet=k;$('#canvas').hidden=v!=='doc';$('#dataview').hidden=v==='doc';if(v==='data')renderDataView();renderSheetBar();
+ $$('[data-viewbtn]').forEach(b=>b.classList.toggle('on',b.dataset.viewbtn===v));}
+function applyPrint(){SHEETS.filter(s=>s.k in TABLES).forEach(s=>{const w=$(`[data-table="${s.k}"]`);if(w)w.closest('.tblwrap').classList.toggle('noprint',!s.print);});
+ const st=$('#tbxStrip');if(st){const s=SHEETS.find(x=>x.k==='tbx');st.classList.toggle('printed',s.print);st.querySelector('.lbl').textContent=s.print?'TB extract · data table · will print as an appendix':'TB extract · data table · not printed';}}
+document.addEventListener('click',e=>{
+ const sb=e.target.closest('[data-sheet]');if(sb)setView('data',sb.dataset.sheet);
+ const vb=e.target.closest('[data-view]');if(vb)setView(vb.dataset.view);
+ const vv=e.target.closest('[data-viewbtn]');if(vv)setView(vv.dataset.viewbtn,vv.dataset.viewbtn==='data'?sheet:null);
+ const st=e.target.closest('#tbxStrip');if(st)setView('data','tbx');
+ if(e.target.closest('[data-dvrefresh]')){const s=SHEETS.find(x=>x.k===sheet);s.when='1-Dec-2026 '+new Date().toTimeString().slice(0,5);renderDataView();toast(`Refreshed ${s.name} from ${s.file}: no values changed (one undo step)`);}
+ if(view==='data'&&e.target.closest('.dgrid td[data-id]'))renderDataView();});
+document.addEventListener('change',e=>{if(e.target.id!=='prnSw')return;const s=SHEETS.find(x=>x.k===sheet);s.print=e.target.checked;applyPrint();renderDataView();renderSheetBar();
+ toast(s.print?`${s.name} will print`:`${s.name} is now hidden from print and every export; it still calculates`);});
+const _all=all;all=function(){_all();applyPrint();if(view==='data')renderDataView();};
+renderSheetBar();applyPrint();
+
+document.body.classList.add('tags');
+if(innerWidth<900)zoom=Math.max(.4,(innerWidth-32)/700);
+all();selectCell('dep!B6');
+})();
+</script>
