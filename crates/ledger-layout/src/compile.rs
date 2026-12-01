@@ -1,7 +1,9 @@
 //! Compile the generated Typst source in-process and render pages (P4-S2).
 //! No egui here: pages come out as RGBA pixels plus block positions.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use typst::diag::{FileError, FileResult};
 use typst::introspection::Introspector;
@@ -39,10 +41,39 @@ pub struct Rendered {
     pub blocks: Vec<BlockPos>,
 }
 
+/// Files the source may name, such as `image("photo.png")` (used by the speed baseline, P8-S1).
+#[derive(Debug, Clone, Default)]
+pub struct Assets(HashMap<String, Bytes>);
+
+impl Assets {
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn add(&mut self, name: impl Into<String>, data: Vec<u8>) {
+        self.0.insert(name.into(), Bytes::new(data));
+    }
+}
+
+/// Where the time of one render went (P8-S1).
+#[derive(Debug, Clone, Copy)]
+pub struct Timings {
+    pub pages: usize,
+    /// Typst layout of the whole document.
+    pub compile: Duration,
+    /// Rasterising every page.
+    pub raster: Duration,
+}
+
 struct LayoutWorld<'a> {
     library: LazyHash<Library>,
     fonts: &'a FontStore,
     main: Source,
+    assets: &'a Assets,
 }
 
 impl World for LayoutWorld<'_> {
@@ -63,7 +94,10 @@ impl World for LayoutWorld<'_> {
         }
     }
     fn file(&self, id: FileId) -> FileResult<Bytes> {
-        Err(FileError::NotFound(PathBuf::from(format!("{id:?}"))))
+        match self.assets.0.get(id.vpath().get_without_slash()) {
+            Some(b) => Ok(b.clone()),
+            None => Err(FileError::NotFound(PathBuf::from(format!("{id:?}")))),
+        }
     }
     fn font(&self, index: usize) -> Option<Font> {
         self.fonts.font(index)
@@ -91,12 +125,13 @@ impl Compiler {
         Self { fonts }
     }
 
-    fn compile(&self, source: &str) -> Result<PagedDocument, Vec<String>> {
+    fn compile(&self, source: &str, assets: &Assets) -> Result<PagedDocument, Vec<String>> {
         let id = RootedPath::new(VirtualRoot::Project, VirtualPath::new("main.typ").expect("path")).intern();
         let world = LayoutWorld {
             library: LazyHash::new(Library::default()),
             fonts: &self.fonts,
             main: Source::new(id, source.to_string()),
+            assets,
         };
         typst::compile::<PagedDocument>(&world)
             .output
@@ -105,7 +140,12 @@ impl Compiler {
 
     /// Pages as pixels at `px_per_pt`, with each block's start position.
     pub fn render(&self, source: &str, px_per_pt: f32) -> Result<Rendered, Vec<String>> {
-        let doc = self.compile(source)?;
+        self.render_with(source, &Assets::default(), px_per_pt)
+    }
+
+    /// Like [`Compiler::render`], with files the source can name.
+    pub fn render_with(&self, source: &str, assets: &Assets, px_per_pt: f32) -> Result<Rendered, Vec<String>> {
+        let doc = self.compile(source, assets)?;
         let opts = typst_render::RenderOptions { pixel_per_pt: (px_per_pt as f64).into(), render_bleed: false };
         let pages = doc
             .pages()
@@ -125,9 +165,36 @@ impl Compiler {
 
     /// The PDF bytes.
     pub fn pdf(&self, source: &str) -> Result<Vec<u8>, Vec<String>> {
-        let doc = self.compile(source)?;
+        self.pdf_with(source, &Assets::default())
+    }
+
+    /// Like [`Compiler::pdf`], with files the source can name.
+    pub fn pdf_with(&self, source: &str, assets: &Assets) -> Result<Vec<u8>, Vec<String>> {
+        let doc = self.compile(source, assets)?;
         typst_pdf::pdf(&doc, &typst_pdf::PdfOptions::default())
             .map_err(|e| e.iter().map(|d| d.message.to_string()).collect())
+    }
+}
+
+impl Compiler {
+    /// Compile and rasterise once and say where the time went (speed baseline, P8-S1).
+    pub fn timed(&self, source: &str, assets: &Assets, px_per_pt: f32) -> Result<(Rendered, Timings), Vec<String>> {
+        let t = Instant::now();
+        let doc = self.compile(source, assets)?;
+        let compile = t.elapsed();
+        let t = Instant::now();
+        let opts = typst_render::RenderOptions { pixel_per_pt: (px_per_pt as f64).into(), render_bleed: false };
+        let pages: Vec<PageImage> = doc
+            .pages()
+            .iter()
+            .map(|p| {
+                let pm = typst_render::render(p, &opts);
+                PageImage { width_px: pm.width() as usize, height_px: pm.height() as usize, px_per_pt, rgba: pm.data().to_vec() }
+            })
+            .collect();
+        let raster = t.elapsed();
+        let timings = Timings { pages: pages.len(), compile, raster };
+        Ok((Rendered { pages, blocks: block_positions(&doc, source) }, timings))
     }
 }
 

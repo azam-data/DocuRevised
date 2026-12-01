@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-01 · P8-S1 Report generator and speed baseline
+
+Result: `ledger_layout::bench` builds the 200-page report (100 tables, 50,000 cells, 40 charts, 30 pictures) at any size, as a model document and as Typst source with contents list, cross-references, "page x of y" and pictures. `cargo run -p ledger-app --release --example page_baseline` measures it at 10, 50, 100 and 200 pages. Numbers, findings and budgets are in `docs/PERF.md`.
+
+| Item | Result |
+| --- | --- |
+| Generator at roadmap sizes, plain and structured; both compile (`ledger-layout/tests/bench.rs`) | pass |
+| Full compile, one-edit recompile, rasterise, texture conversion at 10/50/100/200 pages | measured |
+| Budgets recorded for P15-S1 | done |
+| GPU texture upload | not measured here (headless); on Windows by the owner |
+
+Findings: one edit changes one page; the recompile still grows with document size (140 ms at 190 pages, over 50 ms from about 100); source rebuild plus `Calc::sync` cost as much as the compile; "page x of y" triples the edit cost; all pages as pixels is 1.5 GB, so S2 must render on demand. `Compiler` gained `render_with`, `pdf_with`, `timed` and `Assets` (files a source can name).
+
 ## 2026-12-01 · P7-S4 Save edge cases
 
 Result: a save that fails now says why and does the sensible thing. Read-only folder: the message says so and Save As opens. Full disk: the message says so, the old file is untouched, nothing is left behind. A file held by OneDrive or another program: three tries (0.25 s and 0.75 s apart), then the work is saved as `name (Ledger copy).ldg` beside it and the message says where; the window stays "unsaved". Network drive that goes away: retried, then a copy in `<profile>/saved-copies`. A second Ledger opening a file that is open shows "File is already open" (Open read-only, Open anyway, Cancel); a lock file `.name.ldg.lock` beside the document holds an operating system lock, so a crash never leaves a false warning.
