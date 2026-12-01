@@ -102,7 +102,13 @@ fn run(previous_log: &str) -> Result<(), String> {
                         crash::remember_renderer(renderer);
                     }
                     let s = session.take().unwrap_or_default();
-                    let app = LedgerApp::new(s, Box::new(NativePicker));
+                    let mut app = LedgerApp::new(s, Box::new(NativePicker));
+                    // Not for --smoke-test (CI): it must not touch the profile folder.
+                    if std::env::args().nth(1).as_deref() != Some("--smoke-test")
+                        && let Some(profile) = ledger_app::recovery::profile_dir()
+                    {
+                        app.enable_autosave(&profile);
+                    }
                     cc.egui_ctx.request_repaint();
                     let smoke = std::env::args().nth(1).as_deref() == Some("--smoke-test");
                     Ok(Box::new(Started { app, frames: 0, smoke }))
@@ -172,5 +178,9 @@ impl eframe::App for Started {
             }
         }
         self.app.ui(ui, frame);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.app.shutdown();
     }
 }
