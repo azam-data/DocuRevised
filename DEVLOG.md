@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-12-01 · P7-S1 Autosave and crash recovery
+
+Result: a recovery copy of unsaved work is written on a worker thread after 30 s idle or every 2 minutes, to the user's profile folder (`%LOCALAPPDATA%\Ledger\recovery`, never beside the document), and removed on save, New/Open and clean close. At start, copies left by an instance that is gone are offered with their time: Restore (back into the original file path), Keep both (new unsaved document, file untouched), Discard, Decide later. File > Recent files lists the last 10.
+
+| Item | Result |
+| --- | --- |
+| Kill the process after a write, restart: recovery found and loads the edit (`tests/recovery.rs`, real child process) | pass |
+| Restore, Keep both, Discard through the dialog (UI test) | pass |
+| Running instance's file not offered; clean exit leaves nothing | pass |
+| Schedule: 30 s idle, 2 min busy, delete when saved (unit tests) | pass |
+| Windows (`%LOCALAPPDATA%`, file locks) | not run here; owner to check |
+
+Findings: a live instance is told from a dead one by a locked `.lock` file (`File::try_lock`), so no process ids are checked. The dialog shows UTC and "x minutes ago" because chrono has no local time zone here.
+
 ## 2026-11-30 · Fix: Word headers and page numbers, digits wrapping in Word, half-read formulas
 
 Result: .docx export writes the running header, footer and "Page x of y" (Word PAGE/NUMPAGES fields), with no header on the first page when set. Word column widths follow content like the editor, and no column is narrower than its longest number or word (others give up room; the font shrinks only if even that does not fit). A formula IronCalc would read only in part (`=1,21,654*2` read as `=1`) is now `#ERROR!` with the note "only the first part of this formula can be read…", and cells using it show the error from it.

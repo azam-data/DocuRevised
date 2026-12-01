@@ -16,6 +16,8 @@ pub(crate) enum Dialog {
     TableStyle(TableId, TableStyle),
     NumberFormat(FormatDraft),
     Chart(crate::chart_dialog::ChartDraft),
+    /// Recovery files found at start-up, newest first.
+    Recovery(Vec<crate::recovery::Found>),
 }
 
 impl Dialog {
@@ -143,6 +145,21 @@ impl LedgerApp {
             Dialog::Chart(draft) => {
                 if crate::chart_dialog::show(ctx, draft, &self.session, &mut close) {
                     self.session.set_chart(draft.spec.clone());
+                }
+            }
+            Dialog::Recovery(list) => {
+                let Some(found) = list.first() else {
+                    self.dialog = None;
+                    return;
+                };
+                if let Some(choice) = crate::recovery_dialog::show(ctx, found, list.len() - 1) {
+                    let found = list.remove(0);
+                    let rest = list.is_empty();
+                    self.recovery_choice(found, choice);
+                    if rest || choice != crate::recovery_dialog::Choice::Discard {
+                        self.dialog = None;
+                    }
+                    return;
                 }
             }
             Dialog::UnsavedChanges(next) => {

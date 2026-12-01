@@ -44,6 +44,8 @@ pub struct Session {
     /// The document as last opened or saved, to tell whether there are unsaved changes.
     saved: Document,
     dirty: bool,
+    /// Changes with every edit and every new document (see `revision`).
+    revision: u64,
     read_only: bool,
     zoom: f32,
     pub notice: Option<Notice>,
@@ -136,6 +138,7 @@ impl Session {
             history: History::default(),
             path: None,
             dirty: false,
+            revision: next_revision(),
             read_only: false,
             zoom: 1.0,
             notice: None,
@@ -150,6 +153,12 @@ impl Session {
 
     pub fn is_dirty(&self) -> bool {
         self.dirty
+    }
+
+    /// A number that is new after every edit, undo, redo and new or opened document
+    /// (autosave uses it to see that something changed).
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     pub fn is_read_only(&self) -> bool {
@@ -464,6 +473,7 @@ impl Session {
 
     /// After every change to `doc`: recalculate and update the unsaved-changes flag.
     fn update_dirty(&mut self) {
+        self.revision = next_revision();
         self.calc.sync(&self.doc);
         // The id generator only moves forward, so it is not part of "changed".
         let (a, b) = (&self.doc, &self.saved);
@@ -507,6 +517,7 @@ impl Session {
             history: History::default(),
             path: Some(path.to_path_buf()),
             dirty: false,
+            revision: next_revision(),
             read_only: opened.read_only,
             zoom: self.zoom,
             notice,
@@ -516,6 +527,17 @@ impl Session {
         // A document recovered from backup differs from what is on disk.
         self.dirty = opened.recovered_from_backup;
         Ok(())
+    }
+
+    /// Open a document recovered after a crash: unsaved, from `original` (saving
+    /// writes there) or from no file (Save As asks for a name).
+    pub fn restore(&mut self, doc: Document, original: Option<PathBuf>) {
+        self.replace_with(doc);
+        self.path = original;
+        // Different from anything on disk, so edits and undo keep it "unsaved".
+        self.saved = Document::new(UNTITLED);
+        self.dirty = true;
+        self.notice = Some(Notice::Info("Recovered the unsaved changes. Save to keep them.".into()));
     }
 
     /// Save to the current path. Returns `Err(NeedsName)` when Save As is needed instead.
@@ -585,4 +607,10 @@ impl Session {
 
 pub fn with_ldg_extension(path: &Path) -> PathBuf {
     if path.extension().is_some() { path.to_path_buf() } else { path.with_extension("ldg") }
+}
+
+/// The next value of [`Session::revision`]; unique across sessions.
+fn next_revision() -> u64 {
+    static REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }

@@ -75,6 +75,8 @@ pub enum Action {
     ExportXlsx,
     ExportDocx,
     ImportXlsx,
+    /// Open entry `n` of File > Recent files.
+    OpenRecent(usize),
     Quit,
     Undo,
     Redo,
@@ -114,6 +116,7 @@ pub(crate) enum Next {
     New,
     Open,
     OpenSample,
+    OpenRecent(usize),
     Quit,
 }
 
@@ -159,6 +162,7 @@ pub struct LedgerApp {
     quitting: bool,
     last_title: String,
     pub preview: crate::preview::Preview,
+    pub(crate) autosave: Option<crate::autosave::Autosave>,
 }
 
 impl LedgerApp {
@@ -172,6 +176,7 @@ impl LedgerApp {
             quitting: false,
             last_title: String::new(),
             preview: Default::default(),
+            autosave: None,
         }
     }
 
@@ -204,6 +209,9 @@ impl LedgerApp {
             .show(ui, |ui| doc_view::show(ui, &mut self.session, &mut self.editor));
 
         self.dialogs(&ctx);
+        if let Some(auto) = &mut self.autosave {
+            auto.tick(&ctx, &self.session);
+        }
         for a in actions {
             self.run(&ctx, a);
         }
@@ -259,6 +267,7 @@ impl LedgerApp {
                 item(ui, "New", Action::New, true, actions);
                 item(ui, "Open…", Action::Open, true, actions);
                 item(ui, "Open sample document", Action::OpenSample, true, actions);
+                crate::autosave::recent_menu(ui, self.autosave.as_ref().map(|a| &a.recent), actions);
                 ui.separator();
                 item(ui, "Save", Action::Save, true, actions);
                 item(ui, "Save As…", Action::SaveAs, true, actions);
@@ -385,6 +394,7 @@ impl LedgerApp {
             Action::New => self.guard(ctx, guarded(Next::New)),
             Action::Open => self.guard(ctx, guarded(Next::Open)),
             Action::OpenSample => self.guard(ctx, guarded(Next::OpenSample)),
+            Action::OpenRecent(i) => self.guard(ctx, guarded(Next::OpenRecent(i))),
             Action::Quit => self.guard(ctx, guarded(Next::Quit)),
             Action::Save => {
                 self.save(false);
@@ -580,6 +590,7 @@ impl LedgerApp {
                     self.session.notice = Some(Notice::Error(format!("Could not open: {e}")));
                 }
             }
+            Next::OpenRecent(i) => self.open_recent(i),
             Next::Quit => {
                 self.quitting = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
