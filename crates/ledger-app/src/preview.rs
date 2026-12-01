@@ -20,6 +20,7 @@ use ledger_model::{BlockId, DocPos, DocRange};
 use crate::clipboard::Clipboard;
 use crate::doc_view::EditorState;
 use crate::page_edit::PageCaret;
+use crate::page_format::Pending;
 use crate::page_input;
 use crate::page_worker::{Done, RenderJob, Workers};
 use crate::session::{Caret, Session};
@@ -67,7 +68,17 @@ pub struct Preview {
     lines: HashMap<(usize, usize), Arc<Vec<LineBox>>>,
     /// The block the last click on a page went to.
     pub last_jump: Option<BlockId>,
+    /// A style chosen at the caret, for the next text typed there (P8-S5).
+    pending: Option<Pending>,
+    /// Text an input method is composing at the caret, not yet in the document.
+    preedit: String,
+    /// The block column's caret when the page was last clicked: the page is the
+    /// place formatting commands go to while that caret has not moved.
+    active: Option<Option<Caret>>,
 }
+
+/// A style waiting at a caret: block, offset, style (the shape of `EditorState::typing_style`).
+pub type Waiting = (BlockId, usize, ledger_model::TextStyle);
 
 /// A window layout (the pages around the last edit) newer than the full layout.
 #[derive(Clone)]
@@ -121,6 +132,45 @@ impl Preview {
     }
 
     /// Put the caret or a selection on the page (tests, and the editor column later).
+    /// The text an input method is composing at the caret, if any.
+    pub fn composing(&self) -> &str {
+        &self.preedit
+    }
+
+    /// Whether menu and shortcut commands act on the page selection.
+    pub fn page_active(&self, ed: &EditorState) -> bool {
+        self.sel.is_some() && self.active == Some(ed.current)
+    }
+
+    /// The page selection as a caret in one text block (a selection across
+    /// blocks counts as its focus), and the style waiting at it: what the
+    /// toolbar shows while the page is active.
+    pub fn page_caret(&self, ed: &EditorState) -> Option<(Caret, Option<Waiting>)> {
+        if !self.page_active(ed) {
+            return None;
+        }
+        let sel = self.sel?;
+        let waiting = self.pending.map(|p| (p.at.block, p.at.offset, p.style));
+        let caret = if sel.anchor.block == sel.focus.block {
+            let (start, end) = (sel.anchor.offset.min(sel.focus.offset), sel.anchor.offset.max(sel.focus.offset));
+            Caret::Text { block: sel.focus.block, start, end }
+        } else {
+            Caret::at(sel.focus.block, sel.focus.offset)
+        };
+        Some((caret, waiting))
+    }
+
+    /// Bold, italic, underline, alignment or a field on the page selection.
+    pub fn format(&mut self, session: &mut Session, f: crate::page_format::Format) -> bool {
+        let Some(sel) = self.sel else { return false };
+        let sel = DocRange::new(
+            ledger_model::clamp(&session.doc, sel.anchor).unwrap_or(sel.anchor),
+            ledger_model::clamp(&session.doc, sel.focus).unwrap_or(sel.focus),
+        );
+        self.goal_x = None;
+        crate::page_format::run(session, sel, f, &mut self.pending, &mut self.sel)
+    }
+
     pub fn set_selection(&mut self, sel: Option<DocRange>) {
         self.sel = sel;
         self.goal_x = None;
@@ -303,6 +353,7 @@ impl Preview {
                 }
                 if let Some(r) = caret_rect {
                     ui.painter().rect_filled(r.expand2(Vec2::new(0.6, 0.0)), 0.0, Color32::BLACK);
+                    page_input::paint_preedit(ui, &self.preedit, r);
                 }
             });
         });
@@ -316,6 +367,11 @@ impl Preview {
         }
         self.trim();
         let Some(resp) = view else { return };
+        if resp.has_focus() {
+            page_input::report_ime(ui, resp.rect, caret_rect, &self.preedit);
+        } else {
+            self.preedit.clear();
+        }
         let shift = ui.input(|i| i.modifiers.shift);
         let at = |pos: egui::Pos2| -> Option<Hit> {
             let (d, rect) = nearest_page(&rects, pos)?;
@@ -323,6 +379,10 @@ impl Preview {
             let p = (pos.clamp(rect.min, rect.max) - rect.min) / scale;
             layout.hit(i, p.x, p.y)
         };
+        if resp.drag_started() || resp.clicked() {
+            self.preedit.clear();
+            self.pending = None;
+        }
         if resp.drag_started() {
             let origin = ui.input(|i| i.pointer.press_origin());
             if let Some(hit) = origin.and_then(at) {
@@ -351,6 +411,9 @@ impl Preview {
             && let Some(sel) = self.sel
         {
             self.keys(ui, session, sel, &full);
+        }
+        if resp.clicked() || resp.drag_started() {
+            self.active = Some(ed.current);
         }
     }
 
@@ -414,7 +477,7 @@ impl Preview {
                 Hit::Cell { block, .. } | Hit::Block { block } => Some(DocPos::new(BlockId(block), usize::from(!up))),
             }
         };
-        self.sel = page_input::apply(ui, session, &mut self.board, sel, inputs, &mut vertical, &mut keep_goal);
+        self.sel = page_input::apply(ui, session, &mut self.board, sel, inputs, &mut vertical, &mut keep_goal, &mut self.pending, &mut self.preedit);
         self.goal_x = if keep_goal { goal } else { None };
     }
 }

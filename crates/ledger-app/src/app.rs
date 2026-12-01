@@ -286,8 +286,9 @@ impl LedgerApp {
                 item(ui, "Quit", Action::Quit, true, actions);
             });
             let writable = !self.session.is_read_only();
+            let on_page = writable && self.can_format();
             let on_block = writable && self.editor.current.is_some();
-            let in_text = on_block && matches!(self.editor.current, Some(Caret::Text { .. }));
+            let in_text = on_page || (on_block && matches!(self.editor.current, Some(Caret::Text { .. })));
             ui.menu_button("Edit", |ui| {
                 item(ui, "Undo", Action::Undo, self.session.can_undo(), actions);
                 item(ui, "Redo", Action::Redo, self.session.can_redo(), actions);
@@ -300,7 +301,7 @@ impl LedgerApp {
                 item(ui, "Paragraph below", Action::ParagraphBelow, writable, actions);
                 item(ui, "Page break", Action::PageBreak, on_block, actions);
                 item(ui, "Table…", Action::InsertTable, writable, actions);
-                let can_field = writable && self.editor.grid.is_some() && self.editor.last_text.is_some();
+                let can_field = writable && self.editor.grid.is_some() && (self.editor.last_text.is_some() || on_page);
                 item(ui, "Field from selected cell", Action::InsertField, can_field, actions);
             });
             ui.menu_button("Chart", |ui| crate::chart_dialog::menu(ui, &self.session, &self.editor, actions));
@@ -395,6 +396,9 @@ impl LedgerApp {
 
     /// Carry out an action. Public so tests can drive the app without clicking menus.
     pub fn run(&mut self, ctx: &egui::Context, action: Action) {
+        if self.page_action(action) {
+            return;
+        }
         let dirty = self.session.is_dirty();
         let guarded = |next| if dirty { Err(next) } else { Ok(next) };
         match action {

@@ -9,6 +9,7 @@ use ledger_model::{BlockId, DocPos, DocRange};
 
 use crate::clipboard::{self, Clipboard};
 use crate::page_edit::Key;
+use crate::page_format::Pending;
 use crate::page_select;
 use crate::session::Session;
 
@@ -19,6 +20,10 @@ pub enum Input {
     Copy,
     Cut,
     Paste(String),
+    /// The text an input method is composing, not yet part of the document (P8-S5).
+    Preedit(String),
+    /// The input method's final text.
+    Commit(String),
 }
 
 /// This frame's keyboard input for the page, in order.
@@ -33,6 +38,8 @@ pub fn read(ui: &Ui) -> Vec<Input> {
                     egui::Event::Copy => Some(Input::Copy),
                     egui::Event::Cut => Some(Input::Cut),
                     egui::Event::Paste(s) => Some(Input::Paste(s.clone())),
+                    egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) => Some(Input::Preedit(text.clone())),
+                    egui::Event::Ime(egui::ImeEvent::Commit(text)) => Some(Input::Commit(text.clone())),
                     egui::Event::Key { key: k, pressed: true, modifiers, .. } => {
                         let key = match k {
                             egui::Key::Enter => Key::Insert("\n".into()),
@@ -55,8 +62,10 @@ pub fn read(ui: &Ui) -> Vec<Input> {
 
 /// Apply this frame's input to the selection. `vertical` moves a line up or
 /// down (from the layout); `keep_goal` is told whether the column to keep for
-/// up and down survives this input. Returns the new selection, `None` when the
-/// caret left the page.
+/// up and down survives this input. `pending` is a style chosen at the caret,
+/// `preedit` the text an input method is composing. Returns the new selection,
+/// `None` when the caret left the page.
+#[allow(clippy::too_many_arguments)]
 pub fn apply(
     ui: &Ui,
     session: &mut Session,
@@ -65,10 +74,39 @@ pub fn apply(
     inputs: Vec<Input>,
     vertical: &mut dyn FnMut(DocPos, bool) -> Option<DocPos>,
     keep_goal: &mut bool,
+    pending: &mut Option<Pending>,
+    preedit: &mut String,
 ) -> Option<DocRange> {
     for input in inputs {
         *keep_goal = matches!(input, Input::Key { key: Key::Up | Key::Down, .. });
+        // A style chosen at a caret applies to the first text typed there.
+        let input = match (input, *pending) {
+            (Input::Key { key: Key::Insert(t), shift }, Some(p)) if sel.is_collapsed() && p.at == sel.focus && t != "\n" => {
+                Input::Key { key: Key::InsertStyled(t, p.style), shift }
+            }
+            (other, _) => other,
+        };
+        if !matches!(input, Input::Key { key: Key::InsertStyled(..), .. } | Input::Commit(_) | Input::Preedit(_)) {
+            *pending = None;
+        }
+        if !matches!(input, Input::Preedit(_)) {
+            preedit.clear();
+        }
         sel = match input {
+            Input::Preedit(text) => {
+                *preedit = text;
+                sel
+            }
+            // Composed text goes in like typing.
+            Input::Commit(text) if text.is_empty() || text == "\n" || text == "\r" => sel,
+            Input::Commit(text) => {
+                let key = match *pending {
+                    Some(p) if sel.is_collapsed() && p.at == sel.focus => Key::InsertStyled(text, p.style),
+                    _ => Key::Insert(text),
+                };
+                *pending = None;
+                page_select::press(session, sel, &key, false, vertical)?
+            }
             Input::Key { key, shift } => page_select::press(session, sel, &key, shift, vertical)?,
             Input::Copy | Input::Cut => {
                 if let Some((frag, copied)) = clipboard::copy(session, sel) {
@@ -127,4 +165,40 @@ pub fn selection_rects(layout: &Layout, page: usize, s: DocPos, e: DocPos, rect:
         .into_iter()
         .map(|b| Rect::from_min_max(rect.min + Vec2::new(b.x0, b.top) * scale, rect.min + Vec2::new(b.x1, b.bottom) * scale))
         .collect()
+}
+
+/// Tell the system where the caret is, so an input method puts its candidate
+/// window beside it; while composing, the caret box widens over the text.
+pub fn report_ime(ui: &Ui, view: Rect, caret: Option<Rect>, preedit: &str) {
+    let Some(caret) = caret else { return };
+    let cursor_rect = if preedit.is_empty() { caret } else { preedit_rect(ui, preedit, caret) };
+    ui.ctx().output_mut(|o| {
+        o.ime = Some(egui::output::IMEOutput {
+            purpose: egui::IMEPurpose::Normal,
+            rect: view,
+            cursor_rect,
+            should_interrupt_composition: false,
+        })
+    });
+}
+
+fn preedit_font(caret: Rect) -> egui::FontId {
+    egui::FontId::proportional((caret.height() * 0.8).max(8.0))
+}
+
+fn preedit_rect(ui: &Ui, text: &str, caret: Rect) -> Rect {
+    let galley = ui.painter().layout_no_wrap(text.to_string(), preedit_font(caret), egui::Color32::BLACK);
+    Rect::from_min_size(caret.min, Vec2::new(galley.size().x.max(1.0), caret.height()))
+}
+
+/// The text being composed, drawn at the caret with an underline.
+pub fn paint_preedit(ui: &Ui, text: &str, caret: Rect) {
+    if text.is_empty() {
+        return;
+    }
+    let r = preedit_rect(ui, text, caret);
+    let painter = ui.painter();
+    painter.rect_filled(r, 0.0, egui::Color32::from_rgb(255, 250, 215));
+    painter.text(r.left_center(), egui::Align2::LEFT_CENTER, text, preedit_font(caret), egui::Color32::BLACK);
+    painter.line_segment([r.left_bottom(), r.right_bottom()], egui::Stroke::new(1.5, egui::Color32::BLACK));
 }
