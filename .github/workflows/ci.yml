@@ -16,8 +16,8 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - name: System libraries for the headless UI tests
-        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-x11-0 libegl1 mesa-vulkan-drivers xvfb
+      - name: System libraries for the headless UI tests and the PDF text goldens (poppler)
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-x11-0 libegl1 mesa-vulkan-drivers xvfb poppler-utils
       - run: cargo clippy -q --all-targets --locked -- -D warnings
       - run: xvfb-run -a cargo test -q --locked
 

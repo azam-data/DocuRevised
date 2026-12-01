@@ -59,7 +59,7 @@
       .map(r => r.at(i))
       .filter(c => c != none and span(c) == 1)
       .map(c => measure(text(size: fs, c.at(0))).width)
-    calc.max(2 * fs, ..ws) + 0.8 * fs
+    calc.max(2 * fs, ..ws) + 1.5 * fs
   })
   let fs = size
   if widths.all(w => w == auto) {
@@ -70,11 +70,16 @@
   }
   let cols = ledger-widths(widths, natural(fs), avail.width)
   let aligns = (l: left, c: center, r: right)
+  // Cells align to the top, so a row with a wrapped cell still has all its
+  // other cells on the row's first text line.
+  // A right-aligned cell is a number: it never wraps, so text extraction keeps
+  // it whole (P10-S1). Other cells may wrap.
   let mk(c, bold) = table.cell(
     colspan: span(c),
-    align: aligns.at(c.at(1)) + horizon,
+    align: aligns.at(c.at(1)) + top,
     {
       let body = if c.at(3, default: false) { text(fill: ledger-error, c.at(0)) } else { c.at(0) }
+      let body = if c.at(1) == "r" { box(body) } else { body }
       if bold { strong(body) } else { body }
     },
   )
@@ -108,9 +113,12 @@
   if unit != none {
     align(right, text(size: 0.9 * fs, fill: ledger-faint, unit))
   }
-  text(size: fs, table(
+  // No ligatures or hyphenation in cells, and a gap of 1.5 em between columns
+  // (inset on both sides), so `pdftotext -layout` reads each row on one line
+  // with its cells apart (P10-S1).
+  text(size: fs, ligatures: false, hyphenate: false, table(
     columns: cols,
-    inset: (x: 0.4 * fs, y: 0.35 * fs),
+    inset: (x: 0.75 * fs, y: 0.35 * fs),
     stroke: stroke,
     fill: fill,
     ..if header > 0 {

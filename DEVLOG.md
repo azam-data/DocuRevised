@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-01 · P10-S1 Table text in extracted PDF
+
+Result: `pdftotext -layout` now reads each table row on one line, cells apart (two spaces or more), numbers whole. Fixes in `prelude.typ`: gap between columns 1.5 em (was 0.8), no ligatures or hyphenation in tables, right-aligned (number) cells never wrap, cells align to the top so a row with a wrapped cell keeps its other cells on its first line. Every table is attached to the PDF as CSV (`pdf.attach`, shown values, one file per table). File > Export text writes the document as plain text: headings, paragraphs (fields as values), tables aligned with a rule under the header, charts as `[Chart: title]`. New `ledger-layout/src/extract.rs`.
+
+| Item | Result |
+| --- | --- |
+| Sample and a stress table (nine 15-digit columns, negatives, dates, ligature words, wrapped text) read row by row; goldens `tests/pdftext/*.txt` (cells joined by ` \| `, so poppler's spacing does not matter) | pass |
+| Attachments listed by `pdfdetach -list`; CSV content with commas quoted; plain-text export golden and field values; `export_text` writes a file | pass |
+| CI installs poppler-utils; the golden tests skip without it locally, fail without it in CI | done |
+| Copy from Edge, Acrobat Reader and SumatraPDF | not run; owner |
+
+Findings: tables are wider on the page (gap 1.5 em), so content-fitted ones shrink their font a little sooner. A wrapped text cell still breaks across lines (the CSV and Export text are the guaranteed path). `pdfdetach -save` is switched off in this sandbox, so the CSV content is tested through `table_csv`, not read back from the PDF.
+
 ## 2026-12-01 · P8-S5 Styling, fields and IME on the page
 
 Result: Ctrl+B/I/U and alignment (Ctrl+L/E/R, Justify) act on the page selection, across blocks, one undo step each (P8-S3 range commands); at a caret the style waits and applies to the next text typed there. Insert > Field puts a field at the page caret (replacing a selection); a field is one character, so the page selects, moves over and deletes it as a unit and shows its value, never `#`. Input methods: composing text is drawn at the caret with an underline and stays out of the document until committed (typed like text, one undo step); the caret rectangle goes to the OS so its candidate window sits beside it. Menus, shortcuts and the toolbar act on the page while it was the last thing clicked (`page_actions.rs`), else on the block column.
