@@ -28,6 +28,10 @@ pub trait FilePicker {
     fn pick_docx_save(&mut self, _suggested_name: &str) -> Option<PathBuf> {
         None
     }
+    /// Where to write exported plain text; `None` cancels.
+    fn pick_text_save(&mut self, _suggested_name: &str) -> Option<PathBuf> {
+        None
+    }
     /// The Excel workbook to import; `None` cancels.
     fn pick_xlsx(&mut self) -> Option<PathBuf> {
         None
@@ -48,6 +52,10 @@ impl FilePicker for NativePicker {
 
     fn pick_pdf(&mut self, suggested_name: &str) -> Option<PathBuf> {
         rfd::FileDialog::new().add_filter("PDF", &["pdf"]).set_file_name(suggested_name).save_file()
+    }
+
+    fn pick_text_save(&mut self, suggested_name: &str) -> Option<PathBuf> {
+        rfd::FileDialog::new().add_filter("Text", &["txt"]).set_file_name(suggested_name).save_file()
     }
 
     fn pick_xlsx_save(&mut self, suggested_name: &str) -> Option<PathBuf> {
@@ -74,6 +82,7 @@ pub enum Action {
     ExportPdf,
     ExportXlsx,
     ExportDocx,
+    ExportText,
     ImportXlsx,
     /// Open entry `n` of File > Recent files.
     OpenRecent(usize),
@@ -281,6 +290,7 @@ impl LedgerApp {
                 item(ui, "Export PDF…", Action::ExportPdf, true, actions);
                 item(ui, "Export Excel…", Action::ExportXlsx, true, actions);
                 item(ui, "Export Word…", Action::ExportDocx, true, actions);
+                item(ui, "Export text…", Action::ExportText, true, actions);
                 item(ui, "Import Excel sheets…", Action::ImportXlsx, !self.session.is_read_only(), actions);
                 ui.separator();
                 item(ui, "Quit", Action::Quit, true, actions);
@@ -416,6 +426,7 @@ impl LedgerApp {
             Action::ExportPdf => self.export_pdf(),
             Action::ExportXlsx => self.export_xlsx(),
             Action::ExportDocx => self.export_docx(),
+            Action::ExportText => self.export_text(),
             Action::ImportXlsx => {
                 if let Some(path) = self.picker.pick_xlsx() {
                     let after = self.editor.current.map(|c| c.block());
@@ -635,6 +646,16 @@ impl LedgerApp {
         let suggested = format!("{}.docx", file_stem_for(&self.session.doc.meta.title));
         let Some(path) = self.picker.pick_docx_save(&suggested) else { return };
         self.session.notice = Some(match crate::export::export_docx(&self.session, &path) {
+            Ok(_) => crate::session::Notice::Info(format!("Exported {}", path.display())),
+            Err(e) => crate::session::Notice::Error(e),
+        });
+    }
+
+    /// File > Export text: ask for a file name and write the document as plain text.
+    fn export_text(&mut self) {
+        let suggested = format!("{}.txt", file_stem_for(&self.session.doc.meta.title));
+        let Some(path) = self.picker.pick_text_save(&suggested) else { return };
+        self.session.notice = Some(match crate::export::export_text(&self.session, &path) {
             Ok(_) => crate::session::Notice::Info(format!("Exported {}", path.display())),
             Err(e) => crate::session::Notice::Error(e),
         });

@@ -1,0 +1,9 @@
+Line | Jan | Feb | Mar | Apr | May | Jun | Jul | Aug
+Deposits | 12,34,56,789.55 | 12,34,56,790.55 | 12,34,56,791.55 | 12,34,56,792.55 | 12,34,56,793.55 | 12,34,56,794.55 | 12,34,56,795.55 | 12,34,56,796.55
+Advances | (98,765.40) | (98,766.40) | (98,767.40) | (98,768.40) | (98,769.40) | (98,770.40) | (98,771.40) | (98,772.40)
+
+
+Office | As of | Amount
+Financial office efficiency report for the northern sub-branches | 26-Nov-2026 | 1,234.50
+and their affiliated offices
+Official fiscal affiliate | 01-Dec-2026 | (0.25%)

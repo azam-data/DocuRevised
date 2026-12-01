@@ -56,3 +56,17 @@ fn header_footer_survive_undo_and_save() {
     s.undo();
     assert_eq!(s.doc.page.running.footer, "");
 }
+
+/// P10-S1: File > Export text writes the document as plain text with aligned tables.
+#[test]
+fn export_text_writes_the_document_as_plain_text() {
+    let s = Session::with_document(ledger_model::sample::document());
+    let dir = std::env::temp_dir().join(format!("ledger-export-text-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("report.txt");
+    let n = ledger_app::export::export_text(&s, &path).expect("exports");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(text.len(), n);
+    assert!(text.contains("Term deposit") && text.contains("Total deposits stand at"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
