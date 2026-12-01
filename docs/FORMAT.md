@@ -1,0 +1,114 @@
+# The `.ldg` file format
+
+Current format version: **3** (`ledger_io::FORMAT_VERSION`). Written by `crates/ledger-io`, types in `crates/ledger-model`. The code is the truth; when this file and the code differ, fix this file. A test (`tests/fixtures.rs`) opens a file of every format version, so an old file never stops opening unnoticed.
+
+## Container
+
+A `.ldg` is a zip (deflate) of JSON files, all UTF-8:
+
+| Entry | Holds | Since |
+| --- | --- | --- |
+| `manifest.json` | versions and the writing app | 1 |
+| `document.json` | title, page setup, blocks, id generator | 1 |
+| `tables/<id>.json` | one table each (`<id>` is the number inside `TableId`) | 1 |
+| `charts/<id>.json` | one chart each | 2 |
+
+Other entries (for example `media/...` in a later version) are kept byte for byte on save (see "Newer minor versions"). Ids are plain numbers in the JSON (`"id": 12`), unique within one document, never reused.
+
+Saving writes a temporary file next to the target, keeps the previous file as `<name>.ldg.bak`, then renames the new file into place. A save killed at any point leaves an openable file.
+
+## Versions
+
+- `format_version`: the version of the layout this file was written in.
+- `minimum_reader_version`: the oldest app version that can read it. An app whose own version is lower **refuses** the file ("needs a newer version"); it never opens it read-only.
+- `app`: `ledger <version>`, for support only.
+
+| Version | Change | Opening an older file |
+| --- | --- | --- |
+| 1 | First format. Formulas stored as A1 text. | Formulas are converted to id references on open (`formula::convert_document_a1`). |
+| 2 | Formulas store references by id: `[t3!r12c4:r15c4]`. Charts: `table`, `rows`, `cols`, free-text `kind`. | None needed. |
+| 3 | Charts read a range by corner ids (`range`), typed `kind`, titles, legend. | Format 2 charts load through the `Legacy` shape in `chart.rs`. |
+
+Optional fields with a default (listed below) were added without a version bump: an older file simply lacks them and a newer reader uses the default. A field may be added this way only if the default means "as before". Anything else (a new required field, a changed meaning, a new block type) needs a new `format_version`, a migration step in `MIGRATIONS` (`ledger-io/src/lib.rs`) if old files need rewriting, a raised `minimum_reader_version` if older apps would misread it, and a new fixture `tests/fixtures/v<N>/` (`cargo test -p ledger-io --test fixtures regenerate -- --ignored`).
+
+### Newer minor versions
+
+A file with `format_version` above this build's but `minimum_reader_version` not above it is readable. It opens editable. Everything this build does not know is kept and written back on save: extra JSON fields (at the top of a file, and inside blocks, columns, cells and merges, found by their `id` or `row` and `col`), extra manifest fields, and extra files in the zip. The file keeps its higher `format_version`. A save without the kept extras over such a file is refused (`WouldOverwriteNewer`). Fields inside other array elements (for example a rows list) are not kept.
+
+## `manifest.json`
+
+| Field | Type | Since |
+| --- | --- | --- |
+| `format_version` | number | 1 |
+| `minimum_reader_version` | number | 1 |
+| `app` | string | 1 |
+
+## `document.json`
+
+| Field | Type | Notes | Since |
+| --- | --- | --- | --- |
+| `meta.title` | string | document title | 1 |
+| `page.paper` | `"a4"` or `"letter"` | | 1 |
+| `page.landscape` | bool | | 1 |
+| `page.margins` | `{top_mm, right_mm, bottom_mm, left_mm}` numbers | | 1 |
+| `page.running` | `{header, footer, page_numbers, first_page_different}` | all optional, default empty or false; header and footer are text | 1, added P4-S3 (optional) |
+| `blocks` | array of block | in document order | 1 |
+| `ids.next` | number | the next unused id | 1 |
+
+### Block
+
+Common: `id` (number). The rest depends on `type`:
+
+| `type` | Fields | Since |
+| --- | --- | --- |
+| `paragraph` | `para` | 1 |
+| `heading` | `level` (1 to 3), `para` | 1 |
+| `table` | `table` (table id; the table is in `tables/`) | 1 |
+| `chart` | `chart` (chart id) | 2 |
+| `columns` | `left`, `right`: chart id or `null` (two charts side by side) | 3 (P5-S2) |
+| `page_break` | none | 1 |
+
+`para`: `{runs, align}`. `align`: `"left"` (default), `"center"`, `"right"`, `"justify"`. A run has `type`:
+
+| `type` | Fields |
+| --- | --- |
+| `text` | `text`; optional `bold`, `italic`, `underline` (bool, omitted when false) |
+| `field` | `table`, `row`, `col`: a live value from a cell (added P3-S4) |
+
+## `tables/<id>.json`
+
+| Field | Type | Notes | Since |
+| --- | --- | --- | --- |
+| `id`, `name` | number, string | name unique in the document, letters, digits, `_`, starts with a letter | 1 |
+| `kind` | `"presentation"` or `"computational"` | | 1 |
+| `rows` | array of row ids | display order | 1 |
+| `columns` | array of column | display order | 1 |
+| `header_rows` | number | repeated on every page | 1 |
+| `style` | table style | optional | 1, added P2-S3 |
+| `merges` | array of `{row, col, span}` | merged header cells; omitted when empty | 1, added P2-S3 |
+| `cells` | array of cell | only non-blank cells | 1 |
+
+Column: `id`; optional `weight` (relative width, number; absent = fit to content), `format` (number format code), `align` (`"left"`, `"center"`, `"right"`; absent = automatic).
+
+Table style (all optional): `font_pt`, `borders` (`"grid"` default, `"rows"`, `"outline"`, `"none"`), `shading` (`"header"` default, `"none"`, `"banded"`), `unit` (caption text), `total_row`, `total_col` (bool). Added P2-S3; totals added after P5-S2.
+
+Cell: `row`, `col` (ids), `input`, optional `format`. `input` is `{"type": ..., "value": ...}` with type `blank`, `number` (f64), `text`, `bool`, `date` (`YYYY-MM-DD`) or `formula` (text starting with `=`, references by id, format 2 on). Calculated values are never stored.
+
+## `charts/<id>.json`
+
+| Field | Type | Notes | Since |
+| --- | --- | --- | --- |
+| `id`, `title` | | | 2 |
+| `kind` | `"column"`, `"bar"`, `"line"`, `"pie"`, `"combo"` | | 2 (typed from 3) |
+| `range` | `{table, top, bottom, left, right}` | corner ids | 3 |
+| `skip_rows`, `skip_cols` | arrays of ids | left out of the range | 3, optional |
+| `x_title`, `y_title` | string | | 3, optional |
+| `legend` | `"bottom"` (default), `"right"`, `"none"` | | 3, optional |
+| `data_labels` | bool | | 3, optional |
+| `line_series`, `dashed_series` | arrays of column ids | combo charts | 3, optional |
+| `axis_format` | string | value axis number format | 3, optional |
+| `stacked`, `secondary_axis` | bool | | 3, optional |
+| `limit` | `{value, label}` | reference line | 3, optional |
+| `width_pct` | number 20 to 100 | default 100 | 3, optional |
+
+Format 2 charts were `{id, title, kind, table, rows, cols}`; they still load.

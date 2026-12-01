@@ -30,7 +30,7 @@ fn save_and_reopen_loses_nothing() {
     save(&doc, &path).unwrap();
     let opened = open(&path).unwrap();
     assert_eq!(opened.doc, doc);
-    assert!(!opened.read_only && !opened.recovered_from_backup);
+    assert!(!opened.from_newer && !opened.recovered_from_backup);
     assert_eq!(opened.manifest.format_version, FORMAT_VERSION);
 }
 
@@ -136,17 +136,23 @@ fn child_saver() {
 }
 
 #[test]
-fn a_file_from_a_newer_version_opens_read_only_and_is_never_overwritten() {
+fn a_file_from_a_newer_version_is_never_overwritten_without_its_extras() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("newer.ldg");
     let doc = sample::document();
     save(&doc, &path).unwrap();
     rewrite_manifest(&path, FORMAT_VERSION + 1, MINIMUM_READER_VERSION);
     let opened = open(&path).unwrap();
-    assert!(opened.read_only);
+    assert!(opened.from_newer);
     let before = std::fs::read(&path).unwrap();
+    // A plain save does not know what the file holds beyond this version's fields.
     assert!(matches!(save(&opened.doc, &path), Err(FileError::WouldOverwriteNewer(_))));
     assert_eq!(std::fs::read(&path).unwrap(), before, "file untouched");
+    // Saving over some other newer file with these extras is also refused.
+    let other = dir.path().join("other.ldg");
+    save(&doc, &other).unwrap();
+    rewrite_manifest(&other, FORMAT_VERSION + 2, MINIMUM_READER_VERSION);
+    assert!(matches!(save_with_extras(&opened.doc, &other, &opened.extras), Err(FileError::WouldOverwriteNewer(_))));
 }
 
 #[test]

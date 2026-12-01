@@ -7,6 +7,7 @@
 //! - `tables/<id>.json`: one [`Table`] each
 //! - `charts/<id>.json`: one [`ChartSpec`] each
 
+mod extras;
 pub mod xlsx_export;
 pub mod xlsx_import;
 
@@ -18,6 +19,8 @@ use std::path::{Path, PathBuf};
 use ledger_model::{Block, ChartSpec, Document, IdGen, Meta, PageSetup, Table};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+
+pub use extras::Extras;
 use zip::write::SimpleFileOptions;
 
 /// Format written by this build. 2: formulas store references by id (P3-S1).
@@ -76,8 +79,11 @@ impl From<serde_json::Error> for FileError {
 #[derive(Debug)]
 pub struct Opened {
     pub doc: Document,
-    /// Written by a newer version: show it, but never save over it.
-    pub read_only: bool,
+    /// Written by a newer minor version (`format_version` above this build's, but
+    /// readable). Fields and files this build does not know are kept in `extras`.
+    pub from_newer: bool,
+    /// What to hand back to [`save_with_extras`] so a save does not strip it.
+    pub extras: Extras,
     /// The file itself was damaged and this came from `<name>.ldg.bak`.
     pub recovered_from_backup: bool,
     pub manifest: Manifest,
@@ -119,21 +125,33 @@ pub enum Fault {
 
 /// Save `doc` to `path` atomically, keeping the previous file as `<path>.bak`.
 pub fn save(doc: &Document, path: &Path) -> Result<(), FileError> {
-    save_with_fault(doc, path, None)
+    write_file(doc, path, None, &Extras::default())
+}
+
+/// Like [`save`], keeping the fields and files of a newer minor version that
+/// [`open`] left in `extras`. Only with `extras` from that same file can a file of
+/// a newer version be saved over.
+pub fn save_with_extras(doc: &Document, path: &Path, extras: &Extras) -> Result<(), FileError> {
+    write_file(doc, path, None, extras)
 }
 
 #[doc(hidden)]
 pub fn save_with_fault(doc: &Document, path: &Path, fault: Option<Fault>) -> Result<(), FileError> {
-    // Never overwrite a file from a newer version. A damaged file may be replaced.
+    write_file(doc, path, fault, &Extras::default())
+}
+
+fn write_file(doc: &Document, path: &Path, fault: Option<Fault>, extras: &Extras) -> Result<(), FileError> {
+    // Never overwrite a file from a newer version, unless we hold what it has that
+    // we do not know. A damaged file may be replaced.
     let existing_ok = match read_manifest(path) {
-        Ok(m) if m.format_version > FORMAT_VERSION => {
+        Ok(m) if m.format_version > FORMAT_VERSION && extras.format_version().is_none_or(|v| v < m.format_version) => {
             return Err(FileError::WouldOverwriteNewer(m.format_version));
         }
         Ok(_) => true,
         Err(_) => false,
     };
 
-    let bytes = encode(doc)?;
+    let bytes = encode(doc, extras)?;
     let tmp = temp_path(path, "tmp");
     let result = (|| {
         let mut f = File::create(&tmp)?;
@@ -202,29 +220,50 @@ fn sync_dir(path: &Path) {
 #[cfg(not(unix))]
 fn sync_dir(_path: &Path) {}
 
-fn encode(doc: &Document) -> Result<Vec<u8>, FileError> {
+fn encode(doc: &Document, extras: &Extras) -> Result<Vec<u8>, FileError> {
     let mut zip = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
     let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    let mut put = |name: &str, value: &dyn erased::Json| -> Result<(), FileError> {
+    let mut put = |name: &str, bytes: &[u8]| -> Result<(), FileError> {
         zip.start_file(name, opts)?;
-        zip.write_all(&value.to_json()?)?;
+        zip.write_all(bytes)?;
         Ok(())
     };
-    put("manifest.json", &Manifest::current())?;
-    put(
-        "document.json",
-        &DocumentFile {
-            meta: doc.meta.clone(),
-            page: doc.page.clone(),
-            blocks: doc.blocks.clone(),
-            ids: doc.ids.clone(),
-        },
-    )?;
+    // Serialise, and put back the fields of a newer version that we kept for this file.
+    let json = |value: &dyn erased::Json, unknown: Option<&serde_json::Value>| -> Result<Vec<u8>, FileError> {
+        let Some(unknown) = unknown else { return Ok(value.to_json()?) };
+        let mut v = value.to_value()?;
+        extras::merge(&mut v, unknown);
+        Ok(serde_json::to_vec_pretty(&v)?)
+    };
+    let manifest = match &extras.manifest {
+        Some((old, unknown)) => {
+            let m = Manifest {
+                format_version: old.format_version.max(FORMAT_VERSION),
+                minimum_reader_version: old.minimum_reader_version.max(MINIMUM_READER_VERSION),
+                ..Manifest::current()
+            };
+            json(&m, Some(unknown))?
+        }
+        None => json(&Manifest::current(), None)?,
+    };
+    put("manifest.json", &manifest)?;
+    let document = DocumentFile {
+        meta: doc.meta.clone(),
+        page: doc.page.clone(),
+        blocks: doc.blocks.clone(),
+        ids: doc.ids.clone(),
+    };
+    put("document.json", &json(&document, extras.fields.get("document.json"))?)?;
     for (id, table) in &doc.tables {
-        put(&format!("tables/{}.json", id.0), table)?;
+        let name = format!("tables/{}.json", id.0);
+        put(&name, &json(table, extras.fields.get(&name))?)?;
     }
     for (id, chart) in &doc.charts {
-        put(&format!("charts/{}.json", id.0), chart)?;
+        let name = format!("charts/{}.json", id.0);
+        put(&name, &json(chart, extras.fields.get(&name))?)?;
+    }
+    for (name, bytes) in &extras.files {
+        put(name, bytes)?;
     }
     Ok(zip.finish()?.into_inner())
 }
@@ -233,10 +272,14 @@ fn encode(doc: &Document) -> Result<Vec<u8>, FileError> {
 mod erased {
     pub trait Json {
         fn to_json(&self) -> Result<Vec<u8>, serde_json::Error>;
+        fn to_value(&self) -> Result<serde_json::Value, serde_json::Error>;
     }
     impl<T: serde::Serialize> Json for T {
         fn to_json(&self) -> Result<Vec<u8>, serde_json::Error> {
             serde_json::to_vec_pretty(self)
+        }
+        fn to_value(&self) -> Result<serde_json::Value, serde_json::Error> {
+            serde_json::to_value(self)
         }
     }
 }
@@ -261,32 +304,74 @@ pub fn open(path: &Path) -> Result<Opened, FileError> {
 
 /// Open exactly this file, with no fallback.
 pub fn open_exact(path: &Path) -> Result<Opened, FileError> {
-    let mut zip = zip::ZipArchive::new(File::open(path)?)?;
+    open_reader(File::open(path)?)
+}
+
+/// The most one file inside the zip may unpack to, so a damaged or hostile file
+/// cannot use all memory.
+const MAX_ENTRY_BYTES: u64 = 1 << 30;
+
+fn is_known(name: &str) -> bool {
+    name == "manifest.json"
+        || name == "document.json"
+        || (name.starts_with("tables/") && name.ends_with(".json"))
+        || (name.starts_with("charts/") && name.ends_with(".json"))
+}
+
+/// Open a `.ldg` from any seekable source (the fuzz target uses a byte buffer).
+/// Never panics on bad input: every problem is a [`FileError`].
+pub fn open_reader<R: Read + io::Seek>(source: R) -> Result<Opened, FileError> {
+    let mut zip = zip::ZipArchive::new(source)?;
     let mut files: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+    let mut unknown_files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     for i in 0..zip.len() {
-        let mut entry = zip.by_index(i)?;
+        let entry = zip.by_index(i)?;
         let name = entry.name()?.to_string();
-        if !name.ends_with(".json") {
+        if name.ends_with('/') {
             continue;
         }
         let mut buf = Vec::new();
-        entry.read_to_end(&mut buf)?;
-        files.insert(name, serde_json::from_slice(&buf)?);
+        entry.take(MAX_ENTRY_BYTES + 1).read_to_end(&mut buf)?;
+        if buf.len() as u64 > MAX_ENTRY_BYTES {
+            return Err(FileError::Corrupt(format!("{name} is too large")));
+        }
+        if is_known(&name) {
+            files.insert(name, serde_json::from_slice(&buf)?);
+        } else {
+            unknown_files.insert(name, buf);
+        }
     }
-    let manifest: Manifest = serde_json::from_value(
-        files.remove("manifest.json").ok_or_else(|| FileError::Corrupt("no manifest.json".into()))?,
-    )?;
+    let manifest_value = files.remove("manifest.json").ok_or_else(|| FileError::Corrupt("no manifest.json".into()))?;
+    let manifest: Manifest = serde_json::from_value(manifest_value.clone())?;
     if manifest.minimum_reader_version > FORMAT_VERSION {
         return Err(FileError::NeedsNewerApp(manifest.minimum_reader_version));
     }
     if manifest.format_version < OLDEST_READABLE {
         return Err(FileError::TooOld(manifest.format_version));
     }
+    let from_newer = manifest.format_version > FORMAT_VERSION;
+    // For a newer file, keep what it has that we do not know.
+    let mut extras = Extras::default();
+    let originals = from_newer.then(|| files.clone());
+    if from_newer {
+        let unknown = extras::unknown(&manifest_value, &serde_json::to_value(&manifest)?).unwrap_or_default();
+        extras.manifest = Some((manifest.clone(), unknown));
+        extras.files = unknown_files;
+    }
     migrate(&mut files, manifest.format_version)?;
 
     let doc_file: DocumentFile = serde_json::from_value(
         files.remove("document.json").ok_or_else(|| FileError::Corrupt("no document.json".into()))?,
     )?;
+    let mut keep = |name: &str, known: &dyn Fn() -> Result<serde_json::Value, serde_json::Error>| -> Result<(), FileError> {
+        if let Some(original) = originals.as_ref().and_then(|o| o.get(name))
+            && let Some(u) = extras::unknown(original, &known()?)
+        {
+            extras.fields.insert(name.to_string(), u);
+        }
+        Ok(())
+    };
+    keep("document.json", &|| serde_json::to_value(&doc_file))?;
     let mut doc = Document {
         meta: doc_file.meta,
         page: doc_file.page,
@@ -297,9 +382,11 @@ pub fn open_exact(path: &Path) -> Result<Opened, FileError> {
     for (name, value) in files {
         if name.starts_with("tables/") {
             let t: Table = serde_json::from_value(value)?;
+            keep(&name, &|| serde_json::to_value(&t))?;
             doc.tables.insert(t.id, t);
         } else if name.starts_with("charts/") {
             let c: ChartSpec = serde_json::from_value(value)?;
+            keep(&name, &|| serde_json::to_value(&c))?;
             doc.charts.insert(c.id, c);
         }
     }
@@ -307,12 +394,7 @@ pub fn open_exact(path: &Path) -> Result<Opened, FileError> {
         // Format 1 kept formulas as A1 text; they are stored by id from format 2.
         ledger_model::formula::convert_document_a1(&mut doc);
     }
-    Ok(Opened {
-        doc,
-        read_only: manifest.format_version > FORMAT_VERSION,
-        recovered_from_backup: false,
-        manifest,
-    })
+    Ok(Opened { doc, from_newer, extras, recovered_from_backup: false, manifest })
 }
 
 /// One step per format version: `MIGRATIONS[i]` upgrades format `i + 1` to `i + 2`.

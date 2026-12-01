@@ -325,3 +325,4 @@ Record any session result that differs from this spec here, newest first.
 | 2026-11-25 | P0-S1 | Fit to content becomes the default column sizing; equal weights become an override | Equal weights let large lakh/crore values overflow into the next column |
 | 2026-11-25 | P0-S1 | A sans-serif font must be bundled (P4-S1) | Typst's embedded fonts have no sans-serif, so chart text fell back to a serif font |
 | 2026-11-25 | Spec | Rows taller than a page are clipped, not split | Rare in financial tables; Typst row splitting can be enabled later |
+| 2026-12-01 | P7-S3 | A file whose `minimum_reader_version` is newer than the app is refused (not opened read-only). A file with a newer `format_version` but a readable minimum opens editable, and what the app does not know is kept on save. Details in `docs/FORMAT.md` | Read-only copies of files the app cannot understand are of no use; extra fields from a newer minor version can be carried safely |

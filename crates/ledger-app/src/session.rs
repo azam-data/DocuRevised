@@ -44,6 +44,11 @@ pub struct Session {
     /// The document as last opened or saved, to tell whether there are unsaved changes.
     saved: Document,
     dirty: bool,
+    /// Fields and files of a newer minor version of the format, written back on save.
+    extras: ledger_io::Extras,
+    /// Set by `open` when the file is damaged but a readable backup exists: the app
+    /// offers to open the backup.
+    pub damaged: Option<PathBuf>,
     /// Changes with every edit and every new document (see `revision`).
     revision: u64,
     read_only: bool,
@@ -138,6 +143,8 @@ impl Session {
             history: History::default(),
             path: None,
             dirty: false,
+            extras: Default::default(),
+            damaged: None,
             revision: next_revision(),
             read_only: false,
             zoom: 1.0,
@@ -497,19 +504,39 @@ impl Session {
     }
 
     pub fn open(&mut self, path: &Path) -> Result<(), FileError> {
-        let opened = ledger_io::open(path)?;
-        let notice = if opened.recovered_from_backup {
-            Some(Notice::Error(
-                "The file was damaged, so the previous version was opened from its backup. Save to repair it.".into(),
-            ))
-        } else if opened.read_only {
-            Some(Notice::Info(
-                "This file was made by a newer version of Ledger. It is open read-only; use Save As to keep changes."
-                    .into(),
-            ))
-        } else {
-            None
+        let opened = match ledger_io::open_exact(path) {
+            Ok(o) => o,
+            Err(e) => {
+                // Damaged, with a good backup next to it: the app offers to open that.
+                let backup = ledger_io::backup_path(path);
+                if matches!(e, FileError::Corrupt(_)) && ledger_io::open_exact(&backup).is_ok() {
+                    self.damaged = Some(path.to_path_buf());
+                }
+                return Err(e);
+            }
         };
+        let notice = opened.from_newer.then(|| {
+            Notice::Info(
+                "This file was made by a newer version of Ledger. What this version does not know is kept when you save."
+                    .into(),
+            )
+        });
+        self.load(opened, path, notice);
+        Ok(())
+    }
+
+    /// Open the `.bak` of a damaged file, as unsaved changes to `path`: saving repairs the file.
+    pub fn open_backup(&mut self, path: &Path) -> Result<(), FileError> {
+        let opened = ledger_io::open_exact(&ledger_io::backup_path(path))?;
+        let notice = Notice::Error(
+            "The file was damaged, so the previous version was opened from its backup. Save to repair it.".into(),
+        );
+        self.load(opened, path, Some(notice));
+        self.dirty = true;
+        Ok(())
+    }
+
+    fn load(&mut self, opened: ledger_io::Opened, path: &Path, notice: Option<Notice>) {
         *self = Self {
             calc: Calc::new(&opened.doc),
             saved: opened.doc.clone(),
@@ -517,16 +544,15 @@ impl Session {
             history: History::default(),
             path: Some(path.to_path_buf()),
             dirty: false,
+            extras: opened.extras,
+            damaged: None,
             revision: next_revision(),
-            read_only: opened.read_only,
+            read_only: false,
             zoom: self.zoom,
             notice,
             typing: None,
             show_formulas: self.show_formulas,
         };
-        // A document recovered from backup differs from what is on disk.
-        self.dirty = opened.recovered_from_backup;
-        Ok(())
     }
 
     /// Open a document recovered after a crash: unsaved, from `original` (saving
@@ -562,7 +588,7 @@ impl Session {
 
     fn write(&mut self, path: &Path) -> Result<(), FileError> {
         self.typing = None;
-        match ledger_io::save(&self.doc, path) {
+        match ledger_io::save_with_extras(&self.doc, path, &self.extras) {
             Ok(()) => {
                 self.saved = self.doc.clone();
                 self.dirty = false;
@@ -613,4 +639,9 @@ pub fn with_ldg_extension(path: &Path) -> PathBuf {
 fn next_revision() -> u64 {
     static REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The backup file kept next to `path`.
+pub fn backup_of(path: &Path) -> PathBuf {
+    ledger_io::backup_path(path)
 }

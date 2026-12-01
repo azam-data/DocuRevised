@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-12-01 · P7-S3 File format stability
+
+Result: `docs/FORMAT.md` lists every field and the version it came in. A fixture file for every format version (`ledger-io/tests/fixtures/v1..v3`) is opened in the tests, resaved and read back. A file from a newer minor version opens editable and keeps its unknown fields (top level, inside blocks, columns, cells, merges, manifest) and unknown zip entries on save. A damaged file with a good `.bak` now shows an "Open backup" dialog (was: opened the backup silently). A `cargo fuzz` target exists (`ledger-io/fuzz`, nightly, not run here).
+
+| Item | Result |
+| --- | --- |
+| v1, v2, v3 fixtures open to the documented content; resave reads back equal (`tests/fixtures.rs`) | pass |
+| Newer minor file: edit, save, extras still there and follow moved blocks; plain save over it refused (`tests/newer.rs`) | pass |
+| About 4,000 mutated files (zip bytes, and JSON inside a good zip) never panic (`tests/damaged.rs`) | pass |
+| Open backup dialog; no dialog when there is no backup (`tests/recovery.rs`, `tests/session.rs`) | pass |
+| `cargo fuzz run open` | not run (needs nightly); the target compiles |
+
+Findings: the zip checksums stop most byte flips early, so the damaged-file test also mutates the JSON inside a good zip. Behaviour change: a newer-format file is no longer read-only, see the spec's deviations log. The v1 and v2 fixtures are made by rewriting the sample (A1 formulas, old chart shape), not by an old build of the app.
+
 ## 2026-12-01 · P7-S2 Undo robustness
 
 Result: random command sequences cannot break undo. `proptest` applies up to 40 random commands (text, headings, blocks, tables added and removed, rows, columns, moves, merges, formulas, charts, batches, refused commands) to the sample document, then walks undo one step at a time (each step must equal the state before it), then redo the same way. History is now capped by memory (`HISTORY_BYTES`, 64 MB estimated, oldest steps dropped, newest always kept).
