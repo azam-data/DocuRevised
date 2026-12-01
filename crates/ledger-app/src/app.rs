@@ -208,10 +208,12 @@ impl LedgerApp {
             .frame(egui::Frame::new().fill(doc_view::CANVAS))
             .show(ui, |ui| doc_view::show(ui, &mut self.session, &mut self.editor));
 
-        if self.dialog.is_none()
-            && let Some(damaged) = self.session.damaged.take()
-        {
-            self.dialog = Some(Dialog::OpenBackup(damaged));
+        if self.dialog.is_none() {
+            if let Some(damaged) = self.session.damaged.take() {
+                self.dialog = Some(Dialog::OpenBackup(damaged));
+            } else if let Some((path, who)) = self.session.in_use.take() {
+                self.dialog = Some(Dialog::InUse(path, who));
+            }
         }
         self.dialogs(&ctx);
         if let Some(auto) = &mut self.autosave {
@@ -637,8 +639,11 @@ impl LedgerApp {
     pub(crate) fn save(&mut self, always_ask: bool) -> bool {
         if !always_ask {
             match self.session.save() {
-                Ok(result) => return result.is_ok(),
-                Err(NeedsName::ReadOnly | NeedsName::NeverSaved) => {}
+                // A read-only folder: go on to ask for another place.
+                Ok(result) if result.is_ok() || self.session.save_problem != Some(ledger_io::SaveKind::ReadOnly) => {
+                    return result.is_ok();
+                }
+                Ok(_) | Err(NeedsName::ReadOnly | NeedsName::NeverSaved) => {}
             }
         }
         let suggested = match self.session.path() {

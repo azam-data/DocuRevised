@@ -36,6 +36,8 @@ fn save_needs_a_name_first_then_saves_in_place() {
     edit(&mut s, "Changed");
     s.save().unwrap().unwrap();
     assert!(!s.is_dirty());
+    // Close it (the file is then free for another window), and open it again.
+    s.new_document();
     let mut other = Session::default();
     other.open(&path).unwrap();
     assert_eq!(other.doc.meta.title, "Changed");
