@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-12-01 · P8-S3 Document-wide positions and selection
+
+Result: `DocPos { block, offset }` and `DocRange { anchor, focus }` in `ledger-model` (`range.rs`), with commands built on them: delete, bold/italic/underline toggle and alignment across blocks, each one undo step; copy and paste through `Fragment` (`fragment.rs`, JSON is Ledger's own clipboard format; pasted tables get new ids, a free name and formulas that follow). `Session::{delete_range, cut_range, copy_range, paste, paste_text, style_range, align_range}`; `clipboard.rs` makes plain text (tab-separated tables) and HTML and decides own format vs plain text on paste.
+
+| Item | Result |
+| --- | --- |
+| Delete in one block, across blocks (ends join, first block keeps its kind), across a table, a lone table, everything (`ledger-model/tests/ranges.rs`) | pass |
+| Style toggle across blocks skips fields; alignment; copy and paste of a table with new ids and own-table formulas | pass |
+| Property tests, 2,000 cases each: delete, style, align undo exactly; cut then paste back restores kinds, text and styles | pass |
+| Session and clipboard formats: values not formulas, HTML, own-format paste vs plain text (`ledger-app/tests/ranges.rs`) | pass |
+| Keys, mouse and system clipboard wiring on the page | not here: S4 (typing and selection) and S7 (keys, clipboard) |
+
+Findings: positions count a field as one character, a table or chart has places 0 (before) and 1 (after). Selecting from inside a table is not possible yet (S6). Charts pasted with their table follow the table's new ids; a chart pasted alone keeps pointing at the old table.
+
 ## 2026-12-01 · P8-S2 Page editing foundation
 
 Result: a keystroke on a 190-page report reaches the screen in about 31 ms (worst 45; budget 50), down from about 400. The document is one Typst file per block with a source cache; `Calc::sync` skips unchanged tables; after an edit only the pages around it are laid out (window compile, 3 to 8 ms at any length), shown at once, and the full layout replaces them on another thread. Pages are rasterised on demand, only when their look changed, 12 kept. Clicking text on a page puts a caret there (source map from glyph spans to block and character) and typing, Enter, Backspace, Delete and arrows edit through `Session`. Numbers in `docs/PERF.md`, design in the spec's D5.

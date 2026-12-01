@@ -12,6 +12,7 @@ use ledger_model::{
 use crate::rich::{StyleProp, StyledText, diff};
 
 mod files;
+mod ranges;
 
 /// See [`Session::save_hook`].
 pub type SaveHook = Box<dyn FnMut(ledger_io::Stage, &Path) -> std::io::Result<()>>;

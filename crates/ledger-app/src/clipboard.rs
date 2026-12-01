@@ -1,0 +1,171 @@
+//! What Ledger puts on the clipboard (P8-S3): its own format (JSON of a
+//! [`Fragment`]), plain text and HTML for other programs. No egui. Text and
+//! tables are written as they show on the page (fields and formulas with their
+//! values, under the cell's number format).
+//!
+//! Pasting back: if the system clipboard still holds the plain text Ledger put
+//! there, the own format is used (styles, tables and charts survive); anything
+//! else is pasted as plain text.
+
+use std::fmt::Write as _;
+
+use ledger_calc::{Calc, show};
+use ledger_model::{Alignment, ChartSpec, DocPos, DocRange, Document, Fragment, Paragraph, Piece, Run, Table};
+
+use crate::session::Session;
+
+/// One copy in every format.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Copied {
+    pub plain: String,
+    pub html: String,
+    /// Ledger's own format.
+    pub ledger: String,
+}
+
+/// Ledger's own copy, kept by the app next to the system clipboard.
+#[derive(Debug, Clone, Default)]
+pub struct Clipboard {
+    last: Option<(String, Fragment)>,
+}
+
+impl Clipboard {
+    /// Remember what was copied.
+    pub fn remember(&mut self, copied: &Copied, frag: Fragment) {
+        self.last = Some((copied.plain.clone(), frag));
+    }
+
+    /// The fragment to paste when the system clipboard holds `system_text`.
+    pub fn fragment_for(&self, system_text: &str) -> Option<&Fragment> {
+        self.last.as_ref().filter(|(plain, _)| plain == system_text).map(|(_, f)| f)
+    }
+}
+
+/// Copy the selection: the fragment and its three formats.
+pub fn copy(session: &Session, range: DocRange) -> Option<(Fragment, Copied)> {
+    let frag = session.copy_range(range)?;
+    let copied = Copied {
+        plain: plain_text(&session.doc, session.calc(), &frag),
+        html: html(&session.doc, session.calc(), &frag),
+        ledger: frag.to_json(),
+    };
+    Some((frag, copied))
+}
+
+/// Paste at `at`: Ledger's own copy if `system_text` is still it, else the text.
+pub fn paste(session: &mut Session, board: &Clipboard, at: DocPos, system_text: &str) -> Option<DocPos> {
+    match board.fragment_for(system_text) {
+        Some(frag) => session.paste(at, &frag.clone()),
+        None => session.paste_text(at, system_text),
+    }
+}
+
+fn paragraph_text(doc: &Document, calc: &Calc, p: &Paragraph) -> String {
+    p.runs
+        .iter()
+        .map(|r| match r {
+            Run::Text { text, .. } => text.clone(),
+            Run::Field { table, row, col } => show::field_text(doc, calc, *table, *row, *col),
+        })
+        .collect()
+}
+
+fn cell_text(calc: &Calc, t: &Table, r: usize, c: usize) -> String {
+    let (row, col) = (t.rows[r], t.columns[c].id);
+    t.cell(row, col).map(|cell| show::shown(calc, t, row, col, &cell.input)).unwrap_or_default()
+}
+
+/// The fragment as plain text: a line per paragraph, a table row per line with tabs between cells.
+pub fn plain_text(doc: &Document, calc: &Calc, frag: &Fragment) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for piece in &frag.pieces {
+        match piece {
+            Piece::Text { para, .. } => lines.push(paragraph_text(doc, calc, para)),
+            Piece::Table { table } => {
+                for r in 0..table.rows.len() {
+                    let cells: Vec<String> = (0..table.columns.len()).map(|c| cell_text(calc, table, r, c)).collect();
+                    lines.push(cells.join("\t"));
+                }
+            }
+            Piece::Chart { chart } => lines.push(format!("[Chart: {}]", chart.title)),
+            Piece::Columns { left, right } => {
+                let title = |c: &Option<Box<ChartSpec>>| c.as_ref().map(|c| c.title.clone()).unwrap_or_default();
+                lines.push(format!("[Charts: {} | {}]", title(left), title(right)));
+            }
+            Piece::PageBreak => lines.push(String::new()),
+        }
+    }
+    lines.join("\n")
+}
+
+fn escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+fn align_css(a: Alignment) -> &'static str {
+    match a {
+        Alignment::Left => "left",
+        Alignment::Center => "center",
+        Alignment::Right => "right",
+        Alignment::Justify => "justify",
+    }
+}
+
+fn paragraph_html(doc: &Document, calc: &Calc, p: &Paragraph) -> String {
+    let mut out = String::new();
+    for r in &p.runs {
+        let (text, style) = match r {
+            Run::Text { text, style } => (escape(text), *style),
+            Run::Field { table, row, col } => (escape(&show::field_text(doc, calc, *table, *row, *col)), Default::default()),
+        };
+        let (b, i, u) = (style.bold, style.italic, style.underline);
+        let _ = write!(
+            out,
+            "{}{}{}{text}{}{}{}",
+            if b { "<b>" } else { "" },
+            if i { "<i>" } else { "" },
+            if u { "<u>" } else { "" },
+            if u { "</u>" } else { "" },
+            if i { "</i>" } else { "" },
+            if b { "</b>" } else { "" },
+        );
+    }
+    out
+}
+
+/// The fragment as HTML (headings, paragraphs with alignment, bold, italic and underline, tables).
+pub fn html(doc: &Document, calc: &Calc, frag: &Fragment) -> String {
+    let mut out = String::new();
+    for piece in &frag.pieces {
+        match piece {
+            Piece::Text { heading, para } => {
+                let tag = match heading {
+                    Some(l) => format!("h{}", (*l).clamp(1, 6)),
+                    None => "p".into(),
+                };
+                let _ = writeln!(out, "<{tag} style=\"text-align:{}\">{}</{tag}>", align_css(para.align), paragraph_html(doc, calc, para));
+            }
+            Piece::Table { table } => {
+                out.push_str("<table border=\"1\" cellspacing=\"0\">\n");
+                for r in 0..table.rows.len() {
+                    let tag = if (r as u32) < table.header_rows { "th" } else { "td" };
+                    out.push_str("<tr>");
+                    for c in 0..table.columns.len() {
+                        let _ = write!(out, "<{tag}>{}</{tag}>", escape(&cell_text(calc, table, r, c)));
+                    }
+                    out.push_str("</tr>\n");
+                }
+                out.push_str("</table>\n");
+            }
+            Piece::Chart { chart } => {
+                let _ = writeln!(out, "<p>[Chart: {}]</p>", escape(&chart.title));
+            }
+            Piece::Columns { left, right } => {
+                let title = |c: &Option<Box<ChartSpec>>| c.as_ref().map(|c| escape(&c.title)).unwrap_or_default();
+                let _ = writeln!(out, "<p>[Charts: {} | {}]</p>", title(left), title(right));
+            }
+            Piece::PageBreak => out.push_str("<hr>\n"),
+        }
+    }
+    out
+}

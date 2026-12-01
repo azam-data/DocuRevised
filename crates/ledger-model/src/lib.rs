@@ -7,8 +7,10 @@
 mod chart;
 mod command;
 mod document;
+mod fragment;
 pub mod formula;
 mod ids;
+mod range;
 pub mod restructure;
 mod table;
 
@@ -18,7 +20,9 @@ pub use document::{
     Alignment, Block, BlockKind, Document, HeaderFooter, Margins, Meta, PageSetup, Paper, Paragraph,
     Run, TextStyle,
 };
+pub use fragment::{Fragment, Piece, copy_range, paste};
 pub use ids::{BlockId, ChartId, ColId, IdGen, RowId, TableId};
+pub use range::{DocPos, DocRange, StyleProp, align_range, block_len, clamp, delete_range, end_of, style_range, text_in};
 pub use table::{Borders, Cell, CellInput, Column, HAlign, Merge, Shading, Table, TableKind, TableStyle};
 
 pub mod sample;

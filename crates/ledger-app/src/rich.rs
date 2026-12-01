@@ -14,31 +14,7 @@ pub struct Attr {
     pub field: Option<FieldRef>,
 }
 
-/// Bold, italic or underline.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StyleProp {
-    Bold,
-    Italic,
-    Underline,
-}
-
-impl StyleProp {
-    pub fn get(self, s: &TextStyle) -> bool {
-        match self {
-            StyleProp::Bold => s.bold,
-            StyleProp::Italic => s.italic,
-            StyleProp::Underline => s.underline,
-        }
-    }
-
-    pub fn set(self, s: &mut TextStyle, on: bool) {
-        match self {
-            StyleProp::Bold => s.bold = on,
-            StyleProp::Italic => s.italic = on,
-            StyleProp::Underline => s.underline = on,
-        }
-    }
-}
+pub use ledger_model::StyleProp;
 
 /// Text with one [`Attr`] per character. `attrs.len()` is always the number of chars.
 #[derive(Debug, Clone, PartialEq, Default)]
