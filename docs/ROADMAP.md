@@ -102,6 +102,7 @@ Priority: **Must** = a report cannot be finished or trusted without it; **Should
 | Sort, named ranges, whole-column references, conditional formatting | none | Should | P11 |
 | Number-format buttons (currency, %, comma, more/fewer decimals), per-cell borders and fill | dialogs and presets | Must | P9 |
 | Sheet view for a big table: freeze panes, filter, sort | none | Should | P11 |
+| Data view: tables kept off the page (not printed) but used by formulas, fields and charts, in Excel-like sheet tabs, each linkable to an Excel or CSV file with Refresh | every table is on the page | Must | P11, P12 |
 | Dynamic arrays inside Ledger tables (spill, `A1#`), OFFSET/INDIRECT with stable ids | engine has spills, Ledger tables do not | Should | P11 |
 | Import .xlsx with formulas and formats | values only | Must | P12 |
 | Pivot tables, macros | none | Later | |
@@ -129,7 +130,7 @@ Priority: **Must** = a report cannot be finished or trusted without it; **Should
 
 ## Phases and sessions
 
-Model per session: **Sonnet** unless marked **Opus**. Every Opus session needs the owner's yes first (standing rule); the reason is given with it. 62 sessions in total, 6 of them Opus. A clickable UI prototype of the finished app is being made in a separate thread to show where these sessions lead.
+Model per session: **Sonnet** unless marked **Opus**. Every Opus session needs the owner's yes first (standing rule); the reason is given with it. 65 sessions in total, 6 of them Opus. A clickable UI prototype of the finished app is being made in a separate thread to show where these sessions lead.
 
 ### Phase 7: Never lose work (4 sessions)
 
@@ -181,7 +182,7 @@ Each feature lands in the model, Typst output, page editor and the .docx export 
   - Trade-offs: copying text from a PDF reader also copies the markers; a page reflowed by a reader may show stray pipes. That is why it is an option.
   - Tests: `pdftotext` and `pdftotext -layout` goldens of the sample with the option on, checked to be valid Markdown (parsed with `pulldown-cmark` back to the same headings, lists and table cells); the structure tree golden is unchanged by the option; copy from Edge and Acrobat checked by hand once.
 
-### Phase 11: Spreadsheet depth (8 sessions)
+### Phase 11: Spreadsheet depth (10 sessions)
 
 IronCalc 0.9.1 already implements most of the Excel library, so the work is verifying it through Ledger, filling small gaps, and the parts that clash with stable ids.
 
@@ -193,12 +194,15 @@ IronCalc 0.9.1 already implements most of the Excel library, so the work is veri
 - **P11-S6 Spreadsheet editing.** Fill down/right, copy/paste of formulas with relative adjustment, sort rows (totals row stays), named ranges usable in formulas and fields, whole-column references. (Calc sync without a full workbook reload moves to P15-S2.)
 - **P11-S7 Conditional formatting.** Rules per range (negative red or in brackets, above/below a number or a limit cell, between); check whether IronCalc's conditional-formatting module can evaluate them; shown on screen, PDF, LaTeX (cell colour), .docx (direct formatting) and .xlsx (native rules).
 - **P11-S8 Sheet view.** Open a table full-window as a spreadsheet (for tables too large to edit comfortably on the page): freeze panes (rows and columns), filter (by value list, number and text conditions; a filtered table prints filtered or in full, chosen per table; SUBTOTAL ignores hidden rows), sort from the column header, column resize, zoom. Same `Session` commands as on the page, so undo and references work the same.
+- **P11-S9 Non-printing tables.** A table can exist without being on the page: the model already keeps tables in their own map, so a "data table" is one with no block in the document flow. Per placed table, a "Show in print" switch (Table Layout tab): off keeps the table on screen with a non-printing marker (hatched edge, like Word's hidden text) but leaves it out of the PDF, Word, LaTeX and Markdown exports and the page count. Either way the table still calculates and can be used by formulas, fields and charts. The .xlsx export keeps every table (it is the data). File format: new field with a migration; tests that a hidden table changes no page and its values still reach a field and a chart.
+- **P11-S10 Data view.** A second workspace beside the page view (View tab and Ctrl+Tab): the document's tables as sheet tabs along the bottom, as in Excel, using the P11-S8 sheet grid. Tables created here are data tables (not printed) by default; tabs can be added, renamed, reordered, coloured and deleted (deleting one that others use shows who uses it first). Each tab shows whether the table is on the page, hidden from print or data only. "Place on page" inserts a printed view of a data table at the caret; clicking a reference to a data table in the formula bar jumps to its tab. Formulas point into data tables by clicking cells in the Data view, as on the page.
 
-### Phase 12: Import and data refresh (6 sessions)
+### Phase 12: Import and data refresh (7 sessions)
 
 - **P12-S1 .docx import (one-time move of the current report).** Paragraphs and runs, styles mapped to Ledger styles, lists, tables as presentation tables with numbers detected so "make computational" works, images, sections, headers and footers, footnotes; anything outside the D6 rules (text boxes, wrapped images) becomes the nearest allowed form and is listed in an import report.
 - **P12-S2 .xlsx import, full.** Formulas (A1 to id references), cross-sheet references become cross-table references, number formats, merged header cells, column widths as weights, bold and shading; sheet chooser with a row range; import report of what was not brought in.
 - **P12-S3 Refresh data from a workbook.** A table keeps a saved link: workbook path pattern (for example `TB_*.xlsx`), sheet, range or a header row to match, and row/column mapping by label (not position, because the source layout shifts). Data > Refresh pulls this month's values into the input cells as one undo step, shows what changed, and lists rows or columns it could not match. Works with CSV too.
+- **P12-S7 Linked data tables.** In the Data view, "New table from file" or "Link to file" on a tab ties a whole data table to an Excel sheet (or a range or named table in it) or a CSV file, using the P12-S3 mapping: columns matched by header label, rows by a key column you choose (for example account code), so a reference to a row follows that row when the source reorders. Data > Refresh all (one undo step, with a summary of changed, added and missing rows; a reference to a row that disappeared becomes `#REF!` with the reason); optional refresh when the document opens; link status on the tab (source path, last refreshed, file missing); paths stored relative to the document so the report folder can move.
 - **P12-S4 Charts from Word and rich paste.** Embedded Word/Excel charts (chart XML with cached data) become a computational table plus a bound chart. Paste HTML from Word, Excel and browsers: styled text, lists and tables.
 - **P12-S5 HTML/CSS template import: styles and pages (D8).** File > Import HTML template reads an `.html` file with its CSS (linked, `<style>` and inline) using `html5ever`/`scraper` and `lightningcss`, computes the cascade per element, and turns it into a Ledger template: named styles from the computed styles of `h1`-`h4`, `p`, classes used on paragraphs; fonts (`@font-face` files shipped with the template are stored in it if their licence allows, otherwise the nearest bundled font), colours, sizes, spacing, alignment, borders; `@page` size and margins; `<header>`/`<footer>` as running header and footer; lists; images; a two-column `flex` or `grid` row becomes a two-column row block.
 - **P12-S6 HTML templates: tables, placeholders and the import report.** Tables with `thead`, `colspan` in header rows, cell backgrounds, borders and column widths (to weights); placeholders that make the template live: `{{field}}` text for document fields (title, report date, any named cell), `data-ledger-table="Deposits"` on a table to bind it to a computational table, `data-ledger-chart` for charts. Anything outside D6 (absolute positioning, floats with wrap, gradients, shadows, more than two columns) becomes the nearest allowed form and is listed in the import report. Test: a set of sample templates rendered by the pre-installed Chromium and by Ledger to PNG; a pixel-difference score per page is tracked (not an exact match) and a side-by-side image attached to the PR.
@@ -251,7 +255,7 @@ Lower priority than PDF: colleagues rarely edit Word files.
 | 2 (parallel) | P11 Spreadsheet depth | Other crates, so it runs alongside P8 |
 | 3 | P10-S1 PDF table text, then P8-S6 to P8-S8 | The on-page table overlay is built on the final table layout |
 | 4 | P9 Structure and monthly cycle | Styles, sections, roll-forward, checks: the monthly report needs them |
-| 5 | P12-S1 Word import, P12-S3 data refresh | Move the current report in once; then each month's numbers come in without retyping |
+| 5 | P12-S1 Word import, P12-S3 data refresh, P12-S7 linked data tables | Move the current report in once; then each month's numbers come in without retyping |
 | 6 | P10-S2, P10-S3 Tagged PDF, standards, Markdown layer | PDF is what readers get; the Markdown layer needs P13-S4 first |
 | 7 | P13 LaTeX and Markdown export, P12-S5/S6 HTML templates | Need P9's structure (styles, sections, lists, images); D6 rules keep them cheap |
 | 8 | P12-S2, P12-S4, P15 Performance | P15-S2 once features settle; P8-S1 already gives early numbers |
@@ -272,26 +276,26 @@ Baseline: the owner reports that everything so far used about 35% of one weekly 
 | P8 Editing on the page and ribbon | 10 (3) | 30 |
 | P9 Structure and monthly cycle | 12 | 20 |
 | P10 PDF fidelity | 3 | 5 |
-| P11 Spreadsheet depth | 8 (1) | 15 |
-| P12 Import and data refresh | 6 | 11 |
+| P11 Spreadsheet depth and Data view | 10 (1) | 18 |
+| P12 Import and data refresh | 7 | 13 |
 | P13 LaTeX and Markdown export | 4 | 6 |
 | P14 Excel and Word completeness | 3 | 5 |
 | P15 Performance | 3 (1) | 7 |
 | P16 Accessibility, language, platforms | 4 | 6 |
 | P17 Release and updates | 2 | 3 |
 | P18 Comments and Track Changes | 3 (1) | 8 |
-| **Total** | **62 (6)** | **about 122, so about 1.2 weekly limits** |
+| **Total** | **65 (6)** | **about 127, so about 1.3 weekly limits** |
 
-Opus effect: the 6 Opus sessions are about a fifth of the total (about 25 of 122). Running all 62 on Opus would roughly double the total; running the 6 design sessions on Sonnet would save about 14 but risks rework in exactly the sessions that are hardest to fix later.
+Opus effect: the 6 Opus sessions are about a fifth of the total (about 25 of 127). Running all 65 on Opus would roughly double the total; running the 6 design sessions on Sonnet would save about 14 but risks rework in exactly the sessions that are hardest to fix later.
 
 Suggested pace, keeping about a third of each week's limit free for fixes, questions and other use:
 
 | Week | Phases | Estimate |
 | --- | --- | --- |
 | 1 | P7, P8-S1 to P8-S5, P11-S1 to P11-S3 in parallel | about 30% |
-| 2 | P10-S1, P8-S6 to P8-S10, rest of P11 | about 25% |
+| 2 | P10-S1, P8-S6 to P8-S10, rest of P11 including the Data view | about 28% |
 | 3 | P9 | about 20% |
-| 4 | P12, P13, P10-S2/S3, P15 | about 27% |
+| 4 | P12 including linked data tables, P13, P10-S2/S3, P15 | about 29% |
 | 5 | P18, P14, P16, P17 | about 22% |
 
 The owner's review and trying each phase on Windows is likely to set the real pace more than the usage limit.
