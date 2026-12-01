@@ -6,7 +6,7 @@ As of 2026-11-30. Phases 0 to 6 are done (see `DEVLOG.md`). This file replaces t
 
 **Who it is for.** People who write recurring finance and banking reports (monthly board memos, treasury and liquidity reports, ALM annexes) where numbers, tables and charts must stay correct and update together. Each month starts from last month's report. Readers mostly receive a **PDF**; Word files are rarely edited by others.
 
-**What "real document processor" means here.** The owner writes the whole report in Ledger, editing directly on the pages, starts next month from this month's file, refreshes the numbers from the month's workbooks, and sends a PDF that looks right, prints right and keeps its tables readable when its text is copied out. Word, Excel and LaTeX exports exist for the cases that need them. Out of scope: collaboration, comments, track changes, mail merge, macros, drawing tools.
+**What "real document processor" means here.** The owner writes the whole report in Ledger, editing directly on the pages, starts next month from this month's file, refreshes the numbers from the month's workbooks, and sends a PDF that looks right, prints right and keeps its tables readable when its text is copied out. Word, Excel and LaTeX exports exist for the cases that need them. The app uses a Word-style ribbon. Out of scope: real-time collaboration, mail merge, macros and scripting, pivot tables, free drawing.
 
 **Principles that order the work.**
 
@@ -32,11 +32,12 @@ A feature enters the model only if it maps to standard LaTeX packages without ha
 
 | Area | Allowed | Not allowed (or export as a picture) | LaTeX mapping |
 | --- | --- | --- | --- |
-| Text | Named paragraph and character styles; bold, italic, underline, colour, size from a style; alignment; soft break; non-breaking space | Free per-character font sizes outside styles, character spacing, text effects | Style = a macro or environment in the preamble; `\textbf`, `\emph`, `\underline`, `xcolor` |
+| Text | Named paragraph and character styles; direct formatting from the ribbon: font family (from the document's font list), size, colour, highlight, bold, italic, underline, strikethrough, superscript, subscript; alignment, line spacing, indents; soft break; non-breaking space; hyperlinks; any Unicode symbol | Character spacing, text effects (shadow, glow, outline), fonts outside the document's font list | Style = a macro or environment in the preamble; `\textbf`, `\emph`, `\underline`, `\sout`, `\textsuperscript`, `\fontsize`, `\textcolor`, `\hl` (`soul`), `setspace`, `hyperref` |
 | Fonts | Libertinus Serif, and one sans font that is open and in TeX Live (Source Sans 3 or Fira Sans; nothing is bundled yet, charts fall back today) | Arbitrary system fonts in templates | `fontspec`, `\setmainfont{Libertinus Serif}` |
 | Structure | Headings 1 to 3 (4 max), lists to 4 levels, footnotes, captions, cross-references, TOC, lists of tables and figures | Text boxes, absolutely positioned objects, text wrapping around images | `\section`, `enumitem`, `\footnote`, `\caption`, `\label`/`\ref`/`\pageref`, `\tableofcontents` |
+| Shapes | Simple shapes as block objects: rectangle, rounded box, line, arrow, callout, with fill, outline and text | Floating shapes over text, freeform drawing | TikZ, or a one-page PDF compiled by Typst |
 | Pages | Sections with own orientation, margins, header, footer, page number style and restart; a text watermark | Different paper size mid-document | `geometry` + `\newgeometry`, `pdflscape`, `fancyhdr`, `draftwatermark` |
-| Tables | Column widths as weights or fit to content, header rows repeated, merged cells in header rows, cell shading from a palette, border presets, totals row/column, alignment, unit caption, notes under the table | Diagonal borders, rotated text, merged cells in the body, nested tables | `xltabular` with `p{..}` columns at the widths Typst measured (fit to content) or `X` columns at weight ratios, `\multicolumn`, `colortbl`, `booktabs`-style rules |
+| Tables | Column widths as weights or fit to content, header rows repeated, merged cells in header rows, cell fill in any colour, borders per cell edge (style, width, colour) and presets, totals row/column, alignment, unit caption, notes under the table | Diagonal borders, rotated text, merged cells in the body, nested tables | `longtblr` from `tabularray` (per-cell borders and fill without hacks) with `p{..}` columns at the widths Typst measured (fit to content) or `X` columns at weight ratios, `\multicolumn`, `booktabs`-style rules |
 | Numbers | Shown values as literal text (format and display unit already applied) | | Escaped text; right alignment per column |
 | Fields | Live values exported as their current text | | Literal text, optionally a `\newcommand` per field |
 | Charts and images | Block images, two side by side, width as % of text width | Floating anchored objects | `\includegraphics` of a one-page PDF that Typst compiles from the chart (same fonts, no new dependency); `minipage` for two columns |
@@ -79,7 +80,12 @@ Priority: **Must** = a report cannot be finished or trusted without it; **Should
 | Spell check | none | Should | P16 |
 | Open .docx (one-time move of the current Word report) | none | Must | P12 |
 | Import an HTML/CSS template with browser-like fidelity | none | Should | P12 |
-| Comments, track changes, collaboration | none | out of scope | |
+| Ribbon with tabs, contextual Table and Chart tabs, command search box | menus and a toolbar | Must | P8 |
+| Font family, size, colour, highlight, strikethrough, super/subscript, format painter, line spacing | bold/italic/underline only | Must | P9 |
+| Hyperlinks, symbols, simple shapes | none | Should | P9 |
+| Comments | none | Should | P18 |
+| Track Changes (record, show, accept/reject) | none | Should | P18 |
+| Real-time collaboration | none | out of scope | |
 
 ### Against Excel, and finance report tools
 
@@ -94,6 +100,8 @@ Priority: **Must** = a report cannot be finished or trusted without it; **Should
 | Display unit for a table or the document (absolute, thousand, million, lakh, crore), stored values stay absolute | per-format only | Should | P9 |
 | Changes since last month (values and text) | none | Should | P9 |
 | Sort, named ranges, whole-column references, conditional formatting | none | Should | P11 |
+| Number-format buttons (currency, %, comma, more/fewer decimals), per-cell borders and fill | dialogs and presets | Must | P9 |
+| Sheet view for a big table: freeze panes, filter, sort | none | Should | P11 |
 | Dynamic arrays inside Ledger tables (spill, `A1#`), OFFSET/INDIRECT with stable ids | engine has spills, Ledger tables do not | Should | P11 |
 | Import .xlsx with formulas and formats | values only | Must | P12 |
 | Pivot tables, macros | none | Later | |
@@ -121,7 +129,7 @@ Priority: **Must** = a report cannot be finished or trusted without it; **Should
 
 ## Phases and sessions
 
-Model per session: **Sonnet** unless marked **Opus**. Every Opus session needs the owner's yes first (standing rule); the reason is given with it. 53 sessions in total, 5 of them Opus. A clickable UI prototype of the finished app is being made in a separate thread to show where these sessions lead.
+Model per session: **Sonnet** unless marked **Opus**. Every Opus session needs the owner's yes first (standing rule); the reason is given with it. 62 sessions in total, 6 of them Opus. A clickable UI prototype of the finished app is being made in a separate thread to show where these sessions lead.
 
 ### Phase 7: Never lose work (4 sessions)
 
@@ -130,7 +138,7 @@ Model per session: **Sonnet** unless marked **Opus**. Every Opus session needs t
 - **P7-S3 File format stability.** `docs/FORMAT.md` (every field, since which version). Fixture corpus `crates/ledger-io/tests/fixtures/v<N>/` opened in CI forever. Unknown fields from a newer minor version kept on save. `cargo fuzz` target for `open`: a damaged file never panics. "Open backup" when the file is damaged and a `.bak` exists.
 - **P7-S4 Save edge cases.** Read-only folder, full disk, network drive, OneDrive holding the file (retry, then save a copy and say so); a second Ledger warns before opening the same file. Tests per failure path with simulated errors.
 
-### Phase 8: Editing on the page (8 sessions)
+### Phase 8: Editing on the page and the ribbon (10 sessions)
 
 Everything later builds its UI once, on the page. Phase 11 (calculation) can run in parallel threads because it touches other crates. P10-S1 (table layout for text extraction) runs before P8-S6, so the on-page table overlay is built on the final table layout.
 
@@ -142,8 +150,10 @@ Everything later builds its UI once, on the page. Phase 11 (calculation) can run
 - **P8-S6 Tables on the page. Opus.** Why Opus: hit-testing Typst table cells with merged header cells, repeated headers on later pages (which copy was clicked) and the cell editor overlay is the most intricate mapping in the editor. Cell selection and the cell editor positioned over Typst's cells (reuse `grid.rs` keys and `cell_editor.rs`); column border drag; formula pointing by clicking cells on the page.
 - **P8-S7 Word-level keys and clipboard.** Ctrl+arrows, Home/End, Ctrl+Home/End, Shift and Ctrl+Shift selection, double and triple click, drag selection across pages, drag and drop; context menu.
 - **P8-S8 Objects on the page; retire the block column.** Select, resize and move charts; insert at the caret; page and section breaks shown as marks; zoom (fit width, 100%, two pages). The block column becomes an Outline side panel (headings, drag to reorder); UI tests move to the page view.
+- **P8-S9 Ribbon shell and command registry.** Every command (menu item, shortcut, button) registered once with its name, icon, shortcut, enabled-state check and accessible name, in a new `commands.rs`; menus, shortcuts and the ribbon all read the registry. Ribbon with File (backstage: new, open, recent, save, export, print), Home, Insert, Layout, References, Review, View tabs, groups that collapse to icons on narrow windows, Quick Access Toolbar (save, undo, redo), ribbon can be minimised. Existing commands move into it; later sessions add their buttons to the registry only. Design follows the UI prototype.
+- **P8-S10 Contextual tabs and command search.** Table Design and Table Layout tabs appear when the caret is in a table, Chart Design and Format when a chart is selected; a "Search commands" box (fuzzy search over the registry, Enter runs the command); KeyTips (Alt shows letters for tabs and buttons), so every ribbon command works from the keyboard.
 
-### Phase 9: Document structure and the monthly cycle (9 sessions)
+### Phase 9: Document structure and the monthly cycle (12 sessions)
 
 Each feature lands in the model, Typst output, page editor and the .docx export together, and follows the D6 rules (the LaTeX side is written in P13 from the same mapping table).
 
@@ -156,6 +166,9 @@ Each feature lands in the model, Typst output, page editor and the .docx export 
 - **P9-S7 Roll forward to next month.** File > New period from this file: copy the document, advance a document-level report date that date fields and formulas use (TODAY/NOW read it too, so a re-exported PDF never changes by itself), clear the cells marked "input, clear on roll-forward", keep formulas, styles, charts and text; optional "keep last month's values as a Previous column". A checklist after roll-forward lists blank inputs and errors. "Compare with last month": values and paragraphs that changed, side by side. Acceptance: roll the sample forward, fill inputs, all totals, charts and sentences update.
 - **P9-S8 Finance checks and display units.** Check cells (a cell marked "check" must be zero, shown green or red); footing check option on totals (sum of rounded values against the rounded total); export warns, with a list and click-to-go, when any check fails, an error is shown or a roll-forward input is blank. Display unit per table and per document (absolute, thousand, million, lakh, crore) that scales shown values only and updates the unit caption.
 - **P9-S9 Templates and find/replace.** `.ldgt` template (styles, page setup, sections, placeholder blocks); New from template; a "Monthly board memo" template from the reference layout with made-up content and a memo header block. Find and replace across text, captions and typed cell inputs (never calculated values).
+- **P9-S10 Direct text formatting.** Home tab font group: font family (document font list), size, grow/shrink, colour, highlight, strikethrough, superscript, subscript, change case, clear formatting, format painter; paragraph group: line spacing, space before/after, indents, paragraph shading and border. Stored as runs and paragraph properties on top of the style, so "clear formatting" returns to the style. Typst, .docx and LaTeX mappings per the D6 table.
+- **P9-S11 Hyperlinks, symbols and shapes.** Hyperlinks to web addresses, files and headings in the document (Ctrl+K), live in the PDF; Insert > Symbol (recent symbols, currency signs such as ৳ ₹ € £, arrows, maths, search by name); simple shapes as block objects (rectangle, rounded box, line, arrow, callout) with fill, outline and text, drawn by Typst.
+- **P9-S12 Cell formatting buttons.** Number-format buttons on the Home and Table tabs (currency, percent, comma style, more and fewer decimals, lakh/crore, dash for zero); borders per cell edge with style, width and colour, plus the existing presets; fill colour picker with theme and recent colours; format painter for cells. In Typst, .docx, .xlsx and LaTeX (`tabularray`).
 
 ### Phase 10: PDF fidelity (3 sessions)
 
@@ -168,7 +181,7 @@ Each feature lands in the model, Typst output, page editor and the .docx export 
   - Trade-offs: copying text from a PDF reader also copies the markers; a page reflowed by a reader may show stray pipes. That is why it is an option.
   - Tests: `pdftotext` and `pdftotext -layout` goldens of the sample with the option on, checked to be valid Markdown (parsed with `pulldown-cmark` back to the same headings, lists and table cells); the structure tree golden is unchanged by the option; copy from Edge and Acrobat checked by hand once.
 
-### Phase 11: Spreadsheet depth (7 sessions)
+### Phase 11: Spreadsheet depth (8 sessions)
 
 IronCalc 0.9.1 already implements most of the Excel library, so the work is verifying it through Ledger, filling small gaps, and the parts that clash with stable ids.
 
@@ -179,6 +192,7 @@ IronCalc 0.9.1 already implements most of the Excel library, so the work is veri
 - **P11-S5 Errors and Trace Calculation.** Plain sentence per error kind with the cell that started it and how to fix it; circular reference shown as the path; Problems panel listing every error in the document. Trace view: tree of precedents and dependents across tables with values and the first error highlighted.
 - **P11-S6 Spreadsheet editing.** Fill down/right, copy/paste of formulas with relative adjustment, sort rows (totals row stays), named ranges usable in formulas and fields, whole-column references. (Calc sync without a full workbook reload moves to P15-S2.)
 - **P11-S7 Conditional formatting.** Rules per range (negative red or in brackets, above/below a number or a limit cell, between); check whether IronCalc's conditional-formatting module can evaluate them; shown on screen, PDF, LaTeX (cell colour), .docx (direct formatting) and .xlsx (native rules).
+- **P11-S8 Sheet view.** Open a table full-window as a spreadsheet (for tables too large to edit comfortably on the page): freeze panes (rows and columns), filter (by value list, number and text conditions; a filtered table prints filtered or in full, chosen per table; SUBTOTAL ignores hidden rows), sort from the column header, column resize, zoom. Same `Session` commands as on the page, so undo and references work the same.
 
 ### Phase 12: Import and data refresh (6 sessions)
 
@@ -192,7 +206,7 @@ IronCalc 0.9.1 already implements most of the Excel library, so the work is veri
 ### Phase 13: LaTeX and Markdown export (4 sessions)
 
 - **P13-S1 Text, structure and pages.** `ledger-latex` crate (no egui); File > Export LaTeX writes a folder: `report.tex`, `figures/` and a README with the compile command (`xelatex report.tex`, run twice for references). Preamble from the document's styles (a macro per style), `fontspec` with the document fonts, `geometry` per section, `pdflscape`, `fancyhdr`, `enumitem`, footnotes, `\label`/`\ref`, TOC, lists of tables and figures, watermark, `hyperref`. Escaping of `\ & % $ # _ { } ~ ^`. Readable source with a comment marking each block.
-- **P13-S2 Tables and charts.** `xltabular` with `p{..}` columns at the widths Typst measured or `X` columns at weight ratios, repeated header rows, `\multicolumn` for merged headers, `colortbl` shading, rules from border presets, totals row, unit caption and notes, numbers as shown values; charts and images as one-page PDFs compiled by Typst in `figures/`; two-column rows as `minipage`s.
+- **P13-S2 Tables and charts.** `longtblr` from `tabularray` (per-cell borders and fill without hacks) with `p{..}` columns at the widths Typst measured or `X` columns at weight ratios, repeated header rows, `\multicolumn` for merged headers, cell fill and per-edge borders, totals row, unit caption and notes, numbers as shown values; charts and images as one-page PDFs compiled by Typst in `figures/`; two-column rows as `minipage`s.
 - **P13-S3 Compile check in CI.** CI compiles the exported sample and a stress document with XeLaTeX (Tectonic, which runs XeTeX, with its package cache kept between runs; or TeX Live from apt if Tectonic's downloads are blocked). Fails on any LaTeX error or overfull table. Same page count as the Typst PDF is not required; same `pdftotext -layout` table rows are.
 - **P13-S4 Markdown export (D9).** File > Export Markdown writes `report.md` and `report_files/` (GitHub-flavoured Markdown). Headings `#`, bold and italic, underline as `<u>` (option: drop), lists, footnotes `[^1]`, links and cross-references as anchor links ("Table 3"), TOC as a list of links, page breaks dropped. Tables as pipe tables with shown values (formats and display units applied, never formulas), numbers right-aligned (`---:`), columns padded so the raw file reads as aligned text, merged header cells flattened into the column header ("Outflow / Week 1"), totals row in bold, unit caption and notes as an italic line. Charts and images as PNG files with alt text; fields as their current text. Test: golden `.md` of the sample, parsed back with `pulldown-cmark` to the same structure.
 
@@ -217,6 +231,12 @@ Lower priority than PDF: colleagues rarely edit Word files.
 - **P16-S3 macOS.** Cmd shortcuts and native menu bar, `.app` bundle with `.ldg` association, Retina, CI tests on `macos-latest`; signing and notarisation if there is an Apple developer account.
 - **P16-S4 Linux.** Wayland and X11, `.desktop` file and MIME type, AppImage or Flatpak; fonts and portal dialogs on GNOME and KDE.
 
+### Phase 18: Review: comments and Track Changes (3 sessions)
+
+- **P18-S1 Comments.** Comments anchored to a text range or a cell, with author and time, replies, resolve; side pane beside the page; Review tab buttons (new, next, previous, delete, resolve); saved in the `.ldg`; exported as Word comments and, optionally, as PDF annotations.
+- **P18-S2 Track Changes model. Opus.** Why Opus: revisions sit on top of the command and undo model across text, table structure and cell inputs, and a mistake loses or misattributes an edit in a regulated report. When tracking is on, each command is recorded as a revision (author, time, before and after): text insertions and deletions, formatting changes, rows and columns added or removed, and cell input changes (old and new input with their shown values). Undo and redo stay consistent with revisions; the file format stores them (with a migration).
+- **P18-S3 Track Changes on the page and in exports.** Markup on the page (insertions underlined in the author's colour, deletions struck through, changed cells marked with the old value), Review tab: track on/off, show markup / simple / original, accept or reject one or all, next and previous change. PDF export with or without markup; .docx with native `w:ins`/`w:del` revisions.
+
 ### Phase 17: Release and updates (2 sessions)
 
 - **P17-S1 Release pipeline.** SemVer for the app (file format version separate), `CHANGELOG.md`, tag push builds all platforms and publishes a GitHub Release with SHA-256 sums; per-user Windows installer (`cargo-wix`, no admin) beside the portable zip, with `.ldg` association; code signing if a certificate is bought. Release checklist: full tests, finish-line tests, fixture corpus, PDF text goldens, LaTeX compile, Office check, budgets.
@@ -227,7 +247,7 @@ Lower priority than PDF: colleagues rarely edit Word files.
 | Order | Work | Why here |
 | --- | --- | --- |
 | 1 | P7 Never lose work | Cheapest and most important |
-| 2 | P8-S1 to P8-S5 Editing on the page | Owner's decision (D5); every later feature builds its UI once, on the page |
+| 2 | P8-S1 to P8-S5 Editing on the page, then P8-S9, P8-S10 Ribbon | Owner's decision (D5); every later feature adds its buttons once, to the ribbon on the page |
 | 2 (parallel) | P11 Spreadsheet depth | Other crates, so it runs alongside P8 |
 | 3 | P10-S1 PDF table text, then P8-S6 to P8-S8 | The on-page table overlay is built on the final table layout |
 | 4 | P9 Structure and monthly cycle | Styles, sections, roll-forward, checks: the monthly report needs them |
@@ -235,8 +255,46 @@ Lower priority than PDF: colleagues rarely edit Word files.
 | 6 | P10-S2, P10-S3 Tagged PDF, standards, Markdown layer | PDF is what readers get; the Markdown layer needs P13-S4 first |
 | 7 | P13 LaTeX and Markdown export, P12-S5/S6 HTML templates | Need P9's structure (styles, sections, lists, images); D6 rules keep them cheap |
 | 8 | P12-S2, P12-S4, P15 Performance | P15-S2 once features settle; P8-S1 already gives early numbers |
-| 9 | P14 Word/Excel completeness | Rarely edited by others |
+| 9 | P18 Comments and Track Changes, P14 Word/Excel completeness | Needed once others review drafts; Word export rarely edited |
 | 10 | P16, P17 | Before others use it beyond the owner |
+
+## Usage estimate
+
+Baseline: the owner reports that everything so far used about 35% of one weekly usage limit. That covers about 28 build sessions (Phases 0 to 6 plus 5 fix sessions, several on Opus) and the planning and prototype threads, so about **1.2% per session** on average. Assumptions for the remaining work:
+
+- A routine Sonnet session costs about 1.2% of a weekly limit; a heavy Sonnet session (big UI or many files) about 1.6%; an Opus session about 3.5% (Opus uses the limit roughly 2 to 3 times faster for the same work, and these sessions are also the hardest).
+- Each phase adds about 20% for fixes found when the owner tries it (as Phases 5 and 6 did).
+- The codebase grows, so later sessions read more; the lean workflow (CLAUDE.md, briefs, quiet commands) holds this down. Treat every figure as plus or minus 40%.
+
+| Phase | Sessions (Opus) | Estimate, % of a weekly limit |
+| --- | --- | --- |
+| P7 Never lose work | 4 | 6 |
+| P8 Editing on the page and ribbon | 10 (3) | 30 |
+| P9 Structure and monthly cycle | 12 | 20 |
+| P10 PDF fidelity | 3 | 5 |
+| P11 Spreadsheet depth | 8 (1) | 15 |
+| P12 Import and data refresh | 6 | 11 |
+| P13 LaTeX and Markdown export | 4 | 6 |
+| P14 Excel and Word completeness | 3 | 5 |
+| P15 Performance | 3 (1) | 7 |
+| P16 Accessibility, language, platforms | 4 | 6 |
+| P17 Release and updates | 2 | 3 |
+| P18 Comments and Track Changes | 3 (1) | 8 |
+| **Total** | **62 (6)** | **about 122, so about 1.2 weekly limits** |
+
+Opus effect: the 6 Opus sessions are about a fifth of the total (about 25 of 122). Running all 62 on Opus would roughly double the total; running the 6 design sessions on Sonnet would save about 14 but risks rework in exactly the sessions that are hardest to fix later.
+
+Suggested pace, keeping about a third of each week's limit free for fixes, questions and other use:
+
+| Week | Phases | Estimate |
+| --- | --- | --- |
+| 1 | P7, P8-S1 to P8-S5, P11-S1 to P11-S3 in parallel | about 30% |
+| 2 | P10-S1, P8-S6 to P8-S10, rest of P11 | about 25% |
+| 3 | P9 | about 20% |
+| 4 | P12, P13, P10-S2/S3, P15 | about 27% |
+| 5 | P18, P14, P16, P17 | about 22% |
+
+The owner's review and trying each phase on Windows is likely to set the real pace more than the usage limit.
 
 ## Testing strategy
 
@@ -275,6 +333,7 @@ The 7 prototype finish-line tests from the spec stay in the suite and are the fi
 | .docx import long tail | Imported report looks off | One-time move only; import report lists everything changed |
 | HTML templates use CSS that D6 does not allow (flex layouts, absolute positions, gradients) | Imported template looks different from the browser | Nearest allowed form plus an import report; open question 9 decides whether to widen D6 |
 | Markdown text layer confuses copy-paste or reader reflow | Stray `#` and `|` when copying from a PDF reader | Off by default; markers tagged as artifacts; attached `.md` is the exact copy |
+| Track Changes interacts with undo, recalculation and every command | Lost or misattributed edits | Separate Opus design session (P18-S2); property tests: accept all and reject all give the two expected documents |
 | Scope creep toward a full Word clone | Never stable | Out-of-scope list; D6 rules; each phase has a finish line |
 
 ## Open questions for the owner
