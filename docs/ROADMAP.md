@@ -1,6 +1,6 @@
 # Ledger roadmap: from MVP to a real document processor
 
-As of 2026-11-30. Phases 0 to 6 are done (see `DEVLOG.md`). This file replaces the open-ended "Phase 7: Polish" in `docs/SPEC.md` with numbered phases and sessions. Start a session the usual way ("Do P7-S1"): read `CLAUDE.md`, then this file's section for the phase; write `docs/briefs/P<n>.md` at the start of each phase from the session list here. Phases are numbered by topic; the order to do them in is the "Order of priority" table.
+As of 2026-11-30. Phases 0 to 7 are done (see `DEVLOG.md`). This file replaces the open-ended "Phase 7: Polish" in `docs/SPEC.md` with numbered phases and sessions. Start a session the usual way ("Do P7-S1"): read `CLAUDE.md`, then this file's section for the phase; write `docs/briefs/P<n>.md` at the start of each phase from the session list here. Phases are numbered by topic; the order to do them in is the "Order of priority" table.
 
 ## Target and principles
 

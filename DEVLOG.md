@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-01 · P7-S4 Save edge cases
+
+Result: a save that fails now says why and does the sensible thing. Read-only folder: the message says so and Save As opens. Full disk: the message says so, the old file is untouched, nothing is left behind. A file held by OneDrive or another program: three tries (0.25 s and 0.75 s apart), then the work is saved as `name (Ledger copy).ldg` beside it and the message says where; the window stays "unsaved". Network drive that goes away: retried, then a copy in `<profile>/saved-copies`. A second Ledger opening a file that is open shows "File is already open" (Open read-only, Open anyway, Cancel); a lock file `.name.ldg.lock` beside the document holds an operating system lock, so a crash never leaves a false warning.
+
+| Item | Result |
+| --- | --- |
+| Read-only folder, full disk (at write, backup, replace), held file (retry then copy), vanishing network drive (retry, local copy), unknown error: old file intact, no stray files (`ledger-io/tests/save_failures.rs`, errors injected per step) | pass |
+| Same through the app: read-only goes to Save As, full disk message, copy notice, second window dialog with all three buttons (`ledger-app/tests/save_edge.rs`) | pass |
+| Real read-only folder (`chmod`) | not run here (tests run as root, skipped); runs for a normal user |
+| Real OneDrive, SMB and Windows error codes | not run; owner to check on Windows. The code numbers are mapped in `resilient.rs` (`classify`) |
+
+Findings: Windows reports a held file as "access denied" or "sharing violation"; creating the temp file first tells a closed folder (cannot create) from a busy file (can create, cannot replace). Moved the file operations of `Session` to `session/files.rs` (session.rs is back under 600 lines). Phase 7 is complete.
+
 ## 2026-12-01 · P7-S3 File format stability
 
 Result: `docs/FORMAT.md` lists every field and the version it came in. A fixture file for every format version (`ledger-io/tests/fixtures/v1..v3`) is opened in the tests, resaved and read back. A file from a newer minor version opens editable and keeps its unknown fields (top level, inside blocks, columns, cells, merges, manifest) and unknown zip entries on save. A damaged file with a good `.bak` now shows an "Open backup" dialog (was: opened the backup silently). A `cargo fuzz` target exists (`ledger-io/fuzz`, nightly, not run here).

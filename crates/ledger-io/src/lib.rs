@@ -8,6 +8,8 @@
 //! - `charts/<id>.json`: one [`ChartSpec`] each
 
 mod extras;
+pub mod lock;
+mod resilient;
 pub mod xlsx_export;
 pub mod xlsx_import;
 
@@ -21,6 +23,9 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub use extras::Extras;
+pub use resilient::{SaveKind, SaveOptions, Saved, Stage, classify, save_resilient};
+#[doc(hidden)]
+pub use resilient::save_resilient_with;
 use zip::write::SimpleFileOptions;
 
 /// Format written by this build. 2: formulas store references by id (P3-S1).
@@ -53,6 +58,12 @@ impl Manifest {
 pub enum FileError {
     #[error("file error: {0}")]
     Io(#[from] io::Error),
+    /// Saving failed in a way the user can act on.
+    #[error("{}: {source}", .kind.explain())]
+    Save { kind: SaveKind, source: io::Error },
+    /// Another Ledger has this file open (text: who).
+    #[error("this file is open in another Ledger window ({0})")]
+    InUse(String),
     #[error("not a valid .ldg file: {0}")]
     Corrupt(String),
     #[error("this file needs a newer version of the app (format {0})")]
@@ -125,22 +136,29 @@ pub enum Fault {
 
 /// Save `doc` to `path` atomically, keeping the previous file as `<path>.bak`.
 pub fn save(doc: &Document, path: &Path) -> Result<(), FileError> {
-    write_file(doc, path, None, &Extras::default())
+    write_file(doc, path, None, &Extras::default(), &mut |_, _| Ok(()))
 }
 
 /// Like [`save`], keeping the fields and files of a newer minor version that
 /// [`open`] left in `extras`. Only with `extras` from that same file can a file of
 /// a newer version be saved over.
 pub fn save_with_extras(doc: &Document, path: &Path, extras: &Extras) -> Result<(), FileError> {
-    write_file(doc, path, None, extras)
+    write_file(doc, path, None, extras, &mut |_, _| Ok(()))
 }
 
 #[doc(hidden)]
 pub fn save_with_fault(doc: &Document, path: &Path, fault: Option<Fault>) -> Result<(), FileError> {
-    write_file(doc, path, fault, &Extras::default())
+    write_file(doc, path, fault, &Extras::default(), &mut |_, _| Ok(()))
 }
 
-fn write_file(doc: &Document, path: &Path, fault: Option<Fault>, extras: &Extras) -> Result<(), FileError> {
+/// `inject` is called before each step and may fail it (tests simulate a bad disk).
+pub(crate) fn write_file(
+    doc: &Document,
+    path: &Path,
+    fault: Option<Fault>,
+    extras: &Extras,
+    inject: &mut dyn FnMut(Stage, &Path) -> io::Result<()>,
+) -> Result<(), FileError> {
     // Never overwrite a file from a newer version, unless we hold what it has that
     // we do not know. A damaged file may be replaced.
     let existing_ok = match read_manifest(path) {
@@ -153,8 +171,12 @@ fn write_file(doc: &Document, path: &Path, fault: Option<Fault>, extras: &Extras
 
     let bytes = encode(doc, extras)?;
     let tmp = temp_path(path, "tmp");
-    let result = (|| {
+    let mut stage = Stage::CreateTemp;
+    let result = (|| -> io::Result<()> {
+        inject(Stage::CreateTemp, path)?;
         let mut f = File::create(&tmp)?;
+        stage = Stage::WriteTemp;
+        inject(stage, path)?;
         if fault == Some(Fault::DuringTempWrite) {
             f.write_all(&bytes[..bytes.len() / 2])?;
             f.sync_all()?;
@@ -168,6 +190,8 @@ fn write_file(doc: &Document, path: &Path, fault: Option<Fault>, extras: &Extras
         }
         // Keep the previous good version. Copy, then rename, so the .bak is never half written.
         if existing_ok {
+            stage = Stage::Backup;
+            inject(stage, path)?;
             let bak_tmp = temp_path(path, "bak");
             fs::copy(path, &bak_tmp)?;
             File::open(&bak_tmp)?.sync_all()?;
@@ -177,6 +201,8 @@ fn write_file(doc: &Document, path: &Path, fault: Option<Fault>, extras: &Extras
             return Err(stopped());
         }
         // Atomic replace on Linux and macOS; on Windows std uses MoveFileEx with REPLACE_EXISTING.
+        stage = Stage::Replace;
+        inject(stage, path)?;
         fs::rename(&tmp, path)?;
         sync_dir(path);
         remove_stale_temp_files(path);
@@ -185,7 +211,12 @@ fn write_file(doc: &Document, path: &Path, fault: Option<Fault>, extras: &Extras
     if result.is_err() && fault.is_none() {
         let _ = fs::remove_file(&tmp);
     }
-    result
+    match result {
+        Ok(()) => Ok(()),
+        // Faults of the crash tests stay as they are.
+        Err(e) if fault.is_some() => Err(FileError::Io(e)),
+        Err(e) => Err(FileError::Save { kind: classify(stage, &e), source: e }),
+    }
 }
 
 /// Remove temporary files left by a save that was killed part way.
@@ -204,8 +235,8 @@ fn remove_stale_temp_files(path: &Path) {
     }
 }
 
-fn stopped() -> FileError {
-    FileError::Io(io::Error::other("save stopped by test fault"))
+fn stopped() -> io::Error {
+    io::Error::other("save stopped by test fault")
 }
 
 #[cfg(unix)]

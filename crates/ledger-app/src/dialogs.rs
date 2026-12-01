@@ -20,6 +20,8 @@ pub(crate) enum Dialog {
     Recovery(Vec<crate::recovery::Found>),
     /// A file that is damaged, with a readable backup: offer to open the backup.
     OpenBackup(std::path::PathBuf),
+    /// Another Ledger window has this file open (path, who).
+    InUse(std::path::PathBuf, String),
 }
 
 impl Dialog {
@@ -160,6 +162,33 @@ impl LedgerApp {
                     self.recovery_choice(found, choice);
                     if rest || choice != crate::recovery_dialog::Choice::Discard {
                         self.dialog = None;
+                    }
+                    return;
+                }
+            }
+            Dialog::InUse(path, who) => {
+                let (path, who) = (path.clone(), who.clone());
+                let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                let mut choice = None;
+                crate::modal::show(ctx, "in_use", "File is already open", |ui| {
+                    ui.label(format!("{name} is open in another Ledger window ({who})."));
+                    ui.label("Changing it in two places can lose work.");
+                    ui.horizontal(|ui| {
+                        if ui.button("Open read-only").clicked() {
+                            choice = Some(true);
+                        }
+                        if ui.button("Open anyway").clicked() {
+                            choice = Some(false);
+                        }
+                        if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                            close = true;
+                        }
+                    });
+                });
+                if let Some(read_only) = choice {
+                    self.dialog = None;
+                    if let Err(e) = self.session.open_anyway(&path, read_only) {
+                        self.session.notice = Some(crate::session::Notice::Error(format!("Could not open: {e}")));
                     }
                     return;
                 }

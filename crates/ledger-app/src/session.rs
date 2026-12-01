@@ -5,12 +5,16 @@
 use std::path::{Path, PathBuf};
 
 use ledger_calc::Calc;
-use ledger_io::FileError;
 use ledger_model::{
     Alignment, Block, BlockId, BlockKind, Command, CommandError, Document, History, PageSetup, Paragraph,
 };
 
 use crate::rich::{StyleProp, StyledText, diff};
+
+mod files;
+
+/// See [`Session::save_hook`].
+pub type SaveHook = Box<dyn FnMut(ledger_io::Stage, &Path) -> std::io::Result<()>>;
 
 /// Screen pixels per millimetre at 100% zoom (96 pixels per inch, as on the web).
 pub const PX_PER_MM: f32 = 96.0 / 25.4;
@@ -49,6 +53,18 @@ pub struct Session {
     /// Set by `open` when the file is damaged but a readable backup exists: the app
     /// offers to open the backup.
     pub damaged: Option<PathBuf>,
+    /// Holds the lock that tells a second Ledger this file is open.
+    lock: Option<ledger_io::lock::DocLock>,
+    /// Set by `open` when another Ledger has the file open (path, who): the app asks
+    /// what to do.
+    pub in_use: Option<(PathBuf, String)>,
+    /// Why the last save failed, when the app should react (read-only folder: Save As).
+    pub save_problem: Option<ledger_io::SaveKind>,
+    /// Where a save puts a copy when the file's own folder will not take it.
+    pub fallback_dir: Option<PathBuf>,
+    /// Tests: called before each step of a save, and may fail it to simulate a bad disk.
+    #[doc(hidden)]
+    pub save_hook: Option<SaveHook>,
     /// Changes with every edit and every new document (see `revision`).
     revision: u64,
     read_only: bool,
@@ -145,6 +161,11 @@ impl Session {
             dirty: false,
             extras: Default::default(),
             damaged: None,
+            lock: None,
+            in_use: None,
+            save_problem: None,
+            fallback_dir: None,
+            save_hook: None,
             revision: next_revision(),
             read_only: false,
             zoom: 1.0,
@@ -489,118 +510,6 @@ impl Session {
             || a.blocks != b.blocks
             || a.tables != b.tables
             || a.charts != b.charts;
-    }
-
-    // ---- Files ---------------------------------------------------------
-
-    /// Replace the session with a new, empty document.
-    pub fn new_document(&mut self) {
-        *self = Self { zoom: self.zoom, show_formulas: self.show_formulas, ..Self::default() };
-    }
-
-    /// Replace the session with `doc`, unsaved (used for the sample document).
-    pub fn replace_with(&mut self, doc: Document) {
-        *self = Self { zoom: self.zoom, show_formulas: self.show_formulas, ..Self::with_document(doc) };
-    }
-
-    pub fn open(&mut self, path: &Path) -> Result<(), FileError> {
-        let opened = match ledger_io::open_exact(path) {
-            Ok(o) => o,
-            Err(e) => {
-                // Damaged, with a good backup next to it: the app offers to open that.
-                let backup = ledger_io::backup_path(path);
-                if matches!(e, FileError::Corrupt(_)) && ledger_io::open_exact(&backup).is_ok() {
-                    self.damaged = Some(path.to_path_buf());
-                }
-                return Err(e);
-            }
-        };
-        let notice = opened.from_newer.then(|| {
-            Notice::Info(
-                "This file was made by a newer version of Ledger. What this version does not know is kept when you save."
-                    .into(),
-            )
-        });
-        self.load(opened, path, notice);
-        Ok(())
-    }
-
-    /// Open the `.bak` of a damaged file, as unsaved changes to `path`: saving repairs the file.
-    pub fn open_backup(&mut self, path: &Path) -> Result<(), FileError> {
-        let opened = ledger_io::open_exact(&ledger_io::backup_path(path))?;
-        let notice = Notice::Error(
-            "The file was damaged, so the previous version was opened from its backup. Save to repair it.".into(),
-        );
-        self.load(opened, path, Some(notice));
-        self.dirty = true;
-        Ok(())
-    }
-
-    fn load(&mut self, opened: ledger_io::Opened, path: &Path, notice: Option<Notice>) {
-        *self = Self {
-            calc: Calc::new(&opened.doc),
-            saved: opened.doc.clone(),
-            doc: opened.doc,
-            history: History::default(),
-            path: Some(path.to_path_buf()),
-            dirty: false,
-            extras: opened.extras,
-            damaged: None,
-            revision: next_revision(),
-            read_only: false,
-            zoom: self.zoom,
-            notice,
-            typing: None,
-            show_formulas: self.show_formulas,
-        };
-    }
-
-    /// Open a document recovered after a crash: unsaved, from `original` (saving
-    /// writes there) or from no file (Save As asks for a name).
-    pub fn restore(&mut self, doc: Document, original: Option<PathBuf>) {
-        self.replace_with(doc);
-        self.path = original;
-        // Different from anything on disk, so edits and undo keep it "unsaved".
-        self.saved = Document::new(UNTITLED);
-        self.dirty = true;
-        self.notice = Some(Notice::Info("Recovered the unsaved changes. Save to keep them.".into()));
-    }
-
-    /// Save to the current path. Returns `Err(NeedsName)` when Save As is needed instead.
-    pub fn save(&mut self) -> Result<Result<(), FileError>, NeedsName> {
-        if self.read_only {
-            return Err(NeedsName::ReadOnly);
-        }
-        let Some(path) = self.path.clone() else {
-            return Err(NeedsName::NeverSaved);
-        };
-        Ok(self.write(&path))
-    }
-
-    /// Save to `path` (adding `.ldg` if it has no extension) and make it the current file.
-    pub fn save_as(&mut self, path: &Path) -> Result<(), FileError> {
-        let path = with_ldg_extension(path);
-        self.write(&path)?;
-        self.path = Some(path);
-        self.read_only = false;
-        Ok(())
-    }
-
-    fn write(&mut self, path: &Path) -> Result<(), FileError> {
-        self.typing = None;
-        match ledger_io::save_with_extras(&self.doc, path, &self.extras) {
-            Ok(()) => {
-                self.saved = self.doc.clone();
-                self.dirty = false;
-                let name = path.file_name().unwrap_or_default().to_string_lossy();
-                self.notice = Some(Notice::Info(format!("Saved {name}")));
-                Ok(())
-            }
-            Err(e) => {
-                self.notice = Some(Notice::Error(format!("Could not save: {e}")));
-                Err(e)
-            }
-        }
     }
 
     // ---- Zoom ----------------------------------------------------------
