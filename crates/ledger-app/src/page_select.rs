@@ -53,11 +53,11 @@ pub fn press(
 ) -> Option<DocRange> {
     let sel = DocRange::new(clamp(&session.doc, sel.anchor)?, clamp(&session.doc, sel.focus)?);
     match key {
-        Key::Insert(_) | Key::Backspace | Key::Delete => {
+        Key::Insert(_) | Key::InsertStyled(..) | Key::Backspace | Key::Delete => {
             let mut at = sel.focus;
             if !sel.is_collapsed() {
                 at = session.delete_range(sel)?;
-                if !matches!(key, Key::Insert(_)) {
+                if !matches!(key, Key::Insert(_) | Key::InsertStyled(..)) {
                     return Some(DocRange::caret(at));
                 }
             }
@@ -66,7 +66,7 @@ pub fn press(
             }
             // A caret before or after a table or chart.
             match key {
-                Key::Insert(s) => session.paste_text(at, s).map(DocRange::caret),
+                Key::Insert(s) | Key::InsertStyled(s, _) => session.paste_text(at, s).map(DocRange::caret),
                 _ => Some(DocRange::new(DocPos::new(at.block, 0), DocPos::new(at.block, 1))),
             }
         }

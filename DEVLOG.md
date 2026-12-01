@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-12-01 · P8-S5 Styling, fields and IME on the page
+
+Result: Ctrl+B/I/U and alignment (Ctrl+L/E/R, Justify) act on the page selection, across blocks, one undo step each (P8-S3 range commands); at a caret the style waits and applies to the next text typed there. Insert > Field puts a field at the page caret (replacing a selection); a field is one character, so the page selects, moves over and deletes it as a unit and shows its value, never `#`. Input methods: composing text is drawn at the caret with an underline and stays out of the document until committed (typed like text, one undo step); the caret rectangle goes to the OS so its candidate window sits beside it. Menus, shortcuts and the toolbar act on the page while it was the last thing clicked (`page_actions.rs`), else on the block column.
+
+| Item | Result |
+| --- | --- |
+| Bold across blocks toggles and undoes; style at a caret; alignment over a selection; field insert, delete as one char, replace selection (`page_format.rs` tests) | pass |
+| In the window: Ctrl+B on a selection and Ctrl+Z, Ctrl+B then typing, Ctrl+E over two paragraphs, preedit then commit with the caret rectangle reported (`tests/page_format.rs`) | pass |
+| IME with a real input method, Windows | not run; owner |
+
+Findings: the `#` of P3-S4 stays only in the block column's text box (it needs one character per field) and goes with that column in S8. egui draws text the loaded fonts lack as boxes: CJK composing text needs a system font (the app loads none; Typst's page has none either), so test with a CJK input method before relying on it.
+
 ## 2026-12-01 · P8-S4 Typing on the page
 
 Result: the page view has a selection (`DocRange`, P8-S3) instead of a lone caret. Shift+arrows, Shift+click and dragging select within a page and across pages; Up and Down move by line through the layout, keeping the column and crossing page breaks; typing, Enter, Backspace and Delete replace or remove a selection; Ctrl+X/C/V cut, copy and paste (Ledger's own copy while the system clipboard still holds its text). One widget over all pages holds the keyboard, so focus survives pages coming and going. Each paragraph on a visible page is an accessible text node.

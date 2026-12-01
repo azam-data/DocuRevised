@@ -3,7 +3,7 @@
 //! key makes there. Everything goes through `Session`, so typing on the page is
 //! undone in the same word-sized steps as typing in the block column. No egui.
 
-use ledger_model::{BlockId, DocPos, DocRange};
+use ledger_model::{BlockId, DocPos, DocRange, TextStyle};
 
 use crate::rich::{Attr, StyledText};
 use crate::session::{Caret, Session};
@@ -19,6 +19,8 @@ pub struct PageCaret {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Key {
     Insert(String),
+    /// Typed text with a style chosen at the caret (Ctrl+B before typing, P8-S5).
+    InsertStyled(String, TextStyle),
     Backspace,
     Delete,
     Left,
@@ -57,8 +59,12 @@ pub fn apply_range(session: &mut Session, at: PageCaret, key: &Key) -> Option<Do
     let len = tb.text.len();
     let offset = at.offset.min(len);
     match key {
-        Key::Insert(s) => {
-            let style = tb.text.style_for_insert_at(offset);
+        Key::Insert(_) | Key::InsertStyled(..) => {
+            let (s, style) = match key {
+                Key::InsertStyled(s, style) => (s, *style),
+                Key::Insert(s) => (s, tb.text.style_for_insert_at(offset)),
+                _ => unreachable!(),
+            };
             let mut text = tb.text.clone();
             let tail = text.split_off(offset);
             let added = s.chars().count();

@@ -311,6 +311,7 @@ Record any session result that differs from this spec here, newest first.
 
 | Date | Session | Deviation | Reason |
 | --- | --- | --- | --- |
+| 2026-12-01 | P8-S5 | On the page a live field is a real one-character object (selected, moved over and deleted whole, showing its value); the `#` of P3-S4 remains only in the block column's text box until S8 retires it | The page is laid out by Typst, which draws the value; only the block column's text box needs the placeholder |
 | 2026-12-01 | P8-S2 | The page view lays out a window of pages around an edit first and the whole document after it; for about 0.2 s pages after the window (and their "page x of y") can be one edit behind | Keeps a keystroke under 50 ms on long documents; the full layout corrects them |
 | 2026-12-01 | P8-S2 | Styled runs are written `#text(weight: "bold")[#"..."]` instead of `#text(weight: "bold", "...")` | Only a literal in markup keeps its span on the page, which the click and caret mapping needs |
 | 2026-11-30 | Fix | A formula with text after its first complete part (`=1,21,654*2`, `=1)+2`) is a `#ERROR!` with a note, not the value of its first part; missing `)` at the end are still added | IronCalc silently drops the rest, so a typo showed a wrong number |

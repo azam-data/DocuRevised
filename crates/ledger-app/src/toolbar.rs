@@ -11,14 +11,16 @@ impl LedgerApp {
     /// Block type, bold, italic, underline, alignment, and block commands.
     pub(crate) fn toolbar(&mut self, ui: &mut Ui, actions: &mut Vec<Action>) {
         let writable = !self.session.is_read_only();
-        let current = self.editor.current.filter(|_| writable);
+        let page = self.preview.page_caret(&self.editor);
+        let current = page.map(|p| p.0).or(self.editor.current).filter(|_| writable);
+        let typing_style = if page.is_some() { page.and_then(|p| p.1) } else { self.editor.typing_style };
         let text = current.and_then(|c| match c {
             Caret::Text { block, start, end } => Some((block, start, end, self.session.text_block(block)?)),
             Caret::Block(_) => None,
         });
         let has = |prop: StyleProp| match &text {
             Some((block, start, end, tb)) if start == end => {
-                let style = match self.editor.typing_style {
+                let style = match typing_style {
                     Some((b, pos, style)) if b == *block && pos == *start => style,
                     _ => tb.text.style_for_insert_at(*start),
                 };
