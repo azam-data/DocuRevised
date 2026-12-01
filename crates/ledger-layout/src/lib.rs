@@ -27,7 +27,7 @@ use ledger_model::{Alignment, Block, BlockKind, Document, HeaderFooter, PageSetu
 
 pub use compile::{Assets, BlockPos, Compiler, Layout, PageImage, Rendered, Timings, Window};
 pub use source::{DocSource, Part, Piece, SourceCache, Target};
-pub use hit::{CaretBox, Hit};
+pub use hit::{CaretBox, GlyphBox, Hit, LineBox};
 pub use text::str_lit;
 
 /// The helpers every generated document starts with.

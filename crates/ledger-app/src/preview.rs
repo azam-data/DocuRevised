@@ -14,11 +14,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use eframe::egui::{self, Color32, ColorImage, Rect, Sense, Stroke, TextureHandle, TextureOptions, Ui, Vec2};
-use ledger_layout::{Hit, Layout, SourceCache};
-use ledger_model::BlockId;
+use ledger_layout::{Hit, Layout, LineBox, SourceCache};
+use ledger_model::{BlockId, DocPos, DocRange};
 
+use crate::clipboard::Clipboard;
 use crate::doc_view::EditorState;
-use crate::page_edit::{self, Key, PageCaret};
+use crate::page_edit::PageCaret;
+use crate::page_input;
 use crate::page_worker::{Done, RenderJob, Workers};
 use crate::session::{Caret, Session};
 
@@ -29,6 +31,7 @@ const SCREEN_PX_PER_PT: f32 = 96.0 / 72.0;
 /// Page textures kept (about 8 MB each).
 const KEEP_PAGES: usize = 12;
 const GAP: f32 = 8.0;
+const SELECTION: Color32 = Color32::from_rgba_premultiplied(40, 90, 200, 70);
 
 struct Texture {
     handle: TextureHandle,
@@ -54,7 +57,14 @@ pub struct Preview {
     frame: u64,
     error: Option<String>,
     took: Option<Duration>,
-    caret: Option<PageCaret>,
+    /// The caret or selection on the page (P8-S4).
+    sel: Option<DocRange>,
+    /// The column Up and Down keep to, in points, while they are pressed in a row.
+    goal_x: Option<f32>,
+    /// Ledger's own copy, beside the system clipboard.
+    board: Clipboard,
+    /// Text lines of pages recently drawn, by layout and page.
+    lines: HashMap<(usize, usize), Arc<Vec<LineBox>>>,
     /// The block the last click on a page went to.
     pub last_jump: Option<BlockId>,
 }
@@ -100,9 +110,20 @@ impl Preview {
         self.shown.is_some() && self.shown == self.sent
     }
 
-    /// The caret on the page, if the page has one.
+    /// The caret on the page (the selection's moving end), if the page has one.
     pub fn caret(&self) -> Option<PageCaret> {
-        self.caret
+        self.sel.map(|r| PageCaret { block: r.focus.block, offset: r.focus.offset })
+    }
+
+    /// The selection on the page; anchor and focus are equal for a plain caret.
+    pub fn selection(&self) -> Option<DocRange> {
+        self.sel
+    }
+
+    /// Put the caret or a selection on the page (tests, and the editor column later).
+    pub fn set_selection(&mut self, sel: Option<DocRange>) {
+        self.sel = sel;
+        self.goal_x = None;
     }
 
     /// Send new sources and collect finished work. Call every frame.
@@ -185,8 +206,8 @@ impl Preview {
         }
     }
 
-    /// The pane. Clicking text puts the caret there; keys typed while the page
-    /// has focus edit the document.
+    /// The pane. Clicking text puts the caret there, dragging or Shift+click
+    /// selects; keys typed while the page has focus edit the document.
     pub fn show(&mut self, ui: &mut Ui, session: &mut Session, ed: &mut EditorState) {
         self.frame += 1;
         ui.horizontal(|ui| {
@@ -215,24 +236,22 @@ impl Preview {
             Vec2::new(w, h) * scale
         }).collect();
         self.drawn.resize(sizes.len(), None);
-        let mut clicked: Option<(usize, egui::Pos2, Rect)> = None;
-        let mut focused = false;
+        let mut rects: Vec<Rect> = Vec::with_capacity(sizes.len());
         let mut wanted: Vec<RenderJob> = Vec::new();
-        let caret = self.caret.and_then(|c| caret_box(&full, window.as_ref(), c));
+        let sel = self.sel.and_then(|r| r.ordered(&session.doc)).filter(|(s, e)| s != e);
+        let caret = self.sel.filter(|r| r.is_collapsed()).and_then(|r| caret_box(&full, window.as_ref(), r.focus));
         let mut caret_rect = None;
+        let mut view = None;
+        if self.lines.len() > 64 {
+            self.lines.clear();
+        }
         egui::Frame::new().fill(crate::doc_view::CANVAS).show(ui, |ui| {
             egui::ScrollArea::both().auto_shrink(false).show_viewport(ui, |ui, viewport| {
                 let mut y = 0.0;
                 for (d, size) in sizes.iter().enumerate() {
-                    let (rect, resp) = ui.allocate_exact_size(*size, Sense::click());
+                    let (rect, resp) = ui.allocate_exact_size(*size, Sense::hover());
                     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Preview page {}", d + 1)));
-                    focused |= resp.has_focus();
-                    if resp.clicked()
-                        && let Some(p) = resp.interact_pointer_pos()
-                    {
-                        resp.request_focus();
-                        clicked = Some((d, p, rect));
-                    }
+                    rects.push(rect);
                     // Pixels only for pages on screen and their neighbours.
                     let near = y + size.y + size.y >= viewport.top() && y - size.y <= viewport.bottom();
                     y += size.y + GAP;
@@ -248,15 +267,24 @@ impl Preview {
                     });
                     let tex = tex.or_else(|| self.drawn[d].and_then(|h| self.textures.get(&h)).map(|t| t.handle.id()));
                     if ui.is_rect_visible(rect) {
+                        let painter = ui.painter();
                         match tex {
                             Some(id) => {
-                                ui.painter().image(id, rect, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+                                painter.image(id, rect, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
                             }
                             None => {
-                                ui.painter().rect_filled(rect, 0.0, Color32::WHITE);
+                                painter.rect_filled(rect, 0.0, Color32::WHITE);
                             }
                         }
-                        ui.painter().rect_stroke(rect, 0.0, Stroke::new(1.0, Color32::from_gray(200)), egui::StrokeKind::Outside);
+                        painter.rect_stroke(rect, 0.0, Stroke::new(1.0, Color32::from_gray(200)), egui::StrokeKind::Outside);
+                        if let Some((s, e)) = sel {
+                            for r in page_input::selection_rects(layout, i, s, e, rect, scale) {
+                                painter.rect_filled(r, 0.0, SELECTION);
+                            }
+                        }
+                        let key = (Arc::as_ptr(layout) as usize, i);
+                        let lines = self.lines.entry(key).or_insert_with(|| Arc::new(layout.text_lines(i))).clone();
+                        page_input::text_nodes(ui, session, &lines, d, rect, scale);
                     }
                     if let Some(b) = caret
                         && b.0 == d
@@ -267,6 +295,11 @@ impl Preview {
                         ));
                     }
                     ui.add_space(GAP);
+                }
+                // One widget over all pages takes clicks, drags and the keyboard,
+                // so focus stays put when pages come and go.
+                if let (Some(first), Some(last)) = (rects.first(), rects.last()) {
+                    view = Some(ui.interact(first.union(*last), egui::Id::unique("ledger-page-view"), Sense::click_and_drag()));
                 }
                 if let Some(r) = caret_rect {
                     ui.painter().rect_filled(r.expand2(Vec2::new(0.6, 0.0)), 0.0, Color32::BLACK);
@@ -282,73 +315,132 @@ impl Preview {
             w.render(wanted);
         }
         self.trim();
-        if let Some((d, p, rect)) = clicked {
+        let Some(resp) = view else { return };
+        let shift = ui.input(|i| i.modifiers.shift);
+        let at = |pos: egui::Pos2| -> Option<Hit> {
+            let (d, rect) = nearest_page(&rects, pos)?;
             let (layout, i) = page_of(&full, window.as_ref(), d);
-            let at = (p - rect.min) / scale;
-            match layout.hit(i, at.x, at.y) {
-                Some(Hit::Text { block, offset }) => {
-                    let block = BlockId(block);
-                    session.end_typing();
-                    self.caret = Some(PageCaret { block, offset });
-                    self.last_jump = Some(block);
-                    ed.scroll_to = Some(block);
-                    if let (Some(w), Some(src)) = (&self.workers, &self.source) {
-                        w.warm(src.clone(), block.0);
-                    }
-                }
-                Some(Hit::Cell { block, .. } | Hit::Block { block }) => {
-                    self.caret = None;
-                    self.last_jump = Some(BlockId(block));
-                    go_to_block(session, ed, BlockId(block));
-                }
-                None => {}
+            let p = (pos.clamp(rect.min, rect.max) - rect.min) / scale;
+            layout.hit(i, p.x, p.y)
+        };
+        if resp.drag_started() {
+            let origin = ui.input(|i| i.pointer.press_origin());
+            if let Some(hit) = origin.and_then(at) {
+                resp.request_focus();
+                session.end_typing();
+                let p = self.pos_of(session, hit);
+                self.sel = Some(match (shift, self.sel) {
+                    (true, Some(s)) => DocRange::new(s.anchor, p),
+                    _ => DocRange::caret(p),
+                });
+                self.goal_x = None;
             }
+        } else if resp.dragged() {
+            if let (Some(pos), Some(s)) = (resp.interact_pointer_pos(), self.sel)
+                && let Some(hit) = at(pos)
+            {
+                self.sel = Some(DocRange::new(s.anchor, self.pos_of(session, hit)));
+            }
+        } else if resp.clicked()
+            && let Some(hit) = resp.interact_pointer_pos().and_then(at)
+        {
+            resp.request_focus();
+            self.click(session, ed, hit, shift);
         }
-        if focused && let Some(c) = self.caret {
-            self.keys(ui, session, c);
+        if resp.has_focus()
+            && let Some(sel) = self.sel
+        {
+            self.keys(ui, session, sel, &full);
         }
     }
 
-    fn keys(&mut self, ui: &Ui, session: &mut Session, mut c: PageCaret) {
+    /// The document place a hit stands for. A table or chart counts as before it,
+    /// or after it when the selection's anchor is above it.
+    fn pos_of(&self, session: &Session, hit: Hit) -> DocPos {
+        match hit {
+            Hit::Text { block, offset } => DocPos::new(BlockId(block), offset),
+            Hit::Cell { block, .. } | Hit::Block { block } => {
+                let index = |b: BlockId| session.doc.block_index(b);
+                let below = self.sel.is_some_and(|s| index(s.anchor.block) < index(BlockId(block)));
+                DocPos::new(BlockId(block), usize::from(below))
+            }
+        }
+    }
+
+    fn click(&mut self, session: &mut Session, ed: &mut EditorState, hit: Hit, shift: bool) {
+        session.end_typing();
+        self.goal_x = None;
+        if shift && let Some(s) = self.sel {
+            self.sel = Some(DocRange::new(s.anchor, self.pos_of(session, hit)));
+            return;
+        }
+        match hit {
+            Hit::Text { block, offset } => {
+                let block = BlockId(block);
+                self.sel = Some(DocRange::caret(DocPos::new(block, offset)));
+                self.last_jump = Some(block);
+                ed.scroll_to = Some(block);
+                if let (Some(w), Some(src)) = (&self.workers, &self.source) {
+                    w.warm(src.clone(), block.0);
+                }
+            }
+            Hit::Cell { block, .. } | Hit::Block { block } => {
+                self.sel = None;
+                self.last_jump = Some(BlockId(block));
+                go_to_block(session, ed, BlockId(block));
+            }
+        }
+    }
+
+    fn keys(&mut self, ui: &Ui, session: &mut Session, sel: DocRange, full: &Arc<Layout>) {
         let id = ui.ctx().memory(|m| m.focused());
         if let Some(id) = id {
             ui.ctx().memory_mut(|m| {
                 m.set_focus_lock_filter(id, egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() })
             });
         }
-        let keys: Vec<Key> = ui.input(|i| {
-            i.events
-                .iter()
-                .filter_map(|e| match e {
-                    egui::Event::Text(t) => Some(Key::Insert(t.clone())),
-                    egui::Event::Key { key, pressed: true, .. } => match key {
-                        egui::Key::Enter => Some(Key::Insert("\n".into())),
-                        egui::Key::Backspace => Some(Key::Backspace),
-                        egui::Key::Delete => Some(Key::Delete),
-                        egui::Key::ArrowLeft => Some(Key::Left),
-                        egui::Key::ArrowRight => Some(Key::Right),
-                        _ => None,
-                    },
-                    _ => None,
-                })
-                .collect()
-        });
-        for k in keys {
-            match page_edit::apply(session, c, &k) {
-                Some(n) => c = n,
-                None => {
-                    self.caret = None;
-                    return;
-                }
-            }
+        let inputs = page_input::read(ui);
+        if inputs.is_empty() {
+            return;
         }
-        self.caret = Some(c);
+        let mut goal = self.goal_x;
+        let mut keep_goal = false;
+        // Up and down through the full layout: the window only covers pages near the last edit.
+        let mut vertical = |p: DocPos, up: bool| -> Option<DocPos> {
+            let b = full.caret(p.block.0, p.offset)?;
+            let x = *goal.get_or_insert(b.x);
+            match full.vertical(p.block.0, p.offset, up, x)? {
+                Hit::Text { block, offset } => Some(DocPos::new(BlockId(block), offset)),
+                Hit::Cell { block, .. } | Hit::Block { block } => Some(DocPos::new(BlockId(block), usize::from(!up))),
+            }
+        };
+        self.sel = page_input::apply(ui, session, &mut self.board, sel, inputs, &mut vertical, &mut keep_goal);
+        self.goal_x = if keep_goal { goal } else { None };
+    }
+}
+
+/// The page under `pos`, or the nearest one above or below it.
+fn nearest_page(rects: &[Rect], pos: egui::Pos2) -> Option<(usize, Rect)> {
+    rects
+        .iter()
+        .enumerate()
+        .min_by(|a, b| dist(a.1, pos).total_cmp(&dist(b.1, pos)))
+        .map(|(d, r)| (d, *r))
+}
+
+fn dist(r: &Rect, p: egui::Pos2) -> f32 {
+    if p.y < r.top() {
+        r.top() - p.y
+    } else if p.y > r.bottom() {
+        p.y - r.bottom()
+    } else {
+        0.0
     }
 }
 
 /// Page, x, top and bottom (points) of the caret: from the window when it holds
 /// the caret's page, else from the full layout.
-fn caret_box(full: &Arc<Layout>, window: Option<&Win>, c: PageCaret) -> Option<(usize, f32, f32, f32)> {
+fn caret_box(full: &Arc<Layout>, window: Option<&Win>, c: DocPos) -> Option<(usize, f32, f32, f32)> {
     if let Some(w) = window
         && let Some(b) = w.layout.caret(c.block.0, c.offset)
         && w.keep.contains(&b.page)

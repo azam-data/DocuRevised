@@ -3,7 +3,7 @@
 //! key makes there. Everything goes through `Session`, so typing on the page is
 //! undone in the same word-sized steps as typing in the block column. No egui.
 
-use ledger_model::BlockId;
+use ledger_model::{BlockId, DocPos, DocRange};
 
 use crate::rich::{Attr, StyledText};
 use crate::session::{Caret, Session};
@@ -23,18 +23,36 @@ pub enum Key {
     Delete,
     Left,
     Right,
+    /// Up and down need the layout: see `page_select`.
+    Up,
+    Down,
 }
 
-fn from_caret(c: Caret) -> Option<PageCaret> {
+impl PageCaret {
+    pub fn pos(self) -> DocPos {
+        DocPos::new(self.block, self.offset)
+    }
+}
+
+/// Where the caret or selection goes after a session edit: a caret in text, or
+/// a table or chart selected whole (Backspace below a table selects it).
+fn to_range(c: Caret) -> DocRange {
     match c {
-        Caret::Text { block, end, .. } => Some(PageCaret { block, offset: end }),
-        Caret::Block(_) => None,
+        Caret::Text { block, end, .. } => DocRange::caret(DocPos::new(block, end)),
+        Caret::Block(b) => DocRange::new(DocPos::new(b, 0), DocPos::new(b, 1)),
     }
 }
 
 /// Apply `key` at `at`; returns where the caret goes (`None` when it leaves text,
 /// for example after joining into a table's place).
 pub fn apply(session: &mut Session, at: PageCaret, key: &Key) -> Option<PageCaret> {
+    let r = apply_range(session, at, key)?;
+    r.is_collapsed().then_some(PageCaret { block: r.focus.block, offset: r.focus.offset })
+}
+
+/// Like [`apply`], but a table or chart the caret runs into comes back selected.
+pub fn apply_range(session: &mut Session, at: PageCaret, key: &Key) -> Option<DocRange> {
+    let caret = |c: PageCaret| DocRange::caret(c.pos());
     let tb = session.text_block(at.block)?;
     let len = tb.text.len();
     let offset = at.offset.min(len);
@@ -47,31 +65,31 @@ pub fn apply(session: &mut Session, at: PageCaret, key: &Key) -> Option<PageCare
             text.append(StyledText { text: s.clone(), attrs: vec![Attr { style, field: None }; added] });
             text.append(tail);
             match session.type_text(at.block, text, offset + added) {
-                Some(c) => from_caret(c),
-                None => Some(PageCaret { block: at.block, offset: offset + added }),
+                Some(c) => Some(to_range(c)),
+                None => Some(caret(PageCaret { block: at.block, offset: offset + added })),
             }
         }
         Key::Backspace if offset > 0 => {
             let mut text = tb.text.clone();
             text.remove(offset - 1, offset);
             session.type_text(at.block, text, offset - 1);
-            Some(PageCaret { block: at.block, offset: offset - 1 })
+            Some(caret(PageCaret { block: at.block, offset: offset - 1 }))
         }
-        Key::Backspace => session.join_backward(at.block).and_then(from_caret),
+        Key::Backspace => session.join_backward(at.block).map(to_range),
         Key::Delete if offset < len => {
             let mut text = tb.text.clone();
             text.remove(offset, offset + 1);
             session.type_text(at.block, text, offset);
-            Some(PageCaret { block: at.block, offset })
+            Some(caret(PageCaret { block: at.block, offset }))
         }
-        Key::Delete => session.join_forward(at.block).and_then(from_caret).or(Some(at)),
+        Key::Delete => session.join_forward(at.block).map(to_range).or(Some(caret(at))),
         Key::Left if offset > 0 => {
             session.end_typing();
-            Some(PageCaret { block: at.block, offset: offset - 1 })
+            Some(caret(PageCaret { block: at.block, offset: offset - 1 }))
         }
         Key::Right if offset < len => {
             session.end_typing();
-            Some(PageCaret { block: at.block, offset: offset + 1 })
+            Some(caret(PageCaret { block: at.block, offset: offset + 1 }))
         }
         // Into the neighbouring text block.
         Key::Left | Key::Right => {
@@ -79,10 +97,11 @@ pub fn apply(session: &mut Session, at: PageCaret, key: &Key) -> Option<PageCare
             let up = *key == Key::Left;
             let next = session.neighbour(at.block, up)?;
             match session.text_block(next) {
-                Some(t) => Some(PageCaret { block: next, offset: if up { t.text.len() } else { 0 } }),
-                None => Some(at),
+                Some(t) => Some(caret(PageCaret { block: next, offset: if up { t.text.len() } else { 0 } })),
+                None => Some(caret(at)),
             }
         }
+        Key::Up | Key::Down => Some(caret(at)),
     }
 }
 

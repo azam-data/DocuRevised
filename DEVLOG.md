@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-12-01 · P8-S4 Typing on the page
+
+Result: the page view has a selection (`DocRange`, P8-S3) instead of a lone caret. Shift+arrows, Shift+click and dragging select within a page and across pages; Up and Down move by line through the layout, keeping the column and crossing page breaks; typing, Enter, Backspace and Delete replace or remove a selection; Ctrl+X/C/V cut, copy and paste (Ledger's own copy while the system clipboard still holds its text). One widget over all pages holds the keyboard, so focus survives pages coming and going. Each paragraph on a visible page is an accessible text node.
+
+| Item | Result |
+| --- | --- |
+| Glyph and line boxes, selection boxes across blocks, Up/Down by line and across a page break (`ledger-layout/tests/selection.rs`) | pass |
+| Shift+arrows across blocks, typing replaces, Backspace below a table selects it, Up/Down at the edges (`page_select.rs` tests) | pass |
+| In the window: screen-reader text, Shift+arrows then typing, cut and paste with undo, a burst of keys with no drops, Shift+Down over a page break then Delete, drag to select (`tests/page_typing.rs`) | pass |
+| Typing undo one step per word (unchanged); a replaced selection is two steps (delete, then typing) | as designed |
+| IME, Windows screen reader, real clipboard | not run; owner (IME is S5) |
+
+Findings: a click on the page's right edge can land on the pane's scroll bar, so tests click near the left of a line. Selected tables and charts are not shaded yet (S6, S8); dragging does not scroll the view (S7).
+
 ## 2026-12-01 · P8-S3 Document-wide positions and selection
 
 Result: `DocPos { block, offset }` and `DocRange { anchor, focus }` in `ledger-model` (`range.rs`), with commands built on them: delete, bold/italic/underline toggle and alignment across blocks, each one undo step; copy and paste through `Fragment` (`fragment.rs`, JSON is Ledger's own clipboard format; pasted tables get new ids, a free name and formulas that follow). `Session::{delete_range, cut_range, copy_range, paste, paste_text, style_range, align_range}`; `clipboard.rs` makes plain text (tab-separated tables) and HTML and decides own format vs plain text on paste.

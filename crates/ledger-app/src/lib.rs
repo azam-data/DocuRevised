@@ -26,6 +26,8 @@ mod grid;
 mod modal;
 pub mod number_format;
 pub mod page_edit;
+pub mod page_select;
+mod page_input;
 mod page_worker;
 pub mod preview;
 pub mod recent;
