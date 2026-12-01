@@ -3,6 +3,7 @@
 pub mod app;
 pub mod autosave;
 pub mod chart_edit;
+pub mod clipboard;
 mod cell_editor;
 mod chart_dialog;
 pub mod chart_view;

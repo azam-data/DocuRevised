@@ -1,0 +1,300 @@
+//! Copy and paste inside Ledger (P8-S3). A [`Fragment`] is a piece of a document
+//! with everything in it: styled text, tables with their cells and formulas,
+//! charts. It serialises to JSON, which is Ledger's own clipboard format; plain
+//! text and HTML for other programs are made from it in `ledger-app`.
+//!
+//! Pasting gives tables, rows, columns and blocks new ids, rewrites the formulas
+//! of a pasted table to point at its own new rows and columns, and makes the
+//! table name unique.
+
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::formula::{self, Ref};
+use crate::range::{Item, items, para_of, runs, with_para};
+use crate::{
+    Block, BlockId, BlockKind, ChartId, ChartSpec, Command, DocPos, DocRange, Document, IdGen, Paragraph, Table, TableId,
+    valid_table_name,
+};
+
+/// One block of a fragment. Text blocks may be a piece of a paragraph.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Piece {
+    Text { heading: Option<u8>, para: Paragraph },
+    Table { table: Box<Table> },
+    Chart { chart: Box<ChartSpec> },
+    Columns { left: Option<Box<ChartSpec>>, right: Option<Box<ChartSpec>> },
+    PageBreak,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Fragment {
+    pub pieces: Vec<Piece>,
+}
+
+impl Fragment {
+    /// Ledger's own clipboard format.
+    pub fn to_json(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+
+    pub fn from_json(s: &str) -> Option<Self> {
+        serde_json::from_str(s).ok().filter(|f: &Fragment| !f.pieces.is_empty())
+    }
+}
+
+fn piece_of(doc: &Document, b: &Block, a: usize, z: usize) -> Option<Piece> {
+    Some(match &b.kind {
+        BlockKind::Paragraph { para } => Piece::Text { heading: None, para: para.slice(a, z) },
+        BlockKind::Heading { level, para } => Piece::Text { heading: Some(*level), para: para.slice(a, z) },
+        BlockKind::Table { table } => Piece::Table { table: Box::new(doc.tables.get(table)?.clone()) },
+        BlockKind::Chart { chart } => Piece::Chart { chart: Box::new(doc.charts.get(chart)?.clone()) },
+        BlockKind::Columns { left, right } => Piece::Columns {
+            left: left.and_then(|c| doc.charts.get(&c)).cloned().map(Box::new),
+            right: right.and_then(|c| doc.charts.get(&c)).cloned().map(Box::new),
+        },
+        BlockKind::PageBreak => Piece::PageBreak,
+    })
+}
+
+/// What the range holds, to copy. `None` for a caret.
+pub fn copy_range(doc: &Document, range: DocRange) -> Option<Fragment> {
+    let (s, e) = range.ordered(doc)?;
+    if s == e {
+        return None;
+    }
+    let (si, ei) = (doc.block_index(s.block)?, doc.block_index(e.block)?);
+    let mut pieces = Vec::new();
+    for i in si..=ei {
+        let b = &doc.blocks[i];
+        let len = para_of(&b.kind).map_or(1, Paragraph::char_len);
+        let (a, z) = (if i == si { s.offset } else { 0 }, if i == ei { e.offset } else { len });
+        // A table, chart or page break counts when the selection takes the whole of it.
+        if para_of(&b.kind).is_none() && a >= z {
+            continue;
+        }
+        pieces.extend(piece_of(doc, b, a, z));
+    }
+    (!pieces.is_empty()).then_some(Fragment { pieces })
+}
+
+/// Old ids to new ones for the tables pasted so far.
+#[derive(Default)]
+struct Remap {
+    tables: HashMap<TableId, TableId>,
+    rows: HashMap<crate::RowId, crate::RowId>,
+    cols: HashMap<crate::ColId, crate::ColId>,
+}
+
+impl Remap {
+    fn corner(&self, (r, c): (crate::RowId, crate::ColId)) -> (crate::RowId, crate::ColId) {
+        (self.rows.get(&r).copied().unwrap_or(r), self.cols.get(&c).copied().unwrap_or(c))
+    }
+
+    fn formula(&self, own_old: TableId, text: &str) -> String {
+        formula::map_refs(text, |r| {
+            let ours = r.table.is_none() || r.table == Some(own_old);
+            let table = match r.table {
+                Some(t) if ours => Some(self.tables.get(&t).copied().unwrap_or(t)),
+                t => t,
+            };
+            let new = if ours || self.tables.contains_key(&r.table.unwrap_or(own_old)) {
+                Ref { table, start: self.corner(r.start), end: r.end.map(|c| self.corner(c)) }
+            } else {
+                *r
+            };
+            formula::stored_ref(&new)
+        })
+    }
+
+    fn chart(&self, c: &ChartSpec, id: ChartId) -> ChartSpec {
+        let mut c = c.clone();
+        c.id = id;
+        let Some(&t) = self.tables.get(&c.range.table) else { return c };
+        c.range.table = t;
+        c.range.top = self.rows.get(&c.range.top).copied().unwrap_or(c.range.top);
+        c.range.bottom = self.rows.get(&c.range.bottom).copied().unwrap_or(c.range.bottom);
+        c.range.left = self.cols.get(&c.range.left).copied().unwrap_or(c.range.left);
+        c.range.right = self.cols.get(&c.range.right).copied().unwrap_or(c.range.right);
+        let rows = |v: &mut Vec<crate::RowId>| v.iter_mut().for_each(|r| *r = self.rows.get(r).copied().unwrap_or(*r));
+        let cols = |v: &mut Vec<crate::ColId>| v.iter_mut().for_each(|c| *c = self.cols.get(c).copied().unwrap_or(*c));
+        rows(&mut c.skip_rows);
+        cols(&mut c.skip_cols);
+        cols(&mut c.line_series);
+        cols(&mut c.dashed_series);
+        c
+    }
+}
+
+/// A copy of `t` with new ids and a free name; its formulas follow.
+fn fresh_table(doc: &Document, ids: &mut IdGen, t: &Table, map: &mut Remap, taken: &mut Vec<String>) -> Table {
+    let id = ids.table();
+    map.tables.insert(t.id, id);
+    for r in &t.rows {
+        map.rows.insert(*r, ids.row());
+    }
+    for c in &t.columns {
+        map.cols.insert(c.id, ids.col());
+    }
+    let mut out = t.clone();
+    out.id = id;
+    out.rows = t.rows.iter().map(|r| map.rows[r]).collect();
+    for c in &mut out.columns {
+        c.id = map.cols[&c.id];
+    }
+    for m in &mut out.merges {
+        m.row = map.rows[&m.row];
+        m.col = map.cols[&m.col];
+    }
+    out.cells = t
+        .cells
+        .iter()
+        .map(|((r, c), cell)| {
+            let mut cell = cell.clone();
+            if let crate::CellInput::Formula(f) = &cell.input {
+                cell.input = crate::CellInput::Formula(map.formula(t.id, f));
+            }
+            ((map.rows[r], map.cols[c]), cell)
+        })
+        .collect();
+    let free = |n: &str, taken: &[String]| doc.table_by_name(n).is_none() && !taken.iter().any(|x| x.eq_ignore_ascii_case(n));
+    if !(free(&t.name, taken) && valid_table_name(&t.name)) {
+        let base = if valid_table_name(&t.name) { t.name.clone() } else { "Table".to_string() };
+        out.name = (2..).map(|n| format!("{base}_{n}")).find(|n| free(n, taken)).unwrap_or(base);
+    }
+    taken.push(out.name.clone());
+    out
+}
+
+/// Builds the commands that insert pieces as whole blocks.
+struct Inserter<'a> {
+    doc: &'a Document,
+    ids: &'a mut IdGen,
+    cmds: Vec<Command>,
+    map: Remap,
+    names: Vec<String>,
+    /// Index in the document where the next block goes.
+    at: usize,
+}
+
+impl Inserter<'_> {
+    fn push(&mut self, kind: BlockKind) -> BlockId {
+        let id = self.ids.block();
+        self.cmds.push(Command::InsertBlock { index: self.at, block: Block { id, kind } });
+        self.at += 1;
+        id
+    }
+
+    fn chart(&mut self, c: &ChartSpec) -> ChartId {
+        let id = self.ids.chart();
+        let spec = self.map.chart(c, id);
+        self.cmds.push(Command::SetChart { id, chart: Some(Box::new(spec)) });
+        id
+    }
+
+    /// Insert one piece; returns the block and its length in positions.
+    fn piece(&mut self, p: &Piece) -> (BlockId, usize) {
+        match p {
+            Piece::Text { heading, para } => {
+                let kind = match heading {
+                    Some(level) => BlockKind::Heading { level: *level, para: para.clone() },
+                    None => BlockKind::Paragraph { para: para.clone() },
+                };
+                (self.push(kind), para.char_len())
+            }
+            Piece::Table { table } => {
+                let t = fresh_table(self.doc, self.ids, table, &mut self.map, &mut self.names);
+                let block = self.ids.block();
+                self.cmds.push(Command::AddTable { index: self.at, block, table: t });
+                self.at += 1;
+                (block, 1)
+            }
+            Piece::Chart { chart } => {
+                let id = self.chart(chart);
+                (self.push(BlockKind::Chart { chart: id }), 1)
+            }
+            Piece::Columns { left, right } => {
+                let l = left.as_ref().map(|c| self.chart(c));
+                let r = right.as_ref().map(|c| self.chart(c));
+                (self.push(BlockKind::Columns { left: l, right: r }), 1)
+            }
+            Piece::PageBreak => (self.push(BlockKind::PageBreak), 1),
+        }
+    }
+}
+
+/// Paste `frag` at `at`. Text goes into the paragraph at the caret (the first
+/// piece joins the text before it, the last piece the text after it); tables,
+/// charts and page breaks become blocks of their own. Returns the command and
+/// the caret after what was pasted. `None` for an empty fragment or a missing block.
+pub fn paste(doc: &Document, ids: &mut IdGen, at: DocPos, frag: &Fragment) -> Option<(Command, DocPos)> {
+    let at = crate::range::clamp(doc, at)?;
+    let pi = doc.block_index(at.block)?;
+    let (first, rest) = frag.pieces.split_first()?;
+    let host = &doc.blocks[pi];
+    let mut ins = Inserter { doc, ids, cmds: Vec::new(), map: Remap::default(), names: Vec::new(), at: pi + 1 };
+    let caret;
+    match para_of(&host.kind) {
+        Some(p) => {
+            let all = items(p);
+            let (head, tail) = (all[..at.offset].to_vec(), all[at.offset..].to_vec());
+            let join = |mut front: Vec<Item>, with: &Paragraph, back: &[Item]| {
+                let n = front.len() + with.char_len();
+                front.extend(items(with));
+                front.extend_from_slice(back);
+                (front, n)
+            };
+            match (first, rest.split_last()) {
+                (Piece::Text { para, .. }, None) => {
+                    let (all, n) = join(head, para, &tail);
+                    ins.cmds.push(Command::SetBlock { id: host.id, kind: with_para(&host.kind, Paragraph { runs: runs(&all), align: p.align }) });
+                    caret = DocPos::new(host.id, n);
+                }
+                (first, _) => {
+                    // The host keeps its text before the caret, plus the first piece if it is text.
+                    let mut start = head;
+                    let rest_all: &[Piece] = if let Piece::Text { para, .. } = first {
+                        start.extend(items(para));
+                        rest
+                    } else {
+                        &frag.pieces
+                    };
+                    ins.cmds.push(Command::SetBlock { id: host.id, kind: with_para(&host.kind, Paragraph { runs: runs(&start), align: p.align }) });
+                    let (tail_piece, middle) = rest_all.split_last()?;
+                    for m in middle {
+                        ins.piece(m);
+                    }
+                    match tail_piece {
+                        Piece::Text { heading, para } => {
+                            let (all, n) = join(Vec::new(), para, &tail);
+                            let kind = match heading {
+                                Some(l) => BlockKind::Heading { level: *l, para: Paragraph { runs: runs(&all), align: para.align } },
+                                None => BlockKind::Paragraph { para: Paragraph { runs: runs(&all), align: para.align } },
+                            };
+                            caret = DocPos::new(ins.push(kind), n);
+                        }
+                        other => {
+                            let (id, n) = ins.piece(other);
+                            if !tail.is_empty() {
+                                ins.push(BlockKind::Paragraph { para: Paragraph { runs: runs(&tail), align: p.align } });
+                            }
+                            caret = DocPos::new(id, n);
+                        }
+                    }
+                }
+            }
+        }
+        None => {
+            ins.at = pi + usize::from(at.offset >= 1);
+            let mut last = None;
+            for piece in &frag.pieces {
+                last = Some(ins.piece(piece));
+            }
+            let (id, n) = last?;
+            caret = DocPos::new(id, n);
+        }
+    }
+    Some((Command::Batch(ins.cmds), caret))
+}
