@@ -62,3 +62,42 @@ fn unwritable_path_is_a_one_line_error() {
     let e = export::export_docx(&session, std::path::Path::new("/nonexistent-dir/x.docx")).unwrap_err();
     assert!(e.starts_with("Could not write") && !e.contains('\n'));
 }
+
+#[test]
+fn running_header_footer_and_page_numbers_are_written() {
+    let mut session = Session::with_document(ledger_model::sample::document());
+    session.doc.page.running = ledger_model::HeaderFooter {
+        header: "Board memo".into(),
+        footer: "Confidential".into(),
+        page_numbers: true,
+        first_page_different: true,
+    };
+    // A second page, so the header shows there.
+    let page_break = ledger_model::Block { id: ledger_model::BlockId(90_000), kind: ledger_model::BlockKind::PageBreak };
+    let para = ledger_model::BlockKind::Paragraph { para: ledger_model::Paragraph::plain("Second page") };
+    session.doc.blocks.extend([page_break, ledger_model::Block { id: ledger_model::BlockId(90_001), kind: para }]);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memo.docx");
+    export::export_docx(&session, &path).unwrap();
+    if let Some(out) = std::env::var_os("LEDGER_DOCX_HF_OUT") {
+        std::fs::copy(&path, out).unwrap();
+    }
+    let xml = String::from_utf8(part(&path, "word/document.xml").unwrap()).unwrap();
+    assert!(xml.contains("<w:titlePg"), "first page different");
+    let parts: Vec<String> = (0..zip_len(&path)).map(|i| name_at(&path, i)).collect();
+    let text = |prefix: &str| -> Vec<String> {
+        parts.iter().filter(|n| n.starts_with(prefix)).map(|n| String::from_utf8(part(&path, n).unwrap()).unwrap()).collect()
+    };
+    let headers = text("word/header");
+    assert_eq!(headers.len(), 2, "default and empty first-page header");
+    assert_eq!(headers.iter().filter(|h| h.contains("Board memo")).count(), 1);
+    let footers = text("word/footer");
+    assert_eq!(footers.len(), 2, "footer on every page, the first included");
+    for f in &footers {
+        assert!(f.contains("Confidential") && f.contains("PAGE") && f.contains("NUMPAGES"), "{f}");
+    }
+    // Nothing set: no header or footer parts.
+    session.doc.page.running = Default::default();
+    export::export_docx(&session, &path).unwrap();
+    assert!((0..zip_len(&path)).all(|i| !name_at(&path, i).starts_with("word/header") && !name_at(&path, i).starts_with("word/footer")));
+}

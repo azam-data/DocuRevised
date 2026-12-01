@@ -10,6 +10,7 @@
 
 mod engine;
 pub mod excel;
+pub mod partial;
 pub mod show;
 
 use std::collections::{BTreeMap, HashMap};

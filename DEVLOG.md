@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-11-30 · Fix: Word headers and page numbers, digits wrapping in Word, half-read formulas
+
+Result: .docx export writes the running header, footer and "Page x of y" (Word PAGE/NUMPAGES fields), with no header on the first page when set. Word column widths follow content like the editor, and no column is narrower than its longest number or word (others give up room; the font shrinks only if even that does not fit). A formula IronCalc would read only in part (`=1,21,654*2` read as `=1`) is now `#ERROR!` with the note "only the first part of this formula can be read…", and cells using it show the error from it.
+
+| Item | Result |
+| --- | --- |
+| Header, footer, page fields, first page different (`tests/docx.rs`; LibreOffice PDF: no header on page 1, "Page 2 of 3" right aligned) | pass |
+| Nine-column table of 8-digit amounts: no number split over two lines (LibreOffice; unit tests in `docx_export.rs`) | pass |
+| `=1,21,654*2`, `=2*3)` are errors with origin; `=sum(A2:A3` still reads whole (`tests/calc.rs`) | pass |
+| Opens in real Word | not verified (no Word here) |
+
+Findings: widths are estimated (0.6 em per digit), not measured, because Word draws a fallback font where Libertinus Serif is not installed. The xlsx export (#28) writes such formulas as their text.
+
 ## 2026-11-30 · Fix: Excel removed formulas ("Removed Records: Formula")
 
 Result: the user's file had `=sum(B2:B3` (no closing parenthesis) in Table3 and Table4. IronCalc reads it as `SUM(B2:B3)`, so Ledger showed the right total, but the export wrote `<f>SUM(B2:B3</f>` and Excel threw the formula away and asked to repair the workbook. New `ledger-calc/src/excel.rs`: every exported formula goes through IronCalc's parser and its Excel stringifier (quoted sheet names, upper-case functions, `_xlfn.` prefixes); missing `)` at the end are added, as Excel does when typing; a formula Excel could not read (syntax error, unknown function or name, text IronCalc silently drops such as `=1,21,654*2` read as `=1`) is written as its text.
