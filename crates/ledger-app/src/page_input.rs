@@ -58,8 +58,12 @@ pub fn read(ui: &Ui) -> Vec<Input> {
                             egui::Key::ArrowLeft => Key::Left,
                             egui::Key::ArrowRight if word => Key::WordRight,
                             egui::Key::ArrowRight => Key::Right,
+                            egui::Key::ArrowUp if modifiers.command => Key::ParaUp,
+                            egui::Key::ArrowDown if modifiers.command => Key::ParaDown,
                             egui::Key::ArrowUp => Key::Up,
                             egui::Key::ArrowDown => Key::Down,
+                            egui::Key::PageUp => Key::PageUp,
+                            egui::Key::PageDown => Key::PageDown,
                             egui::Key::Home if modifiers.command => Key::DocStart,
                             egui::Key::Home => Key::LineStart,
                             egui::Key::End if modifiers.command => Key::DocEnd,
@@ -93,7 +97,7 @@ pub fn apply(
     preedit: &mut String,
 ) -> Option<DocRange> {
     for input in inputs {
-        *keep_goal = matches!(input, Input::Key { key: Key::Up | Key::Down, .. });
+        *keep_goal = matches!(input, Input::Key { key: Key::Up | Key::Down | Key::PageUp | Key::PageDown, .. });
         // A style chosen at a caret applies to the first text typed there.
         let input = match (input, *pending) {
             (Input::Key { key: Key::Insert(t), shift }, Some(p)) if sel.is_collapsed() && p.at == sel.focus && t != "\n" => {

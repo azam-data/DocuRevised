@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-01 · P8-S8 Objects on the page; the page becomes the editor
+
+Result: the app starts in page mode: the pages fill the window, the Outline (headings, click to go, drag one onto another to move its section) sits on the left, and the block column is gone (View > Classic block column brings it back). Commands (insert table, chart, page break, styles, undo) act at the page caret. Charts: click selects (shaded), the side handles change the width (one undo step), a drag moves the chart; tables are shaded when selected whole; page breaks show as a dotted "Page break" line. Zoom: Fit width, Two pages (pages side by side), 100%. Leftovers done: Up/Down from text into a table's cells, the page scrolls to the caret or cell the keys moved to, a press-and-drag right after a click selects by words, Ctrl+Up/Down by paragraph, Page Up/Down.
+
+| Item | Result |
+| --- | --- |
+| Outline click, section drag and one undo; typing, page break, undo, heading style at the page caret (`tests/page_mode.rs`) | pass |
+| Chart click, width handle, drag to move, one undo each; zoom fit and two pages with clicks on the right page; paragraph and Page keys; Up into a table; word drag; scroll to a cell 70 rows down | pass |
+| Chart boxes and page-break marks in the layout (`tests/block_marks.rs`); `Layout::vertical` across block gaps (`tests/selection.rs`); `move_section`, `move_block_onto`, `set_chart_width` unit tests | pass |
+| Screen reader, Windows scaling, the first start in page mode on the owner's machine | not run; owner |
+
+Findings: `Layout::vertical` probed 1.5 pt beyond the line, so Up and Down could not cross the space between blocks; it now picks the nearest line, table or chart. The pane's page widget must cover every page rect (two-page view): a union of first and last page missed the right column. The block-column tests were not moved to the page: they run through the classic view (spec deviation). No section breaks yet (only page breaks).
+
 ## 2026-12-01 · P8-S7 Word-level keys and clipboard on the page
 
 Result: the page now has the keys and mouse of a word processor. Ctrl+Left/Right move by word, Ctrl+Backspace/Delete remove one, Home/End go to the line's start or end (a wrapped line's end stays before its space), Ctrl+Home/End to the document's, all with Shift to select; Ctrl+A selects everything. Double click selects a word, triple click the paragraph. Dragging past the top or bottom edge scrolls. Selected text can be dragged to move it (Ctrl copies), one undo step. Right click: Cut, Copy, Paste, Select all. New: `page_words.rs` (word logic), `page_drop.rs` (move and copy), `Layout::line_edge`.

@@ -476,14 +476,8 @@ impl Layout {
     /// end of the document.
     pub fn vertical(&self, block: u64, offset: usize, up: bool, goal_x: f32) -> Option<Hit> {
         let b = self.caret(block, offset)?;
-        let same_line = |h: &Option<Hit>| match h {
-            Some(Hit::Text { block, offset }) => self.caret(*block, *offset).is_some_and(|c| c.page == b.page && (c.top - b.top).abs() < 0.5),
-            _ => false,
-        };
-        let y = if up { b.top - 1.5 } else { b.bottom + 1.5 };
-        let here = self.hit(b.page, goal_x, y);
-        if here.is_some() && !same_line(&here) {
-            return here;
+        if let Some(h) = self.next_line(b.page, b.top, b.bottom, up, goal_x) {
+            return Some(h);
         }
         // The first or last line on this page: go to the neighbouring page.
         let mut page = b.page;
@@ -496,6 +490,41 @@ impl Layout {
             if let Some(h) = self.hit(page, goal_x, y) {
                 return Some(h);
             }
+        }
+    }
+
+    /// The nearest line of text, table or chart above (`up`) or below the line
+    /// at `top..bottom` on `page`: a text line as a hit at `goal_x` on it, a
+    /// table or chart as a hit on its block (P8-S8: also across the space between blocks).
+    fn next_line(&self, page: usize, top: f32, bottom: f32, up: bool, goal_x: f32) -> Option<Hit> {
+        // Candidates as (top, what); `Err` is a block, `Ok` a line's middle.
+        let mut found: Vec<(f32, Result<f32, u64>)> = Vec::new();
+        for l in self.text_lines(page) {
+            let above = l.top < top - 0.5;
+            let below = l.top > top + 0.5;
+            if (up && above) || (!up && below) {
+                found.push((l.top, Ok((l.top + l.bottom) / 2.0)));
+            }
+        }
+        for t in self.tables(page) {
+            let (_, t_top, _, t_bottom) = t.rect();
+            if (up && t_bottom <= top + 0.5) || (!up && t_top >= bottom - 0.5) {
+                found.push((t_top, Err(t.block)));
+            }
+        }
+        for c in self.block_boxes(page) {
+            if (up && c.bottom <= top + 0.5) || (!up && c.top >= bottom - 0.5) {
+                found.push((c.top, Err(c.block)));
+            }
+        }
+        let best = if up {
+            found.into_iter().max_by(|a, b| a.0.total_cmp(&b.0))
+        } else {
+            found.into_iter().min_by(|a, b| a.0.total_cmp(&b.0))
+        }?;
+        match best.1 {
+            Ok(y) => self.hit(page, goal_x, y),
+            Err(block) => Some(Hit::Block { block }),
         }
     }
 

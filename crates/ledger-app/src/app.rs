@@ -6,7 +6,7 @@ use eframe::egui::{self, Align, Button, Key, KeyboardShortcut, Layout, Modifiers
 use ledger_model::{Alignment, Paper};
 
 use crate::dialogs::Dialog;
-use crate::doc_view::{self, EditorState};
+use crate::doc_view::EditorState;
 use crate::fonts;
 use crate::grid::{self, TableAction};
 use crate::rich::{StyleProp, diff};
@@ -208,14 +208,7 @@ impl LedgerApp {
         egui::Panel::top("formula_bar").show(ui, |ui| crate::formula_bar::show(ui, &mut self.session, &mut self.editor));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         self.preview.update(&ctx, &self.session);
-        if self.preview.open {
-            egui::Panel::right("preview").resizable(true).default_size(420.0).show(ui, |ui| {
-                self.preview.show(ui, &mut self.session, &mut self.editor)
-            });
-        }
-        egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(doc_view::CANVAS))
-            .show(ui, |ui| doc_view::show(ui, &mut self.session, &mut self.editor));
+        self.workspace(ui);
 
         if self.dialog.is_none() {
             if let Some(damaged) = self.session.damaged.take() {
@@ -349,9 +342,22 @@ impl LedgerApp {
                 item(ui, "Zoom out", Action::ZoomOut, true, actions);
                 item(ui, "Actual size (100%)", Action::ZoomReset, true, actions);
                 ui.separator();
-                if ui.checkbox(&mut self.preview.open.clone(), "Page preview").clicked() {
+                let paged = self.preview.page_mode();
+                if ui.checkbox(&mut !paged, "Classic block column").clicked() {
+                    self.preview.set_page_mode(!paged);
+                    ui.close();
+                }
+                if !paged && ui.checkbox(&mut self.preview.open.clone(), "Page preview").clicked() {
                     self.preview.toggle();
                     ui.close();
+                }
+                if paged {
+                    for (label, mode) in [("Fit width", crate::preview::ZoomMode::FitWidth), ("Two pages", crate::preview::ZoomMode::TwoPages)] {
+                        if ui.checkbox(&mut (self.preview.zoom_mode() == mode), label).clicked() {
+                            self.preview.set_zoom_mode(mode);
+                            ui.close();
+                        }
+                    }
                 }
                 if ui.checkbox(&mut self.session.show_formulas.clone(), "Show formulas").clicked() {
                     actions.push(Action::ShowFormulas);

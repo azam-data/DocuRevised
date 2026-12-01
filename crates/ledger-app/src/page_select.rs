@@ -51,6 +51,9 @@ pub enum Probe {
     /// The start or end of the line (Home, End).
     LineStart,
     LineEnd,
+    /// About a screenful up or down (Page Up, Page Down).
+    PageUp,
+    PageDown,
 }
 
 /// What a key does to the selection `sel`. `shift` extends it. `layout`
@@ -145,11 +148,39 @@ pub fn press(
             };
             Some(moved(sel, to.unwrap_or(sel.focus), shift))
         }
-        Key::Up | Key::Down => {
+        Key::ParaUp | Key::ParaDown => {
             session.end_typing();
-            let up = *key == Key::Up;
+            let doc = &session.doc;
+            let i = doc.block_index(sel.focus.block)?;
+            let to = if *key == Key::ParaUp {
+                if sel.focus.offset > 0 && is_text(session, sel.focus) {
+                    Some(DocPos::new(sel.focus.block, 0))
+                } else {
+                    nearest_text(doc, session, DocPos::new(sel.focus.block, 0), false).map(|p| DocPos::new(p.block, 0))
+                }
+            } else {
+                nearest_text(doc, session, ledger_model::end_of(doc, i), true).or_else(|| doc.blocks.len().checked_sub(1).map(|l| ledger_model::end_of(doc, l)))
+            };
+            Some(moved(sel, to.unwrap_or(sel.focus), shift))
+        }
+        Key::Up | Key::Down | Key::PageUp | Key::PageDown => {
+            session.end_typing();
+            let up = matches!(key, Key::Up | Key::PageUp);
+            let probe = match key {
+                Key::Up => Probe::Up,
+                Key::Down => Probe::Down,
+                Key::PageUp => Probe::PageUp,
+                _ => Probe::PageDown,
+            };
             // From beside a table, or onto one: on to the nearest text that way.
-            let to = if is_text(session, sel.focus) { layout(sel.focus, if up { Probe::Up } else { Probe::Down }) } else { nearest_text(&session.doc, session, sel.focus, !up) };
+            let to = if is_text(session, sel.focus) { layout(sel.focus, probe) } else { nearest_text(&session.doc, session, sel.focus, !up) };
+            // Onto a table or chart: it is selected (the page enters a table's cells).
+            if let Some(p) = to.filter(|p| !is_text(session, *p))
+                && !shift
+                && !matches!(key, Key::PageUp | Key::PageDown)
+            {
+                return Some(DocRange::new(DocPos::new(p.block, 0), DocPos::new(p.block, 1)));
+            }
             let to = to.and_then(|p| if is_text(session, p) { Some(p) } else { nearest_text(&session.doc, session, p, !up) });
             match (to, shift) {
                 (Some(p), true) => Some(DocRange::new(sel.anchor, p)),

@@ -10,6 +10,23 @@ use crate::page_format::Format;
 impl LedgerApp {
     /// True if `action` was a formatting command and the page took it.
     pub(crate) fn page_action(&mut self, action: Action) -> bool {
+        if self.preview.page_mode() {
+            let zoomed = match action {
+                Action::ZoomIn => Some(1.1),
+                Action::ZoomOut => Some(1.0 / 1.1),
+                Action::ZoomReset => Some(0.0),
+                _ => None,
+            };
+            if let Some(f) = zoomed {
+                if f == 0.0 {
+                    self.preview.set_zoom_mode(crate::preview::ZoomMode::Free);
+                    self.preview.set_zoom(1.0);
+                } else {
+                    self.preview.zoom_by(f);
+                }
+                return true;
+            }
+        }
         if !self.preview.page_active(&self.editor) {
             return false;
         }
