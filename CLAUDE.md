@@ -4,7 +4,7 @@ Ledger (repo DocuRevised): a Rust desktop writer whose tables are live spreadshe
 
 ## Start of a session ("Do P2-S1")
 
-1. Read the brief for the phase: `docs/briefs/P<n>.md`. Phases 8 and later are planned in `docs/ROADMAP.md`; write the phase brief from it when the phase starts.
+1. Read the brief for the phase: `docs/briefs/P<n>.md`. Phase 8 has a brief; phases 9 and later are planned in `docs/ROADMAP.md`: write the phase brief from it when the phase starts.
 2. Only if the brief is not enough, read the spec section by heading, not the whole file: `grep -n '^#' docs/SPEC.md`, then `sed -n 'A,Bp' docs/SPEC.md`.
 3. Do not read `DEVLOG.md` in full. Its newest entry is at the top: `sed -n '1,40p' DEVLOG.md` if you need the last result.
 4. Find code with `grep -n 'pub fn\|pub struct\|pub enum' <file>` before reading a big file; read only the ranges you need.
