@@ -28,7 +28,7 @@ use ledger_model::{Alignment, Block, BlockKind, Document, HeaderFooter, PageSetu
 
 pub use compile::{Assets, BlockPos, Compiler, Layout, PageImage, Rendered, Timings, Window};
 pub use source::{DocSource, Part, Piece, SourceCache, Target};
-pub use hit::{CaretBox, ColBox, GlyphBox, Hit, LineBox, RowBox, TableBox};
+pub use hit::{BlockBox, CaretBox, ColBox, GlyphBox, Hit, LineBox, RowBox, TableBox};
 pub use table::TABLE_PT;
 pub use extract::{pdf_attachments, plain_text, table_csv};
 pub use text::str_lit;
@@ -141,7 +141,8 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, block: &Block) -> (String,
             };
             format!("#grid(columns: (1fr, 1fr), column-gutter: 5mm, {}, {}) {label}", side(left), side(right))
         }
-        BlockKind::PageBreak => "#pagebreak()".into(),
+        // The mark before the break tells the page view where the page ends (P8-S8).
+        BlockKind::PageBreak => format!("#metadata((ledger: \"break\", b: {}))#pagebreak()", block.id.0),
     };
     s.push('\n');
     (s, map)

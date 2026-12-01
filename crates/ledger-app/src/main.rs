@@ -103,6 +103,8 @@ fn run(previous_log: &str) -> Result<(), String> {
                     }
                     let s = session.take().unwrap_or_default();
                     let mut app = LedgerApp::new(s, Box::new(NativePicker));
+                    // The page is where the document is edited; View > Classic block column goes back.
+                    app.set_page_mode(true);
                     // Not for --smoke-test (CI): it must not touch the profile folder.
                     if std::env::args().nth(1).as_deref() != Some("--smoke-test")
                         && let Some(profile) = ledger_app::recovery::profile_dir()

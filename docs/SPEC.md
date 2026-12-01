@@ -311,6 +311,7 @@ Record any session result that differs from this spec here, newest first.
 
 | Date | Session | Deviation | Reason |
 | --- | --- | --- | --- |
+| 2026-12-01 | P8-S8 | The block column is no longer the editing surface: the app starts in page mode (pages in the middle, Outline panel on the left). The block column stays as View > Classic block column, and most older UI tests (`ui.rs`, `writing.rs`, `tables.rs`, ...) still run through it; the page view has its own tests (`page_*.rs`). The `#` of fields (P3-S4) therefore remains in the classic view only | Moving the 4,000 lines of block-column tests to the page was not worth the risk in one session; the classic view is the fallback until the owner has tried page mode on Windows |
 | 2026-12-01 | P8-S5 | On the page a live field is a real one-character object (selected, moved over and deleted whole, showing its value); the `#` of P3-S4 remains only in the block column's text box until S8 retires it | The page is laid out by Typst, which draws the value; only the block column's text box needs the placeholder |
 | 2026-12-01 | P8-S2 | The page view lays out a window of pages around an edit first and the whole document after it; for about 0.2 s pages after the window (and their "page x of y") can be one edit behind | Keeps a keystroke under 50 ms on long documents; the full layout corrects them |
 | 2026-12-01 | P8-S2 | Styled runs are written `#text(weight: "bold")[#"..."]` instead of `#text(weight: "bold", "...")` | Only a literal in markup keeps its span on the page, which the click and caret mapping needs |

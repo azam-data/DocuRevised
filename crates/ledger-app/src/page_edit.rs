@@ -37,6 +37,11 @@ pub enum Key {
     DocEnd,
     WordBackspace,
     WordDelete,
+    /// Ctrl+Up and Ctrl+Down: to the start of the paragraph, or of the one before or after.
+    ParaUp,
+    ParaDown,
+    PageUp,
+    PageDown,
 }
 
 impl PageCaret {

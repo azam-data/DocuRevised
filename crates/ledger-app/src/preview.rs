@@ -26,6 +26,11 @@ use crate::page_table::{self, BorderDrag, CellFocus, Visible};
 use crate::page_worker::{Done, RenderJob, Workers};
 use crate::session::{Caret, Session};
 
+pub use zoom::ZoomMode;
+
+mod blocks;
+mod mode;
+pub mod zoom;
 mod pointer;
 
 /// Render resolution; the zoom only scales how the pixels are drawn.
@@ -92,6 +97,25 @@ pub struct Preview {
     drop: Option<pointer::TextDrag>,
     /// Input from the context menu, applied with the next keys.
     queued: Vec<page_input::Input>,
+    /// Charts, page breaks and the selected block (P8-S8).
+    objects: blocks::Objects,
+    /// A chart or other block being dragged to another place.
+    moving: Option<pointer::BlockDrag>,
+    /// The page is the editing surface; the block column is hidden (P8-S8).
+    page_mode: bool,
+    /// Scroll here on the next frame: where, and how to align it.
+    reveal: Option<(DocPos, Option<egui::Align>)>,
+    /// Scroll to the table cell the keys moved to on the next frame.
+    reveal_cell: bool,
+    /// Fit width, two pages side by side, or the zoom set by hand (P8-S8).
+    zoom_mode: zoom::ZoomMode,
+    /// How tall the view is, in page points (for Page Up and Page Down).
+    view_pt: f32,
+    /// The last click on text: when, where and how many in a row (a double
+    /// click followed by a drag selects by words).
+    last_click: Option<(f64, DocPos, u8)>,
+    /// The word a drag started on, while a drag selects by words.
+    word_drag: Option<DocRange>,
 }
 
 /// A style waiting at a caret: block, offset, style (the shape of `EditorState::typing_style`).
@@ -159,6 +183,15 @@ impl Preview {
         self.zoom = zoom.clamp(0.3, 3.0);
     }
 
+    /// Where a chart is drawn on screen, on the pages drawn last frame (tests, and handles).
+    pub fn object_screen_rect(&self, block: BlockId) -> Option<Rect> {
+        self.objects.shown.iter().find_map(|s| {
+            s.marks.charts.iter().find(|b| b.block == block.0).map(|b| {
+                Rect::from_min_max(s.rect.min + Vec2::new(b.x0, b.top) * self.scale, s.rect.min + Vec2::new(b.x1, b.bottom) * self.scale)
+            })
+        })
+    }
+
     /// The table whose cells the page holds, if any (P8-S6).
     pub fn cell_focus(&self) -> Option<CellFocus> {
         self.cells
@@ -171,7 +204,7 @@ impl Preview {
 
     /// Whether menu and shortcut commands act on the page selection.
     pub fn page_active(&self, ed: &EditorState) -> bool {
-        self.sel.is_some() && self.active == Some(ed.current)
+        self.sel.is_some() && (self.page_mode || self.active == Some(ed.current))
     }
 
     /// The page selection as a caret in one text block (a selection across
@@ -292,14 +325,12 @@ impl Preview {
     /// selects; keys typed while the page has focus edit the document.
     pub fn show(&mut self, ui: &mut Ui, session: &mut Session, ed: &mut EditorState) {
         self.frame += 1;
+        if self.page_mode {
+            self.take_focus(session, ed);
+        }
+        let avail = ui.available_width();
         ui.horizontal(|ui| {
-            if ui.button("−").on_hover_text("Zoom out").clicked() {
-                self.zoom = (self.zoom / 1.1).max(0.3);
-            }
-            ui.label(format!("{:.0}%", self.zoom * 100.0));
-            if ui.button("+").on_hover_text("Zoom in").clicked() {
-                self.zoom = (self.zoom * 1.1).min(3.0);
-            }
+            self.zoom_controls(ui);
             ui.separator();
             let n = self.page_count();
             ui.label(format!("{n} page{}", if n == 1 { "" } else { "s" }));
@@ -312,11 +343,14 @@ impl Preview {
         }
         let Some(full) = self.full.clone() else { return };
         let window = self.window.clone();
+        let widest = (0..full.page_count()).map(|i| full.page_size(i).0).fold(1.0, f32::max);
+        self.fit_zoom(avail, widest);
         let scale = SCREEN_PX_PER_PT * self.zoom;
         let sizes: Vec<Vec2> = (0..full.page_count()).map(|i| {
             let (w, h) = full.page_size(i);
             Vec2::new(w, h) * scale
         }).collect();
+        let (offsets, total) = zoom::arrange(&sizes, self.zoom_mode == zoom::ZoomMode::TwoPages, GAP);
         self.drawn.resize(sizes.len(), None);
         let mut rects: Vec<Rect> = Vec::with_capacity(sizes.len());
         let mut wanted: Vec<RenderJob> = Vec::new();
@@ -333,17 +367,22 @@ impl Preview {
             self.tables.clear();
         }
         let mut visible: Vec<Visible> = Vec::new();
+        let mut shown: Vec<blocks::Shown> = Vec::new();
+        let mut resized = None;
+        let selected = self.sel.and_then(|r| crate::page_objects::selected_block(&session.doc, r));
         let mut ops = Vec::new();
         egui::Frame::new().fill(crate::doc_view::CANVAS).show(ui, |ui| {
             egui::ScrollArea::both().auto_shrink(false).show_viewport(ui, |ui, viewport| {
-                let mut y = 0.0;
+                self.view_pt = viewport.height() / scale;
+                let (area, _) = ui.allocate_exact_size(total, Sense::hover());
                 for (d, size) in sizes.iter().enumerate() {
-                    let (rect, resp) = ui.allocate_exact_size(*size, Sense::hover());
+                    let rect = Rect::from_min_size(area.min + offsets[d], *size);
+                    let resp = ui.interact(rect, ui.scope_id().with(("page", d)), Sense::hover());
                     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Preview page {}", d + 1)));
                     rects.push(rect);
                     // Pixels only for pages on screen and their neighbours.
+                    let y = offsets[d].y;
                     let near = y + size.y + size.y >= viewport.top() && y - size.y <= viewport.bottom();
-                    y += size.y + GAP;
                     let (layout, i) = page_of(&full, window.as_ref(), d);
                     let hash = layout.page_hash(i);
                     if near && !self.textures.contains_key(&hash) {
@@ -378,6 +417,9 @@ impl Preview {
                         if !boxes.is_empty() {
                             visible.push(Visible { page: d, rect, boxes });
                         }
+                        let marks = self.objects.marks(layout, i);
+                        blocks::Objects::paint_breaks(ui, rect, &marks, scale, selected);
+                        shown.push(blocks::Shown { rect, marks });
                     }
                     if let Some(b) = caret
                         && b.0 == d
@@ -395,12 +437,13 @@ impl Preview {
                             rect.min + Vec2::new(b.1 + 1.5 / scale, b.3) * scale,
                         ));
                     }
-                    ui.add_space(GAP);
                 }
+                self.do_reveal(ui, session, ed, &rects, scale, &full);
                 // One widget over all pages takes clicks, drags and the keyboard,
                 // so focus stays put when pages come and go.
-                if let (Some(first), Some(last)) = (rects.first(), rects.last()) {
-                    let r = ui.interact(first.union(*last), pointer::view_id(), Sense::click_and_drag());
+                if let Some(first) = rects.first() {
+                    let all = rects.iter().fold(*first, |a, b| a.union(*b));
+                    let r = ui.interact(all, pointer::view_id(), Sense::click_and_drag());
                     // Dragging past the top or bottom edge scrolls (P8-S7).
                     if r.dragged() && self.border_drag.is_none() {
                         pointer::auto_scroll(ui);
@@ -411,6 +454,7 @@ impl Preview {
                     ui.painter().rect_filled(r, 0.0, Color32::from_rgb(40, 90, 200));
                 }
                 page_table::overlay(ui, pointer::view_id(), session, ed, self.cells, &visible, scale, &mut self.border_drag, &mut ops);
+                resized = self.objects.overlay(ui, session, selected, &visible, &shown, scale);
                 if let Some(r) = caret_rect {
                     ui.painter().rect_filled(r.expand2(Vec2::new(0.6, 0.0)), 0.0, Color32::BLACK);
                     page_input::paint_preedit(ui, &self.preedit, r);
@@ -426,11 +470,19 @@ impl Preview {
             w.render(wanted);
         }
         self.trim();
+        if let Some((block, pct)) = resized {
+            session.end_typing();
+            session.set_chart_width(block, pct);
+        }
         page_table::run(session, ops);
         self.visible = visible;
         self.scale = scale;
+        self.objects.shown = shown;
         let Some(resp) = view else { return };
         self.pointer(ui, session, ed, &resp, &rects, &full, window.as_ref(), scale, caret_rect);
+        if self.page_mode {
+            self.sync_editor(session, ed);
+        }
     }
 }
 

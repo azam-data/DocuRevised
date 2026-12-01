@@ -12,6 +12,7 @@ use ledger_model::{BlockId, DocPos, DocRange};
 use super::{Preview, Win, go_to_block, page_of};
 use crate::doc_view::{EditorState, Op};
 use crate::page_input::{self, Input};
+use crate::page_objects;
 use crate::page_select::Probe;
 use crate::page_table::{self, After};
 use crate::{page_drop, page_words};
@@ -28,6 +29,15 @@ pub(crate) fn view_id() -> egui::Id {
 pub(super) struct TextDrag {
     range: DocRange,
     pub(super) at: Option<DocPos>,
+}
+
+/// A chart or page break dragged to another place: the block and the block it
+/// would be dropped onto, with a line to show where.
+#[derive(Clone, Copy)]
+pub(super) struct BlockDrag {
+    block: BlockId,
+    at: Option<BlockId>,
+    line: Option<(f32, f32, f32)>,
 }
 
 /// While a drag is held at the top or bottom edge of the view, scroll that way,
@@ -97,12 +107,35 @@ impl Preview {
                 self.goal_x = None;
             }
         }
+        if resp.drag_stopped()
+            && let Some(m) = self.moving.take()
+            && let Some(target) = m.at
+        {
+            session.end_typing();
+            session.move_block_onto(m.block, target);
+            self.sel = Some(page_objects::whole(m.block));
+        }
+        if let Some((y, x0, x1)) = self.moving.and_then(|m| m.line) {
+            ui.painter().line_segment([egui::pos2(x0, y), egui::pos2(x1, y)], egui::Stroke::new(2.0, egui::Color32::from_rgb(40, 90, 200)));
+        }
         if resp.drag_started() {
+            self.word_drag = None;
             let origin = ui.input(|i| i.pointer.press_origin());
             match origin.and_then(at) {
                 Some((d, Hit::Cell { block, row, col })) => {
                     self.cell_drag = true;
                     self.press_cell(ui, session, ed, BlockId(block), (row, col), d, shift, &mut ops);
+                }
+                // A press on a chart or page break selects it and a drag moves it.
+                Some((_, Hit::Block { block })) if !session.is_read_only() => {
+                    self.cell_drag = false;
+                    self.leave_cells(ed, &mut ops);
+                    resp.request_focus();
+                    session.end_typing();
+                    let block = BlockId(block);
+                    self.sel = Some(page_objects::whole(block));
+                    self.moving = Some(BlockDrag { block, at: None, line: None });
+                    go_to_block(session, ed, block);
                 }
                 // A press on selected text picks it up to move it.
                 Some((_, hit @ Hit::Text { .. }))
@@ -119,10 +152,25 @@ impl Preview {
                     resp.request_focus();
                     session.end_typing();
                     let p = self.pos_of(session, hit);
-                    self.sel = Some(match (shift, self.sel) {
-                        (true, Some(s)) => DocRange::new(s.anchor, p),
-                        _ => DocRange::caret(p),
-                    });
+                    // A press right after a click on the same word: the drag selects by words.
+                    let started = ui.input(|i| i.pointer.press_start_time()).unwrap_or(0.0);
+                    let within = ui.ctx().options(|o| o.input_options.max_double_click_delay);
+                    self.word_drag = None;
+                    let word = match self.last_click {
+                        Some((t, at, 1)) if !shift && started - t < within && at.block == p.block && at.offset.abs_diff(p.offset) <= 1 => {
+                            page_words::select_word(session, p)
+                        }
+                        _ => None,
+                    };
+                    if let Some(w) = word {
+                        self.sel = Some(w);
+                        self.word_drag = Some(w);
+                    } else {
+                        self.sel = Some(match (shift, self.sel) {
+                            (true, Some(s)) => DocRange::new(s.anchor, p),
+                            _ => DocRange::caret(p),
+                        });
+                    }
                     self.goal_x = None;
                 }
                 None => {}
@@ -132,10 +180,26 @@ impl Preview {
                 (Some(f), Some((_, Hit::Cell { block, row, col }))) if self.cell_drag && f.block.0 == block => {
                     page_table::drag_to(session, ed, f.block, (row, col));
                 }
+                (_, Some((d, hit))) if self.moving.is_some() => {
+                    let at = match hit {
+                        Hit::Text { block, .. } | Hit::Cell { block, .. } | Hit::Block { block } => BlockId(block),
+                    };
+                    let (y, r) = (resp.interact_pointer_pos().map_or(0.0, |p| p.y), rects[d]);
+                    if let Some(m) = self.moving.as_mut() {
+                        m.at = Some(at);
+                        m.line = Some((y, r.left(), r.right()));
+                    }
+                }
                 (_, Some((_, hit))) if self.drop.is_some() => {
                     let at = self.pos_of(session, hit);
                     if let Some(d) = self.drop.as_mut() {
                         d.at = Some(at);
+                    }
+                }
+                (_, Some((_, hit))) if !self.cell_drag && self.word_drag.is_some() => {
+                    let to = self.pos_of(session, hit);
+                    if let Some(first) = self.word_drag {
+                        self.sel = Some(page_words::extend_by_word(session, first, to));
                     }
                 }
                 (_, Some((_, hit))) if !self.cell_drag => {
@@ -159,7 +223,7 @@ impl Preview {
                     self.leave_cells(ed, &mut ops);
                     resp.request_focus();
                     let count = if resp.triple_clicked() { 3 } else if resp.double_clicked() { 2 } else { 1 };
-                    self.click(session, ed, hit, shift, count);
+                    self.click(session, ed, hit, shift, count, ui.input(|i| i.time));
                 }
             }
         }
@@ -169,14 +233,32 @@ impl Preview {
             && !self.sel.is_some_and(|s| page_drop::contains(&session.doc, s, self.pos_of(session, hit)))
         {
             self.leave_cells(ed, &mut ops);
-            self.click(session, ed, hit, false, 1);
+            self.click(session, ed, hit, false, 1, ui.input(|i| i.time));
         }
         self.context_menu(resp);
         if resp.has_focus() {
+            let typed = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. } | egui::Event::Text(_))));
             if self.cells.is_some() {
                 self.cell_keys(ui, session, ed, &mut ops);
+                self.reveal_cell |= typed;
             } else if let Some(sel) = self.sel {
                 self.keys(ui, session, sel, full);
+                // Up or Down onto a table: its cells take the keys, starting at the top or bottom row.
+                if self.goal_x.is_some()
+                    && let Some(s) = self.sel
+                    && let Some(b) = page_objects::selected_block(&session.doc, s)
+                    && session.table_of_block(b).is_some()
+                {
+                    let down = ui.input(|i| i.key_pressed(egui::Key::ArrowDown) || i.key_pressed(egui::Key::PageDown));
+                    self.cells = page_table::enter(session, ed, b, down, 0);
+                    self.sel = None;
+                    self.goal_x = None;
+                    self.reveal_cell = true;
+                }
+                // The caret follows the keys.
+                if typed && let Some(s) = self.sel {
+                    self.reveal = Some((s.focus, None));
+                }
             }
         }
         page_table::run(session, ops);
@@ -274,7 +356,7 @@ impl Preview {
     }
 
     /// A click on the page; `count` 2 selects the word, 3 the paragraph.
-    fn click(&mut self, session: &mut Session, ed: &mut EditorState, hit: Hit, shift: bool, count: u8) {
+    fn click(&mut self, session: &mut Session, ed: &mut EditorState, hit: Hit, shift: bool, count: u8, now: f64) {
         session.end_typing();
         self.goal_x = None;
         if shift && let Some(s) = self.sel {
@@ -286,6 +368,7 @@ impl Preview {
                 let block = BlockId(block);
                 let at = DocPos::new(block, offset);
                 self.sel = Some(DocRange::caret(at));
+                self.last_click = Some((now, at, count));
                 let more = match count {
                     3.. => page_words::select_block(session, at),
                     2 => page_words::select_word(session, at),
@@ -301,7 +384,8 @@ impl Preview {
                 }
             }
             Hit::Cell { block, .. } | Hit::Block { block } => {
-                self.sel = None;
+                // A chart, page break or table clicked: it is selected as a whole.
+                self.sel = Some(page_objects::whole(BlockId(block)));
                 self.last_jump = Some(BlockId(block));
                 go_to_block(session, ed, BlockId(block));
             }
@@ -321,22 +405,42 @@ impl Preview {
             return;
         }
         let mut goal = self.goal_x;
+        let view_pt = self.view_pt.max(200.0);
         let mut keep_goal = false;
         // Up and down through the full layout: the window only covers pages near the last edit.
         let mut vertical = |p: DocPos, probe: Probe| -> Option<DocPos> {
-            let up = match probe {
+            let (up, page) = match probe {
                 Probe::LineStart | Probe::LineEnd => {
                     return full.line_edge(p.block.0, p.offset, probe == Probe::LineEnd).map(|o| DocPos::new(p.block, o));
                 }
-                Probe::Up => true,
-                Probe::Down => false,
+                Probe::Up => (true, false),
+                Probe::Down => (false, false),
+                Probe::PageUp => (true, true),
+                Probe::PageDown => (false, true),
             };
             let b = full.caret(p.block.0, p.offset)?;
             let x = *goal.get_or_insert(b.x);
-            match full.vertical(p.block.0, p.offset, up, x)? {
-                Hit::Text { block, offset } => Some(DocPos::new(BlockId(block), offset)),
-                Hit::Cell { block, .. } | Hit::Block { block } => Some(DocPos::new(BlockId(block), usize::from(!up))),
+            // A page key goes line by line until about a screenful is covered, or something that is not text.
+            let (mut at, mut last) = (p, None);
+            let (start_page, start_y) = (b.page, b.top);
+            for _ in 0..if page { 120 } else { 1 } {
+                let next = match full.vertical(at.block.0, at.offset, up, x) {
+                    Some(Hit::Text { block, offset }) => DocPos::new(BlockId(block), offset),
+                    Some(Hit::Cell { block, .. } | Hit::Block { block }) => return Some(DocPos::new(BlockId(block), usize::from(!up))),
+                    None => break,
+                };
+                last = Some(next);
+                at = next;
+                if !page {
+                    break;
+                }
+                let Some(c) = full.caret(next.block.0, next.offset) else { break };
+                let pages = c.page.abs_diff(start_page) as f32;
+                if pages * 800.0 + (c.top - start_y).abs() >= view_pt {
+                    break;
+                }
             }
+            last
         };
         self.sel = page_input::apply(ui, session, &mut self.board, sel, inputs, &mut vertical, &mut keep_goal, &mut self.pending, &mut self.preedit);
         self.goal_x = if keep_goal { goal } else { None };
@@ -353,11 +457,8 @@ fn nearest_page(rects: &[Rect], pos: egui::Pos2) -> Option<(usize, Rect)> {
 }
 
 fn dist(r: &Rect, p: egui::Pos2) -> f32 {
-    if p.y < r.top() {
-        r.top() - p.y
-    } else if p.y > r.bottom() {
-        p.y - r.bottom()
-    } else {
-        0.0
-    }
+    // Pages side by side (two-page view) differ in x; one above the other in y.
+    let dy = if p.y < r.top() { r.top() - p.y } else if p.y > r.bottom() { p.y - r.bottom() } else { 0.0 };
+    let dx = if p.x < r.left() { r.left() - p.x } else if p.x > r.right() { p.x - r.right() } else { 0.0 };
+    dy.hypot(dx)
 }

@@ -74,6 +74,8 @@ struct Items {
     /// Pictures and shapes: (x0, y0, x1, y1, span).
     boxes: Vec<(f64, f64, f64, f64, Span)>,
     marks: Vec<RowMark>,
+    /// Page break marks: (block, y) where the break ends the page.
+    breaks: Vec<(u64, f64)>,
 }
 
 fn num(v: &Value) -> Option<f64> {
@@ -109,6 +111,15 @@ fn row_mark(value: &Value, x: f64, y: f64) -> Option<RowMark> {
         ids: list("ids").into_iter().map(|v| v as u64).collect(),
         inset: (one("ix"), one("iy")),
     })
+}
+
+/// The block of a `metadata((ledger: "break", b: ...))` mark put before a page break (P8-S8).
+fn break_mark(value: &Value) -> Option<u64> {
+    let Value::Dict(d) = value else { return None };
+    match d.get("ledger").ok()? {
+        Value::Str(s) if s.as_str() == "break" => num(d.get("b").ok()?).map(|b| b as u64),
+        _ => None,
+    }
 }
 
 fn collect(frame: &Frame, ts: Transform, out: &mut Items) {
@@ -149,6 +160,8 @@ fn collect(frame: &Frame, ts: Transform, out: &mut Items) {
                     let p = Point::zero().transform(ts);
                     if let Some(mark) = row_mark(&m.value, p.x.to_pt(), p.y.to_pt()) {
                         out.marks.push(mark);
+                    } else if let Some(block) = break_mark(&m.value) {
+                        out.breaks.push((block, p.y.to_pt()));
                     }
                 }
             }
@@ -158,7 +171,7 @@ fn collect(frame: &Frame, ts: Transform, out: &mut Items) {
 }
 
 fn items(frame: &Frame) -> Items {
-    let mut out = Items { glyphs: vec![], boxes: vec![], marks: vec![] };
+    let mut out = Items { glyphs: vec![], boxes: vec![], marks: vec![], breaks: vec![] };
     collect(frame, Transform::identity(), &mut out);
     out
 }
@@ -443,4 +456,39 @@ pub(crate) fn tables(frame: &Frame) -> Vec<TableBox> {
         }
     }
     out
+}
+
+/// Where a chart (or other picture the prelude placed) is on a page: its
+/// block and box in points (P8-S8).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BlockBox {
+    pub block: u64,
+    pub x0: f32,
+    pub top: f32,
+    pub x1: f32,
+    pub bottom: f32,
+}
+
+/// The pictures of blocks on `frame` (charts), with the block each belongs to.
+/// `blocks` are this page's block starts, as for `hit`.
+pub(crate) fn block_boxes(files: &Files, frame: &Frame, blocks: &[(u64, f32)]) -> Vec<BlockBox> {
+    let prelude = prelude_id();
+    let block_above = |y: f64| blocks.iter().rev().find(|b| b.1 as f64 <= y + 0.5).or(blocks.first()).map(|b| b.0);
+    let mut out = Vec::new();
+    for (x0, y0, x1, y1, span) in items(frame).boxes {
+        let block = match span.id().and_then(|id| files.get(&id)) {
+            Some((_, part)) => Some(part.block),
+            None if span.id().is_none_or(|id| id == prelude) => block_above(y0.min(y1)),
+            None => None,
+        };
+        if let Some(block) = block {
+            out.push(BlockBox { block, x0: x0.min(x1) as f32, top: y0.min(y1) as f32, x1: x0.max(x1) as f32, bottom: y0.max(y1) as f32 });
+        }
+    }
+    out
+}
+
+/// The page breaks on `frame`: block and y (points) where the page ends.
+pub(crate) fn page_breaks(frame: &Frame) -> Vec<(u64, f32)> {
+    items(frame).breaks.into_iter().map(|(b, y)| (b, y as f32)).collect()
 }

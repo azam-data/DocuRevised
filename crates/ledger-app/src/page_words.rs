@@ -112,12 +112,39 @@ pub fn select_block(session: &Session, pos: DocPos) -> Option<DocRange> {
     Some(DocRange::new(DocPos::new(pos.block, 0), DocPos::new(pos.block, len)))
 }
 
+/// A drag that began on a word (`first`) reached `to`: whole words from the
+/// first one to the one under `to`, in either direction.
+pub fn extend_by_word(session: &Session, first: DocRange, to: DocPos) -> DocRange {
+    let doc = &session.doc;
+    let key = |p: DocPos| (doc.block_index(p.block).unwrap_or(usize::MAX), p.offset);
+    let (a, b) = if key(first.anchor) <= key(first.focus) { (first.anchor, first.focus) } else { (first.focus, first.anchor) };
+    let word = select_word(session, to).unwrap_or(DocRange::caret(to));
+    let (ws, we) = (word.anchor, word.focus);
+    if key(to) < key(a) { DocRange::new(b, ws) } else { DocRange::new(a, we) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn c(s: &str) -> Vec<char> {
         s.chars().collect()
+    }
+
+    #[test]
+    fn a_drag_from_a_word_grows_by_whole_words_both_ways() {
+        let s = {
+            let mut doc = ledger_model::Document::new("t");
+            let id = doc.ids.block();
+            doc.blocks.push(ledger_model::Block { id, kind: ledger_model::BlockKind::Paragraph { para: ledger_model::Paragraph::plain("one two three four") } });
+            Session::with_document(doc)
+        };
+        let b = s.doc.blocks[0].id;
+        let p = |o| DocPos::new(b, o);
+        let first = DocRange::new(p(4), p(7)); // "two"
+        assert_eq!(extend_by_word(&s, first, p(14)), DocRange::new(p(4), p(18)), "to the end of the word under the pointer");
+        assert_eq!(extend_by_word(&s, first, p(1)), DocRange::new(p(7), p(0)), "backwards: from the word's end to the start of the earlier word");
+        assert_eq!(extend_by_word(&s, first, p(5)), DocRange::new(p(4), p(7)));
     }
 
     #[test]

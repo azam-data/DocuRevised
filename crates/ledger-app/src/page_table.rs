@@ -67,7 +67,7 @@ fn index(t: &Table, row: RowId, col: ColId) -> Option<(usize, usize)> {
 /// The screen rectangle of rows `rows` and columns `cols` (display positions)
 /// of table `t` in the box `tb` on a page drawn at `page` with `scale`
 /// pixels per point. `None` if none of those rows are on this page.
-fn rect_of(t: &Table, tb: &TableBox, page: Rect, scale: f32, rows: (usize, usize), cols: (usize, usize)) -> Option<Rect> {
+pub(crate) fn rect_of(t: &Table, tb: &TableBox, page: Rect, scale: f32, rows: (usize, usize), cols: (usize, usize)) -> Option<Rect> {
     let x0 = tb.cols.get(cols.0)?.x0;
     let x1 = tb.cols.get(cols.1)?.x1;
     let mut out: Option<(f32, f32)> = None;
