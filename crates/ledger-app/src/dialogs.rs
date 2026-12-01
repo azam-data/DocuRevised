@@ -18,6 +18,8 @@ pub(crate) enum Dialog {
     Chart(crate::chart_dialog::ChartDraft),
     /// Recovery files found at start-up, newest first.
     Recovery(Vec<crate::recovery::Found>),
+    /// A file that is damaged, with a readable backup: offer to open the backup.
+    OpenBackup(std::path::PathBuf),
 }
 
 impl Dialog {
@@ -158,6 +160,36 @@ impl LedgerApp {
                     self.recovery_choice(found, choice);
                     if rest || choice != crate::recovery_dialog::Choice::Discard {
                         self.dialog = None;
+                    }
+                    return;
+                }
+            }
+            Dialog::OpenBackup(path) => {
+                let path = path.clone();
+                let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                let age = std::fs::metadata(crate::session::backup_of(&path))
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| t.elapsed().ok())
+                    .map(|d| crate::recovery::ago(d.as_secs()));
+                let mut open = false;
+                crate::modal::show(ctx, "open_backup", "This file is damaged", |ui| {
+                    ui.label(format!("{name} cannot be read."));
+                    match &age {
+                        Some(a) => ui.label(format!("A backup of the previous version was saved {a}.")),
+                        None => ui.label("A backup of the previous version exists."),
+                    };
+                    ui.horizontal(|ui| {
+                        open = ui.button("Open backup").clicked();
+                        if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                            close = true;
+                        }
+                    });
+                });
+                if open {
+                    self.dialog = None;
+                    if let Err(e) = self.session.open_backup(&path) {
+                        self.session.notice = Some(crate::session::Notice::Error(format!("Could not open the backup: {e}")));
                     }
                     return;
                 }

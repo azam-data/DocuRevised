@@ -43,25 +43,25 @@ fn save_needs_a_name_first_then_saves_in_place() {
 }
 
 #[test]
-fn a_newer_file_opens_read_only_and_save_asks_for_a_new_name() {
+fn a_newer_file_opens_editable_and_keeps_what_it_does_not_know() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("newer.ldg");
     ledger_io::save(&sample::document(), &path).unwrap();
     bump_format_version(&path);
     let mut s = Session::default();
     s.open(&path).unwrap();
-    assert!(s.is_read_only());
-    assert!(matches!(s.notice, Some(Notice::Info(_))));
-    assert!(s.window_title().contains("(read-only)"));
-    assert_eq!(s.save().unwrap_err(), NeedsName::ReadOnly);
-    let copy = dir.path().join("copy.ldg");
-    s.save_as(&copy).unwrap();
     assert!(!s.is_read_only());
-    assert_eq!(s.path(), Some(copy.as_path()));
+    assert!(matches!(s.notice, Some(Notice::Info(_))));
+    s.apply(ledger_model::Command::SetTitle { title: "Edited".into() }).unwrap();
+    s.save().unwrap().unwrap();
+    // Still a newer-format file, now with the edit.
+    let again = ledger_io::open(&path).unwrap();
+    assert_eq!(again.doc.meta.title, "Edited");
+    assert!(again.from_newer);
 }
 
 #[test]
-fn a_damaged_file_opens_from_backup_and_is_marked_unsaved() {
+fn a_damaged_file_offers_its_backup_and_opening_it_is_marked_unsaved() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("r.ldg");
     let doc = sample::document();
@@ -69,10 +69,25 @@ fn a_damaged_file_opens_from_backup_and_is_marked_unsaved() {
     ledger_io::save(&doc, &path).unwrap();
     std::fs::write(&path, b"not a zip").unwrap();
     let mut s = Session::default();
-    s.open(&path).unwrap();
+    assert!(s.open(&path).is_err());
+    assert_eq!(s.damaged.as_deref(), Some(path.as_path()), "the app offers the backup");
+    s.open_backup(&path).unwrap();
     assert_eq!(s.doc, doc);
     assert!(s.is_dirty(), "saving will repair the damaged file");
     assert!(matches!(s.notice, Some(Notice::Error(_))));
+    assert!(s.damaged.is_none());
+    s.save().unwrap().unwrap();
+    assert!(ledger_io::open_exact(&path).is_ok());
+}
+
+#[test]
+fn a_damaged_file_without_a_backup_is_just_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("r.ldg");
+    std::fs::write(&path, b"not a zip").unwrap();
+    let mut s = Session::default();
+    assert!(s.open(&path).is_err());
+    assert!(s.damaged.is_none());
 }
 
 #[test]

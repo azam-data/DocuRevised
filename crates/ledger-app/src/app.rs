@@ -208,6 +208,11 @@ impl LedgerApp {
             .frame(egui::Frame::new().fill(doc_view::CANVAS))
             .show(ui, |ui| doc_view::show(ui, &mut self.session, &mut self.editor));
 
+        if self.dialog.is_none()
+            && let Some(damaged) = self.session.damaged.take()
+        {
+            self.dialog = Some(Dialog::OpenBackup(damaged));
+        }
         self.dialogs(&ctx);
         if let Some(auto) = &mut self.autosave {
             auto.tick(&ctx, &self.session);

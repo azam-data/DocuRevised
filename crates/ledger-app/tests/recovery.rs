@@ -161,3 +161,24 @@ fn keep_both_opens_a_new_document_and_leaves_the_file_alone() {
     assert_eq!(app.session.path(), None);
     assert_eq!(first_text(&ledger_io::open(&on_disk).unwrap().doc), "on disk");
 }
+
+#[test]
+fn a_damaged_file_offers_open_backup_in_a_dialog() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("report.ldg");
+    let doc = doc_with("good copy");
+    ledger_io::save(&doc, &path).unwrap();
+    ledger_io::save(&doc, &path).unwrap();
+    std::fs::write(&path, b"damaged").unwrap();
+
+    let mut session = Session::default();
+    assert!(session.open(&path).is_err());
+    let app = LedgerApp::new(session, Box::new(NoPicker));
+    let mut h = Harness::builder().with_size([1000.0, 800.0]).build_ui_state(|ui, app: &mut LedgerApp| app.show(ui), app);
+    h.run();
+    h.get_by_label("This file is damaged");
+    h.get_by_label("Open backup").click();
+    h.run();
+    assert_eq!(first_text(&h.state().session.doc), "good copy");
+    assert!(h.state().session.is_dirty());
+}
