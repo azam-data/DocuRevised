@@ -249,7 +249,7 @@ pub fn paste(doc: &Document, ids: &mut IdGen, at: DocPos, frag: &Fragment) -> Op
             match (first, rest.split_last()) {
                 (Piece::Text { para, .. }, None) => {
                     let (all, n) = join(head, para, &tail);
-                    ins.cmds.push(Command::SetBlock { id: host.id, kind: with_para(&host.kind, Paragraph { runs: runs(&all), align: p.align }) });
+                    ins.cmds.push(Command::SetBlock { id: host.id, kind: with_para(&host.kind, Paragraph { runs: runs(&all), ..p.clone() }) });
                     caret = DocPos::new(host.id, n);
                 }
                 (first, _) => {
@@ -261,7 +261,7 @@ pub fn paste(doc: &Document, ids: &mut IdGen, at: DocPos, frag: &Fragment) -> Op
                     } else {
                         &frag.pieces
                     };
-                    ins.cmds.push(Command::SetBlock { id: host.id, kind: with_para(&host.kind, Paragraph { runs: runs(&start), align: p.align }) });
+                    ins.cmds.push(Command::SetBlock { id: host.id, kind: with_para(&host.kind, Paragraph { runs: runs(&start), ..p.clone() }) });
                     let (tail_piece, middle) = rest_all.split_last()?;
                     for m in middle {
                         ins.piece(m);
@@ -270,15 +270,15 @@ pub fn paste(doc: &Document, ids: &mut IdGen, at: DocPos, frag: &Fragment) -> Op
                         Piece::Text { heading, para } => {
                             let (all, n) = join(Vec::new(), para, &tail);
                             let kind = match heading {
-                                Some(l) => BlockKind::Heading { level: *l, para: Paragraph { runs: runs(&all), align: para.align } },
-                                None => BlockKind::Paragraph { para: Paragraph { runs: runs(&all), align: para.align } },
+                                Some(l) => BlockKind::Heading { level: *l, para: Paragraph { runs: runs(&all), ..para.clone() } },
+                                None => BlockKind::Paragraph { para: Paragraph { runs: runs(&all), ..para.clone() } },
                             };
                             caret = DocPos::new(ins.push(kind), n);
                         }
                         other => {
                             let (id, n) = ins.piece(other);
                             if !tail.is_empty() {
-                                ins.push(BlockKind::Paragraph { para: Paragraph { runs: runs(&tail), align: p.align } });
+                                ins.push(BlockKind::Paragraph { para: Paragraph { runs: runs(&tail), ..p.clone() } });
                             }
                             caret = DocPos::new(id, n);
                         }

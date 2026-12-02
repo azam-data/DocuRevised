@@ -21,8 +21,11 @@ fn fontdb() -> Arc<resvg::usvg::fontdb::Database> {
         for data in typst_assets::fonts() {
             db.load_font_data(data.to_vec());
         }
+        for data in ledger_layout::fonts::SANS {
+            db.load_font_data(data.to_vec());
+        }
         db.set_serif_family("Libertinus Serif");
-        db.set_sans_serif_family("Libertinus Serif");
+        db.set_sans_serif_family("Source Sans 3");
         Arc::new(db)
     })
     .clone()

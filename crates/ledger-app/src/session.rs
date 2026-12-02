@@ -13,6 +13,7 @@ use crate::rich::{StyleProp, StyledText, diff};
 
 mod files;
 mod ranges;
+mod styles;
 
 /// See [`Session::save_hook`].
 pub type SaveHook = Box<dyn FnMut(ledger_io::Stage, &Path) -> std::io::Result<()>>;
@@ -113,6 +114,8 @@ pub struct TextBlock {
     pub text: StyledText,
     pub align: Alignment,
     pub kind: BlockType,
+    /// The paragraph style's name (P9-S1); `None` is Normal.
+    pub style: Option<String>,
 }
 
 impl TextBlock {
@@ -122,11 +125,11 @@ impl TextBlock {
             BlockKind::Heading { level, para } => (para, BlockType::Heading(*level)),
             _ => return None,
         };
-        Some(Self { text: StyledText::from_runs(&para.runs), align: para.align, kind })
+        Some(Self { text: StyledText::from_runs(&para.runs), align: para.align, kind, style: para.style.clone() })
     }
 
     pub fn to_kind(&self) -> BlockKind {
-        let para = Paragraph { runs: self.text.to_runs(), align: self.align };
+        let para = Paragraph { runs: self.text.to_runs(), align: self.align, style: self.style.clone() };
         match self.kind {
             BlockType::Paragraph => BlockKind::Paragraph { para },
             BlockType::Heading(level) => BlockKind::Heading { level, para },
@@ -140,7 +143,12 @@ impl TextBlock {
             BlockType::Heading(_) if text.is_empty() => BlockType::Paragraph,
             k => k,
         };
-        Self { text, align: self.align, kind }
+        // Title and Subtitle are followed by Normal text, like a heading.
+        let style = match self.style.as_deref() {
+            Some("Title" | "Subtitle") if text.is_empty() => None,
+            _ => self.style.clone(),
+        };
+        Self { text, align: self.align, kind, style }
     }
 }
 

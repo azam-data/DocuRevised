@@ -205,3 +205,19 @@ fn dragging_selects_and_shift_click_extends() {
     assert!(sel.focus.offset > 5 && sel.focus.offset < FIRST.len());
 }
 
+
+/// P9-S1: Shift+Enter breaks the line inside the paragraph; Ctrl+Shift+Space is a non-breaking space.
+#[test]
+fn shift_enter_is_a_line_break_and_ctrl_shift_space_a_non_breaking_space() {
+    let mut h = harness();
+    let b0 = block(&h, 0);
+    let n = h.state().session.doc.blocks.len();
+    focus_at(&mut h, DocRange::caret(DocPos::new(b0, 9)));
+    key(&mut h, egui::Key::Enter, true);
+    let modifiers = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+    h.event(egui::Event::Key { key: egui::Key::Space, physical_key: None, pressed: true, repeat: false, modifiers });
+    h.step();
+    assert_eq!(h.state().session.doc.blocks.len(), n, "still one paragraph");
+    assert_eq!(text(&h, 0), FIRST.replacen("Liquidity", "Liquidity\u{2028}\u{a0}", 1));
+    settle(&mut h);
+}

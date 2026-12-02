@@ -54,6 +54,7 @@ A file with `format_version` above this build's but `minimum_reader_version` not
 | `page.running` | `{header, footer, page_numbers, first_page_different}` | all optional, default empty or false; header and footer are text | 1, added P4-S3 (optional) |
 | `blocks` | array of block | in document order | 1 |
 | `ids.next` | number | the next unused id | 1 |
+| `styles` | `{paragraph, character}` | named styles; omitted while they are the built-in ones (P9-S1, optional) | 3 |
 
 ### Block
 
@@ -68,12 +69,16 @@ Common: `id` (number). The rest depends on `type`:
 | `columns` | `left`, `right`: chart id or `null` (two charts side by side) | 3 (P5-S2) |
 | `page_break` | none | 1 |
 
-`para`: `{runs, align}`. `align`: `"left"` (default), `"center"`, `"right"`, `"justify"`. A run has `type`:
+`para`: `{runs, align, style}`. `style` (P9-S1, optional): a paragraph style name such as `"Title"`; omitted for Normal; headings ignore it. `align`: `"left"` (default), `"center"`, `"right"`, `"justify"`. A run has `type`:
 
 | `type` | Fields |
 | --- | --- |
-| `text` | `text`; optional `bold`, `italic`, `underline` (bool, omitted when false) |
+| `text` | `text`; optional `bold`, `italic`, `underline` (bool, omitted when false); optional `char_style`: `"Strong"` or `"Emphasis"` (P9-S1). U+2028 in `text` is a soft line break (Shift+Enter) |
 | `field` | `table`, `row`, `col`: a live value from a cell (added P3-S4) |
+
+### `styles`
+
+`paragraph`: style name -> `{font, size_pt, color, bold, italic, space_before_pt, space_after_pt, indent_mm, first_line_mm, keep_with_next, align}`; `font` is `"serif"` (Libertinus Serif) or `"sans"` (Source Sans 3), `color` six hex digits, `align` optional. `character`: `"Strong"` or `"Emphasis"` -> `{bold, italic, color}` (`color` optional).
 
 ## `tables/<id>.json`
 

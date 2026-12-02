@@ -12,6 +12,7 @@ pub mod formula;
 mod ids;
 mod range;
 pub mod restructure;
+mod styles;
 mod table;
 
 pub use chart::{ChartKind, ChartRange, ChartSpec, LegendPos, LimitLine};
@@ -23,6 +24,9 @@ pub use document::{
 pub use fragment::{Fragment, Piece, copy_range, paste};
 pub use ids::{BlockId, ChartId, ColId, IdGen, RowId, TableId};
 pub use range::{DocPos, DocRange, StyleProp, align_range, block_len, clamp, delete_range, end_of, style_range, text_in};
+pub use styles::{
+    CharStyle, CharStyleName, FontFamily, NORMAL, PARA_STYLES, ParaStyle, Rgb, StyleSheet, heading_level, style_slug,
+};
 pub use table::{Borders, Cell, CellInput, Column, HAlign, Merge, Shading, Table, TableKind, TableStyle};
 
 pub mod sample;

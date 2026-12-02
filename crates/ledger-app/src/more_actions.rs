@@ -1,0 +1,72 @@
+//! Commands added from Phase 9 on. `app.rs` is over its size limit, so new
+//! commands live here as one `Action::More` variant: the registry, the ribbon
+//! and search treat them like any other action.
+
+use eframe::egui;
+use ledger_model::{PARA_STYLES, StyleProp};
+
+use crate::app::LedgerApp;
+use crate::commands::State;
+use crate::dialogs::Dialog;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum More {
+    /// Character styles (P9-S1).
+    Strong,
+    Emphasis,
+    /// Paragraph style `PARA_STYLES[i]` on the current paragraph.
+    Style(u8),
+    /// Format > Styles: change how a style looks.
+    Styles,
+}
+
+impl More {
+    pub fn enabled(self, s: &State) -> bool {
+        match self {
+            More::Strong | More::Emphasis | More::Style(_) => s.in_text,
+            More::Styles => s.writable,
+        }
+    }
+
+    /// The style property a character-style command toggles.
+    pub fn style_prop(self) -> Option<StyleProp> {
+        match self {
+            More::Strong => Some(StyleProp::Strong),
+            More::Emphasis => Some(StyleProp::Emphasis),
+            _ => None,
+        }
+    }
+}
+
+impl LedgerApp {
+    pub(crate) fn more(&mut self, _ctx: &egui::Context, m: More) {
+        if self.session.is_read_only() {
+            return;
+        }
+        match m {
+            More::Strong | More::Emphasis => self.toggle_char_style(m),
+            More::Style(i) => {
+                let Some(cur) = self.editor.current else { return };
+                if let Some(name) = PARA_STYLES.get(i as usize) {
+                    self.session.set_para_style(cur.block(), name);
+                }
+                self.editor.focus = Some(cur);
+            }
+            More::Styles => {
+                let current = self.editor.current.and_then(|c| self.session.para_style(c.block()));
+                self.dialog = Some(Dialog::Styles(crate::styles_ui::StylesDraft::new(&self.session.doc.styles, current)));
+            }
+        }
+    }
+
+    /// Strong or Emphasis on the block column's selection (the page takes them in `page_action`).
+    fn toggle_char_style(&mut self, m: More) {
+        let (Some(prop), Some(cur)) = (m.style_prop(), self.editor.current) else { return };
+        if let crate::session::Caret::Text { block, start, end } = cur
+            && start != end
+        {
+            self.session.toggle_style(block, start.min(end), start.max(end), prop);
+        }
+        self.editor.focus = Some(cur);
+    }
+}

@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-12-02 · P9-S1 Named styles and fonts
+
+Result: a style sheet per document (Normal, Title, Subtitle, Heading 1-3, Caption, Note, Quote; Strong and Emphasis) with font (Libertinus Serif or the newly bundled Source Sans 3), size, colour, bold, italic, space before/after, indents, keep with next, alignment. Home > Styles applies a style; Format > Styles ("Styles…") changes one and every use follows (one undo step). The rules live in `main.typ` only, so a style change rebuilds no block file (it forces a full layout). Word gets real paragraph and character styles. Shift+Enter is a soft line break, Ctrl+Shift+Space a non-breaking space. Charts now use Source Sans 3.
+
+| Item | Result |
+| --- | --- |
+| Title larger, Quote indented, a changed Title grows with no block file rebuilt; sans font in the PDF (`ledger-layout/tests/styles.rs`) | pass |
+| Style set, changed to a heading, undone; sheet change undone (`tests/named_styles.rs`) | pass |
+| Word: `pStyle Title`, `rStyle Strong`, styles in `styles.xml` (`tests/named_styles.rs`) | pass |
+| Shift+Enter and Ctrl+Shift+Space on the page (`tests/page_typing.rs`) | pass |
+| Snapshots updated (style rules, chart font) | pass |
+
+Findings: Typst show-set rules on a label style the labelled block itself, so `#block[...] <s-title>` takes spacing, indent and keep-with-next. Normal has no left indent (Typst paragraphs have none; first-line indent works). Styled fonts do not show in the classic block column. `egui_kittest` panics on a missing glyph (U+2028 shows as a new line there now).
+
 ## 2026-12-01 · P8-S10 Contextual tabs, command search, KeyTips
 
 Result: Table Design and Table Layout tabs appear (in the link colour) while a table is the selection, Chart Design and Chart Format while a chart or a two-chart row is; they leave with it. The table commands moved from Layout into them (rows and columns, move, merge, alignment and width; number format, style, properties); chart properties and "side by side"/"split" went to the chart tabs. A "Search commands" box in the tab row ranks the registry by letters in order, shows the hits in place of the body, and Enter runs the first enabled one. Alt (pressed and released alone) shows KeyTips on the tabs, then a letter shows the tab's button tips (first free letter of each name); Esc goes back one level. Every registry command is reachable by Alt, tab, button.

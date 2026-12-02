@@ -34,6 +34,7 @@ impl LedgerApp {
             Action::Bold => Format::Style(StyleProp::Bold),
             Action::Italic => Format::Style(StyleProp::Italic),
             Action::Underline => Format::Style(StyleProp::Underline),
+            Action::More(m) if m.style_prop().is_some() => Format::Style(m.style_prop().unwrap_or(StyleProp::Bold)),
             Action::InsertField => match self.editor.grid.as_ref() {
                 Some(g) => Format::Field(g.cursor_cell()),
                 None => return false,

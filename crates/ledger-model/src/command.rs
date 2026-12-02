@@ -7,6 +7,7 @@ use crate::chart::ChartSpec;
 use crate::document::{Block, BlockKind, Document, PageSetup, Paragraph, Run};
 use crate::ids::{BlockId, ChartId, ColId, RowId, TableId};
 use crate::table::{Cell, CellInput, Column, Merge, Table, TableKind, TableStyle};
+use crate::styles::StyleSheet;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum CommandError {
@@ -35,6 +36,8 @@ pub enum CommandError {
 pub enum Command {
     SetTitle { title: String },
     SetPage { page: PageSetup },
+    /// Replace the document's paragraph and character styles (P9-S1).
+    SetStyles { styles: Box<StyleSheet> },
     InsertBlock { index: usize, block: Block },
     RemoveBlock { id: BlockId },
     MoveBlock { id: BlockId, to: usize },
@@ -85,6 +88,7 @@ impl Command {
         Ok(match self {
             SetTitle { title } => SetTitle { title: std::mem::replace(&mut doc.meta.title, title) },
             SetPage { page } => SetPage { page: std::mem::replace(&mut doc.page, page) },
+            SetStyles { styles } => SetStyles { styles: Box::new(std::mem::replace(&mut doc.styles, *styles)) },
             InsertBlock { index, block } => {
                 if matches!(block.kind, BlockKind::Table { .. }) {
                     return Err(CommandError::TableBlock);

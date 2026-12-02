@@ -154,6 +154,27 @@
 )
 
 #set page(paper: "us-letter", flipped: true, margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 12.5mm))
+// Styles (P9-S1)
+#set text(font: "Libertinus Serif", size: 11pt, weight: "regular", style: "normal", fill: rgb("#000000"))
+#set par(spacing: 13.2pt, first-line-indent: 0mm)
+#show <s-title>: set text(font: "Libertinus Serif", size: 22pt, weight: "regular", style: "normal", fill: rgb("#000000"))
+#show <s-title>: set block(above: 0pt, below: 4pt, sticky: true)
+#show <s-subtitle>: set text(font: "Libertinus Serif", size: 14pt, weight: "regular", style: "normal", fill: rgb("#595959"))
+#show <s-subtitle>: set block(above: 0pt, below: 12pt, sticky: true)
+#show heading.where(level: 1): set text(font: "Libertinus Serif", size: 16pt, weight: "bold", style: "normal", fill: rgb("#000000"))
+#show heading.where(level: 1): set block(above: 20.6pt, below: 8.6pt, sticky: true)
+#show heading.where(level: 2): set text(font: "Libertinus Serif", size: 13pt, weight: "bold", style: "normal", fill: rgb("#000000"))
+#show heading.where(level: 2): set block(above: 15.6pt, below: 8.1pt, sticky: true)
+#show heading.where(level: 3): set text(font: "Libertinus Serif", size: 11.5pt, weight: "bold", style: "normal", fill: rgb("#000000"))
+#show heading.where(level: 3): set block(above: 16.6pt, below: 8.6pt, sticky: true)
+#show <s-caption>: set text(font: "Libertinus Serif", size: 9.5pt, weight: "regular", style: "italic", fill: rgb("#000000"))
+#show <s-caption>: set block(above: 3pt, below: 9pt, sticky: false)
+#show <s-note>: set text(font: "Libertinus Serif", size: 9pt, weight: "regular", style: "normal", fill: rgb("#404040"))
+#show <s-note>: set block(above: 0pt, below: 13.2pt, sticky: false)
+#show <s-quote>: set text(font: "Libertinus Serif", size: 11pt, weight: "regular", style: "italic", fill: rgb("#000000"))
+#show <s-quote>: set block(above: 0pt, below: 13.2pt, sticky: false, inset: (left: 10mm))
+#show strong: it => text(weight: "bold")[#it.body]
+#show emph: it => text(style: "italic")[#it.body]
 
 #align(center, heading(level: 1)[#"Title with *stars* and #hash"]) <b10>
 
@@ -165,6 +186,8 @@
 
 #par[#box()] <b14>
 
+#block[#align(center, par[#"Quarterly"#linebreak()#"review "#strong[#"strong"]#emph[#" emphasis"]]) <b15>] <s-title>
+
 #ledger-table(
   widths: (2, auto, auto,),
   header: 2,
@@ -172,7 +195,7 @@
   borders: "outline",
   shading: "none",
   unit: "in \"USD\"",
-  key: 15,
+  key: 16,
   row-ids: (2, 3, 4, 5, 6,),
   col-ids: (7, 8, 9,),
   (
@@ -182,10 +205,10 @@
     (("Half", "l"), ("617,283.95", "r"), ("", "l"),),
     (("Broken", "l"), ("#DIV/0!", "r", 1, true), ("", "l"),),
   ),
-) <b15>
+) <b16>
 
-#metadata((ledger: "break", b: 16))#pagebreak()
+#metadata((ledger: "break", b: 17))#pagebreak()
 
-#ledger-chart("<svg xmlns='http://www.w3.org/2000/svg' width='480pt' height='270pt' viewBox='0 0 480 270' font-family='Libertinus Serif'><rect x='0.5' y='0.5' width='479' height='269' fill='#f8f8f8' stroke='#cccccc'/><text x='240' y='139' font-size='11' text-anchor='middle' fill='#666666'>Chart missing</text></svg>", "missing") <b17>
+#ledger-chart("<svg xmlns='http://www.w3.org/2000/svg' width='480pt' height='270pt' viewBox='0 0 480 270' font-family='Source Sans 3'><rect x='0.5' y='0.5' width='479' height='269' fill='#f8f8f8' stroke='#cccccc'/><text x='240' y='139' font-size='11' text-anchor='middle' fill='#666666'>Chart missing</text></svg>", "missing") <b18>
 
 // table 404 is missing or empty

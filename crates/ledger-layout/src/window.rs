@@ -12,7 +12,6 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
-use ledger_model::PageSetup;
 
 use crate::compile::Layout;
 use crate::source::{DocSource, Part};
@@ -42,7 +41,7 @@ const AFTER: usize = 2;
 /// `at`: lay out around this block although nothing changed (warming Typst's
 /// cache where the caret was put, so the first keystroke there is fast).
 pub(crate) fn plan(prev: &Layout, src: &DocSource, at: Option<u64>) -> Option<Plan> {
-    if prev.first_page != 0 || prev.page != src.page {
+    if prev.first_page != 0 || prev.page != src.page || prev.styles != src.styles {
         return None;
     }
     let same = |a: &Arc<Part>, b: &Arc<Part>| Arc::ptr_eq(a, b) || a == b;
@@ -74,10 +73,11 @@ pub(crate) fn plan(prev: &Layout, src: &DocSource, at: Option<u64>) -> Option<Pl
 
 /// `main.typ` of a window: page numbers continue from `first_page`, "of y" is
 /// the last full layout's count.
-pub(crate) fn main_source(page: &PageSetup, total: usize, first_page: usize, spacer: Option<f64>, parts: &[Arc<Part>]) -> String {
+pub(crate) fn main_source(src: &DocSource, total: usize, first_page: usize, spacer: Option<f64>, parts: &[Arc<Part>]) -> String {
     let mut out = String::from(PRELUDE);
     out.push('\n');
-    out.push_str(&page_setup_with(page, Some(total)));
+    out.push_str(&page_setup_with(&src.page, Some(total)));
+    out.push_str(&src.styles);
     let _ = writeln!(out, "#counter(page).update({})", first_page + 1);
     if let Some(s) = spacer {
         let _ = writeln!(out, "#v({:.3}pt)", s.max(0.0));

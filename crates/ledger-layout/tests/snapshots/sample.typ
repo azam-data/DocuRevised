@@ -154,6 +154,27 @@
 )
 
 #set page(paper: "a4", flipped: false, margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm))
+// Styles (P9-S1)
+#set text(font: "Libertinus Serif", size: 11pt, weight: "regular", style: "normal", fill: rgb("#000000"))
+#set par(spacing: 13.2pt, first-line-indent: 0mm)
+#show <s-title>: set text(font: "Libertinus Serif", size: 22pt, weight: "regular", style: "normal", fill: rgb("#000000"))
+#show <s-title>: set block(above: 0pt, below: 4pt, sticky: true)
+#show <s-subtitle>: set text(font: "Libertinus Serif", size: 14pt, weight: "regular", style: "normal", fill: rgb("#595959"))
+#show <s-subtitle>: set block(above: 0pt, below: 12pt, sticky: true)
+#show heading.where(level: 1): set text(font: "Libertinus Serif", size: 16pt, weight: "bold", style: "normal", fill: rgb("#000000"))
+#show heading.where(level: 1): set block(above: 20.6pt, below: 8.6pt, sticky: true)
+#show heading.where(level: 2): set text(font: "Libertinus Serif", size: 13pt, weight: "bold", style: "normal", fill: rgb("#000000"))
+#show heading.where(level: 2): set block(above: 15.6pt, below: 8.1pt, sticky: true)
+#show heading.where(level: 3): set text(font: "Libertinus Serif", size: 11.5pt, weight: "bold", style: "normal", fill: rgb("#000000"))
+#show heading.where(level: 3): set block(above: 16.6pt, below: 8.6pt, sticky: true)
+#show <s-caption>: set text(font: "Libertinus Serif", size: 9.5pt, weight: "regular", style: "italic", fill: rgb("#000000"))
+#show <s-caption>: set block(above: 3pt, below: 9pt, sticky: false)
+#show <s-note>: set text(font: "Libertinus Serif", size: 9pt, weight: "regular", style: "normal", fill: rgb("#404040"))
+#show <s-note>: set block(above: 0pt, below: 13.2pt, sticky: false)
+#show <s-quote>: set text(font: "Libertinus Serif", size: 11pt, weight: "regular", style: "italic", fill: rgb("#000000"))
+#show <s-quote>: set block(above: 0pt, below: 13.2pt, sticky: false, inset: (left: 10mm))
+#show strong: it => text(weight: "bold")[#it.body]
+#show emph: it => text(style: "italic")[#it.body]
 
 #heading(level: 1)[#"Deposits"] <b1>
 
@@ -219,6 +240,6 @@
   ),
 ) <b47>
 
-#ledger-chart("<svg xmlns='http://www.w3.org/2000/svg' width='480pt' height='270pt' viewBox='0 0 480 270' font-family='Libertinus Serif'><text x='240' y='21' font-size='13' text-anchor='middle' fill='#222222' font-weight='bold'>Deposits by branch</text><rect x='217.3' y='250' width='9' height='9' fill='#3b6ea8'/><text x='231.3' y='258' font-size='9' text-anchor='start' fill='#222222'>Balance</text><line x1='77' y1='230' x2='472' y2='230' stroke='#888888' stroke-width='0.6'/><text x='73' y='233' font-size='9' text-anchor='end' fill='#666666'>0.00</text><line x1='77' y1='191.4' x2='472' y2='191.4' stroke='#dddddd' stroke-width='0.6'/><text x='73' y='194.4' font-size='9' text-anchor='end' fill='#666666'>25,00,000.00</text><line x1='77' y1='152.8' x2='472' y2='152.8' stroke='#dddddd' stroke-width='0.6'/><text x='73' y='155.8' font-size='9' text-anchor='end' fill='#666666'>50,00,000.00</text><line x1='77' y1='114.2' x2='472' y2='114.2' stroke='#dddddd' stroke-width='0.6'/><text x='73' y='117.2' font-size='9' text-anchor='end' fill='#666666'>75,00,000.00</text><line x1='77' y1='75.6' x2='472' y2='75.6' stroke='#dddddd' stroke-width='0.6'/><text x='73' y='78.6' font-size='9' text-anchor='end' fill='#666666'>1,00,00,000.00</text><line x1='77' y1='37' x2='472' y2='37' stroke='#dddddd' stroke-width='0.6'/><text x='73' y='40' font-size='9' text-anchor='end' fill='#666666'>1,25,00,000.00</text><text x='175.8' y='242' font-size='9' text-anchor='middle' fill='#222222'>Dhaka</text><text x='373.3' y='242' font-size='9' text-anchor='middle' fill='#222222'>Sylhet</text><rect x='106.6' y='39.4' width='138.3' height='190.6' fill='#3b6ea8'/><text x='175.8' y='36.4' font-size='8' text-anchor='middle' fill='#222222'>1,23,45,678.90</text><rect x='304.1' y='230' width='138.3' height='0' fill='#3b6ea8'/><text x='373.3' y='227' font-size='8' text-anchor='middle' fill='#222222'>0.100</text></svg>", "Deposits by branch") <b13>
+#ledger-chart("<svg xmlns='http://www.w3.org/2000/svg' width='480pt' height='270pt' viewBox='0 0 480 270' font-family='Source Sans 3'><text x='240' y='21' font-size='13' text-anchor='middle' fill='#222222' font-weight='bold'>Deposits by branch</text><rect x='217.3' y='250' width='9' height='9' fill='#3b6ea8'/><text x='231.3' y='258' font-size='9' text-anchor='start' fill='#222222'>Balance</text><line x1='77' y1='230' x2='472' y2='230' stroke='#888888' stroke-width='0.6'/><text x='73' y='233' font-size='9' text-anchor='end' fill='#666666'>0.00</text><line x1='77' y1='191.4' x2='472' y2='191.4' stroke='#dddddd' stroke-width='0.6'/><text x='73' y='194.4' font-size='9' text-anchor='end' fill='#666666'>25,00,000.00</text><line x1='77' y1='152.8' x2='472' y2='152.8' stroke='#dddddd' stroke-width='0.6'/><text x='73' y='155.8' font-size='9' text-anchor='end' fill='#666666'>50,00,000.00</text><line x1='77' y1='114.2' x2='472' y2='114.2' stroke='#dddddd' stroke-width='0.6'/><text x='73' y='117.2' font-size='9' text-anchor='end' fill='#666666'>75,00,000.00</text><line x1='77' y1='75.6' x2='472' y2='75.6' stroke='#dddddd' stroke-width='0.6'/><text x='73' y='78.6' font-size='9' text-anchor='end' fill='#666666'>1,00,00,000.00</text><line x1='77' y1='37' x2='472' y2='37' stroke='#dddddd' stroke-width='0.6'/><text x='73' y='40' font-size='9' text-anchor='end' fill='#666666'>1,25,00,000.00</text><text x='175.8' y='242' font-size='9' text-anchor='middle' fill='#222222'>Dhaka</text><text x='373.3' y='242' font-size='9' text-anchor='middle' fill='#222222'>Sylhet</text><rect x='106.6' y='39.4' width='138.3' height='190.6' fill='#3b6ea8'/><text x='175.8' y='36.4' font-size='8' text-anchor='middle' fill='#222222'>1,23,45,678.90</text><rect x='304.1' y='230' width='138.3' height='0' fill='#3b6ea8'/><text x='373.3' y='227' font-size='8' text-anchor='middle' fill='#222222'>0.100</text></svg>", "Deposits by branch") <b13>
 
 #metadata((ledger: "break", b: 14))#pagebreak()

@@ -1,6 +1,6 @@
 //! Chart data drawn as SVG (P5-S1). Coordinates are points: the layout scales
 //! the picture to the text width, so a 480-wide chart prints at about 1:1.
-//! Text uses Libertinus Serif, the document font; widths are estimated.
+//! Text uses Source Sans 3, the document's sans font (P9-S1); widths are estimated.
 
 use std::f64::consts::PI;
 use std::fmt::Write as _;
@@ -11,7 +11,7 @@ use ledger_numfmt::format_number;
 use crate::data::ChartData;
 use crate::scale::Axis;
 
-const FONT: &str = "Libertinus Serif";
+const FONT: &str = "Source Sans 3";
 const INK: &str = "#222222";
 const FAINT: &str = "#666666";
 const GRID: &str = "#dddddd";

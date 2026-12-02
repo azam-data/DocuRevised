@@ -16,6 +16,7 @@ pub fn str_lit(s: &str) -> String {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
+            '\u{2028}' => out.push_str("\\u{2028}"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
             c if c.is_control() => out.push_str(&format!("\\u{{{:x}}}", c as u32)),
@@ -37,7 +38,8 @@ pub(crate) fn mapped_runs(doc: &Document, calc: &Calc, runs: &[Run], map: &mut V
     for run in runs {
         match run {
             Run::Text { text, style } => {
-                for (i, line) in text.split('\n').enumerate() {
+                // `\n` (older files) and U+2028 (Shift+Enter, P9-S1) are soft line breaks.
+                for (i, line) in text.split(['\n', '\u{2028}']).enumerate() {
                     if i > 0 {
                         out.push_str("#linebreak()");
                         chars += 1;
@@ -79,7 +81,13 @@ fn styled(s: &str, style: &TextStyle) -> (String, usize) {
     }
     // The literal sits in a content block (`[#"..."]`), not as an argument: only
     // then do its glyphs keep the literal's span for the source map (P8-S2).
-    let inner = if args.is_empty() { lit.clone() } else { format!("text({})[#{lit}]", args.join(", ")) };
+    let mut inner = if args.is_empty() { lit.clone() } else { format!("text({})[#{lit}]", args.join(", ")) };
+    // Character styles are Typst's own elements, styled once in main (P9-S1).
+    match style.char_style {
+        Some(ledger_model::CharStyleName::Strong) => inner = format!("strong[#{inner}]"),
+        Some(ledger_model::CharStyleName::Emphasis) => inner = format!("emph[#{inner}]"),
+        None => {}
+    }
     let out = if style.underline { format!("#underline[#{inner}]") } else { format!("#{inner}") };
     // The literal is the last argument, so its last occurrence is the one.
     let at = out.rfind(&lit).unwrap_or(0);
