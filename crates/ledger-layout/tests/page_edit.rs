@@ -132,7 +132,7 @@ fn tricky(doc: &mut Document) -> (u64, usize) {
     ];
     let len = 14 + 4 + 3 + 1 + 14;
     let id = doc.ids.block();
-    doc.blocks.insert(1, Block { id, kind: BlockKind::Paragraph { para: Paragraph { runs, align: Alignment::Center, style: None, list: None, caption: None } } });
+    doc.blocks.insert(1, Block { id, kind: BlockKind::Paragraph { para: Paragraph { runs, align: Alignment::Center, style: None, list: None, caption: None, placeholder: None } } });
     (id.0, len)
 }
 

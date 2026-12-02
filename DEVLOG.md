@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-02 · P9-S9 Templates and find/replace
+
+Result: File > New from template offers the built-in "Monthly board memo" (memo header block To/From/Date/Subject, purpose, a live position table with a check row and inputs to clear on roll forward, a sentence quoting the total, recommendation; made-up figures) or a `.ldgt` file; File > Save as template writes one (same format as `.ldg`). Template paragraphs carry a prompt, shown greyed while empty and listed before an export. Home > Find and replace searches paragraph, heading, caption and footnote text and typed text cells, never values, numbers or formulas; Replace all is one undo step.
+
+| Item | Result |
+| --- | --- |
+| Board memo compiles to PDF, its check row is green, the field shows the total in million, 3 prompts listed until written (`tests/templates.rs`) | pass |
+| Template file round trip: new document is unsaved and keeps prompts | pass |
+| Find/replace: title, typed cell, text and footnote found; values and formulas not; match case; one undo step | pass |
+| New from template and Find and replace through the ribbon (`tests/ribbon.rs`) | pass |
+
+Findings: a match must lie inside one run of text (not across bold and plain). `FilePicker` moved from `app.rs` to `picker.rs`. Word gets an empty paragraph for an unfilled prompt.
+
 ## 2026-12-02 · P9-S8 Finance checks and display units
 
 Result: a cell marked "Check cell (must be zero)" shows green at zero and red otherwise, on screen and on the page. Table style gets a footing check: the totals row must equal the sum of the rounded numbers shown above it. Every export (PDF, Excel, Word, text) first lists failing checks, totals that do not foot, error values and blank roll-forward inputs, with Go to and Export anyway. Display unit per table (Table style) and per document (Layout > Units): absolute, thousand, million, lakh, crore; only shown numbers change, and a table with no caption of its own gets "figures in million" and the like.

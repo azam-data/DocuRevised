@@ -51,14 +51,17 @@ impl Session {
                     } else {
                         continue;
                     };
-                    out.push(Issue { table, row, col: col.id, block: Some(b.id), text });
+                    out.push(Issue { cell: Some((table, row, col.id)), block: Some(b.id), text });
                 }
             }
         }
         for i in self.roll_issues() {
-            if !out.iter().any(|o| (o.table, o.row, o.col) == (i.table, i.row, i.col)) {
+            if !out.iter().any(|o| o.cell == i.cell) {
                 out.push(i);
             }
+        }
+        for (block, prompt) in self.unfilled_prompts() {
+            out.push(Issue { cell: None, block: Some(block), text: format!("Not written yet: \"{prompt}\"") });
         }
         out
     }

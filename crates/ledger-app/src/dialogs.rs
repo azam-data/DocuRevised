@@ -33,6 +33,9 @@ pub(crate) enum Dialog {
     /// File > New period, then the issues or changes list (P9-S7).
     Roll(crate::roll_ui::RollDraft),
     List(crate::roll_ui::ListDraft),
+    /// Find and replace; New from template (P9-S9).
+    Find(crate::find_ui::FindDraft),
+    Template(crate::find_ui::TemplateDraft),
 }
 
 impl Dialog {
@@ -128,6 +131,44 @@ impl LedgerApp {
                 if apply {
                     let d = std::mem::take(draft);
                     self.apply_footnote(d);
+                }
+            }
+            Dialog::Find(draft) => {
+                let mut ask = None;
+                crate::modal::show(ctx, "find", "Find and replace", |ui| {
+                    ask = crate::find_ui::find_form(ui, draft);
+                    if ui.button("Close").clicked() {
+                        close = true;
+                    }
+                });
+                if let Some(a) = ask {
+                    let mut d = std::mem::take(draft);
+                    let go = matches!(a, crate::find_ui::FindAsk::GoTo(_));
+                    self.find_ask(&mut d, a);
+                    if go {
+                        close = true;
+                    } else {
+                        self.dialog = Some(Dialog::Find(d));
+                    }
+                }
+            }
+            Dialog::Template(draft) => {
+                let (mut apply, mut file) = (false, false);
+                let chosen = draft.chosen;
+                crate::modal::show(ctx, "template", "New from template", |ui| {
+                    crate::find_ui::template_form(ui, draft);
+                    if ui.button("From a template file…").clicked() {
+                        file = true;
+                    }
+                    ok_cancel(ui, None, &mut apply, &mut close);
+                });
+                if file {
+                    self.dialog = None;
+                    self.new_from_template_file();
+                    return;
+                }
+                if apply {
+                    self.new_from_template(chosen);
                 }
             }
             Dialog::Roll(draft) => {

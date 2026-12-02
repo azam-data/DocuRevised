@@ -248,6 +248,17 @@ pub struct Paragraph {
     /// A numbered caption (P9-S4): "Table n: " or "Figure n: " before the text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caption: Option<CaptionKind>,
+    /// A template's prompt (P9-S9), shown greyed while the paragraph is empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<String>,
+}
+
+impl Paragraph {
+    /// The prompt to show: the placeholder while there is no text.
+    pub fn prompt(&self) -> Option<&str> {
+        let empty = self.runs.iter().all(|r| matches!(r, Run::Text { text, .. } if text.is_empty()));
+        self.placeholder.as_deref().filter(|_| empty)
+    }
 }
 
 impl Paragraph {

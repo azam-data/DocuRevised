@@ -61,7 +61,7 @@ fn every_block() -> Document {
     doc.tables.insert(tid, t);
     let style = |bold, italic, underline| TextStyle { bold, italic, underline, char_style: None };
     let mut blocks = vec![
-        BlockKind::Heading { level: 1, para: Paragraph { runs: plain("Title with *stars* and #hash"), align: Alignment::Center, style: None, list: None, caption: None } },
+        BlockKind::Heading { level: 1, para: Paragraph { runs: plain("Title with *stars* and #hash"), align: Alignment::Center, style: None, list: None, caption: None, placeholder: None } },
         BlockKind::Heading { level: 3, para: Paragraph::plain("Third level") },
         BlockKind::Paragraph {
             para: Paragraph {
@@ -77,11 +77,11 @@ fn every_block() -> Document {
                 ],
                 align: Alignment::Justify,
                 style: None,
-                list: None, caption: None,
+                list: None, caption: None, placeholder: None,
             },
         },
-        BlockKind::Paragraph { para: Paragraph { runs: plain("Markup stays text: $x$ _a_ `b` <c> @d \\e \"f\" // g = h [i]\nsecond line"), align: Alignment::Right, style: None, list: None, caption: None } },
-        BlockKind::Paragraph { para: Paragraph { runs: vec![], align: Alignment::Left, style: None, list: None, caption: None } },
+        BlockKind::Paragraph { para: Paragraph { runs: plain("Markup stays text: $x$ _a_ `b` <c> @d \\e \"f\" // g = h [i]\nsecond line"), align: Alignment::Right, style: None, list: None, caption: None, placeholder: None } },
+        BlockKind::Paragraph { para: Paragraph { runs: vec![], align: Alignment::Left, style: None, list: None, caption: None, placeholder: None } },
         // P9-S1: a named paragraph style, character styles and a soft line break.
         BlockKind::Paragraph {
             para: Paragraph {
@@ -98,7 +98,7 @@ fn every_block() -> Document {
                 ],
                 align: Alignment::Center,
                 style: Some("Title".into()),
-                list: None, caption: None,
+                list: None, caption: None, placeholder: None,
             },
         },
         // P9-S2: a bullet, then a numbered list with a second level.

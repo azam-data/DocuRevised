@@ -47,6 +47,10 @@ pub enum More {
     /// Finance checks (P9-S8): mark check cells; the document's display unit.
     CheckCell,
     DocUnit(ledger_model::DisplayUnit),
+    /// Templates and find and replace (P9-S9).
+    NewFromTemplate,
+    SaveTemplate,
+    FindReplace,
 }
 
 impl More {
@@ -64,6 +68,7 @@ impl More {
             More::NewPeriod | More::RollIssues | More::Compare => s.writable,
             More::RollClear | More::CheckCell => s.in_grid,
             More::DocUnit(_) => s.writable,
+            More::NewFromTemplate | More::SaveTemplate | More::FindReplace => true,
         }
     }
 
@@ -79,6 +84,16 @@ impl More {
 
 impl LedgerApp {
     pub(crate) fn more(&mut self, _ctx: &egui::Context, m: More) {
+        match m {
+            More::NewFromTemplate if self.session.is_dirty() => {
+                self.session.notice = Some(crate::session::Notice::Error("Save or close this document first.".into()));
+                return;
+            }
+            More::NewFromTemplate => return self.dialog = Some(Dialog::Template(Default::default())),
+            More::SaveTemplate => return self.save_template(),
+            More::FindReplace => return self.dialog = Some(Dialog::Find(Default::default())),
+            _ => {}
+        }
         if self.session.is_read_only() {
             return;
         }
@@ -131,6 +146,7 @@ impl LedgerApp {
             More::Compare => self.dialog = self.compare_draft().map(Dialog::List),
             More::RollClear => self.toggle_roll_clear(),
             More::CheckCell => self.toggle_check(),
+            More::NewFromTemplate | More::SaveTemplate | More::FindReplace => {}
             More::DocUnit(u) => {
                 self.session.set_display_unit(u);
             }
