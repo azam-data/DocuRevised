@@ -71,7 +71,7 @@ fn uses_pictures(doc: &Document) -> bool {
         BlockKind::Paragraph { para } | BlockKind::Heading { para, .. } => {
             para.runs.iter().any(|r| matches!(r, ledger_model::Run::Ref { .. } | ledger_model::Run::Note { .. }))
         }
-        BlockKind::Contents { .. } => true,
+        BlockKind::Contents { .. } | BlockKind::SectionBreak { .. } => true,
         _ => false,
     })
 }

@@ -17,7 +17,7 @@ use std::sync::Arc;
 use ledger_calc::{Calc, show};
 use ledger_model::{Block, BlockKind, ChartId, ChartSpec, ColId, Document, PageSetup, RowId, Run, Table, TableId};
 
-use crate::{Ctx, PRELUDE, block_part, page_setup};
+use crate::{Ctx, PRELUDE, block_part};
 
 /// What a string literal in a block's file holds.
 #[derive(Debug, Clone, PartialEq)]
@@ -45,6 +45,8 @@ pub struct Part {
     pub block: u64,
     pub text: String,
     pub map: Vec<Piece>,
+    /// A section break's page rules (P9-S6), which `main` sets after the block.
+    pub section: Option<crate::running::Section>,
     /// The block's footnotes (P9-S5): a window compile counts on after those
     /// before it, and sets those of its first page that come before it.
     pub notes: Vec<String>,
@@ -70,6 +72,8 @@ pub struct DocSource {
     pub styles: String,
     /// Picture files (P9-S3).
     pub assets: Arc<crate::Assets>,
+    /// Title, report date and pictures for headers and footers (P9-S6).
+    pub fields: crate::running::Fields,
 }
 
 impl DocSource {
@@ -77,13 +81,23 @@ impl DocSource {
     pub fn single(&self) -> String {
         let mut out = String::from(PRELUDE);
         out.push('\n');
-        out.push_str(&page_setup(&self.page));
+        out.push_str(&crate::page_setup_full(&self.page, &self.fields, None));
         out.push_str(&self.styles);
         for p in &self.parts {
             out.push('\n');
             out.push_str(&p.text[PART_HEADER.len()..]);
+            if let Some(s) = &p.section {
+                out.push_str(&s.text(&self.fields, None));
+            }
         }
+        out.push_str(crate::running::END_MARK);
         out
+    }
+
+    /// What a window compile must find unchanged to reuse the last layout:
+    /// the rules before the first block.
+    pub(crate) fn head_key(&self) -> String {
+        format!("{}{}", crate::page_setup_full(&self.page, &self.fields, None), self.styles)
     }
 }
 
@@ -130,7 +144,7 @@ fn key(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) -> Key {
         BlockKind::Contents { contents } => {
             k.fields = ledger_model::contents::entries(doc, *contents).into_iter().map(|e| e.text).collect();
         }
-        BlockKind::PageBreak | BlockKind::Image { .. } => {}
+        BlockKind::PageBreak | BlockKind::Image { .. } | BlockKind::SectionBreak { .. } => {}
     }
     k
 }
@@ -186,7 +200,8 @@ impl SourceCache {
         let mut main = String::with_capacity(64 + doc.blocks.len() * 24);
         main.push_str(PRELUDE);
         main.push('\n');
-        main.push_str(&page_setup(&doc.page));
+        let fields = crate::running::Fields::of(doc);
+        main.push_str(&crate::page_setup_full(&doc.page, &fields, None));
         let styles = crate::styles_source(&doc.styles);
         main.push_str(&styles);
         let mut parts = Vec::with_capacity(doc.blocks.len());
@@ -205,13 +220,18 @@ impl SourceCache {
                         text: format!("{PART_HEADER}{text}"),
                         map,
                         notes: ledger_model::contents::block_notes(&block.kind),
+                        section: crate::running::section_of(&block.kind),
                     }))
                 }
             };
             main.push_str(&format!("\n#include \"{}\"\n", part.file_name()));
+            if let Some(s) = &part.section {
+                main.push_str(&s.text(&fields, None));
+            }
             self.parts.insert(block.id.0, (k, part.clone()));
             parts.push(part);
         }
-        DocSource { main, parts, page: doc.page.clone(), styles, assets: Arc::new(crate::Assets::of_media(doc)) }
+        main.push_str(crate::running::END_MARK);
+        DocSource { main, parts, page: doc.page.clone(), styles, assets: Arc::new(crate::Assets::of_media(doc)), fields }
     }
 }

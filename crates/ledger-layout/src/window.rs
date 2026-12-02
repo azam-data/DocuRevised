@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use crate::compile::Layout;
 use crate::source::{DocSource, Part};
-use crate::{PRELUDE, page_setup_with};
+use crate::{PRELUDE, page_setup_full};
 
 /// Points per millimetre.
 const PT_PER_MM: f64 = 72.0 / 25.4;
@@ -37,6 +37,10 @@ pub(crate) struct Plan {
     pub notes_before: usize,
     /// Footnotes of earlier blocks on the window's first page.
     pub page_notes: Vec<String>,
+    /// The last section break before the window (P9-S6), whose page rules hold there.
+    pub section: Option<usize>,
+    /// The page number the window's first page shows.
+    pub first_number: usize,
 }
 
 /// Pages that follow the edited page and are laid out to be sure it is complete.
@@ -45,7 +49,7 @@ const AFTER: usize = 2;
 /// `at`: lay out around this block although nothing changed (warming Typst's
 /// cache where the caret was put, so the first keystroke there is fast).
 pub(crate) fn plan(prev: &Layout, src: &DocSource, at: Option<u64>) -> Option<Plan> {
-    if prev.first_page != 0 || prev.page != src.page || prev.styles != src.styles {
+    if prev.first_page != 0 || prev.page != src.page || prev.styles != src.head_key() {
         return None;
     }
     let same = |a: &Arc<Part>, b: &Arc<Part>| Arc::ptr_eq(a, b) || a == b;
@@ -81,18 +85,32 @@ pub(crate) fn plan(prev: &Layout, src: &DocSource, at: Option<u64>) -> Option<Pl
     let to = (i + 1..src.parts.len())
         .find(|&k| pos.get(&src.parts[k].block).is_some_and(|p| p.0 > e + AFTER))
         .unwrap_or(src.parts.len());
-    Some(Plan { from, to, first_page, skip: e - first_page, spacer, first_y, notes_before, page_notes })
+    // The section the window starts in (P9-S6), and the number its first page shows.
+    let section = src.parts[..from].iter().rposition(|p| p.section.is_some());
+    let mut first_number = first_page + 1;
+    if let Some(k) = section {
+        let restart = (0..=k).rev().find_map(|j| src.parts[j].section.as_ref().and_then(|s| s.restart_at).map(|n| (j, n)));
+        if let Some((j, n)) = restart {
+            // The section's first page is the one after its break's mark.
+            let start = pos.get(&src.parts[j].block).map(|x| x.0 + 1)?;
+            first_number = (n as usize + first_page).checked_sub(start)?;
+        }
+    }
+    Some(Plan { from, to, first_page, skip: e - first_page, spacer, first_y, notes_before, page_notes, section, first_number })
 }
 
 /// `main.typ` of a window: page numbers continue from `first_page`, "of y" is
 /// the last full layout's count.
 pub(crate) fn main_source(src: &DocSource, total: usize, plan: &Plan, spacer: Option<f64>, parts: &[Arc<Part>]) -> String {
-    let first_page = plan.first_page;
     let mut out = String::from(PRELUDE);
     out.push('\n');
-    out.push_str(&page_setup_with(&src.page, Some(total)));
+    let page = match plan.section.and_then(|k| src.parts[k].section.as_ref()) {
+        Some(s) => &s.page,
+        None => &src.page,
+    };
+    out.push_str(&page_setup_full(page, &src.fields, Some(total)));
     out.push_str(&src.styles);
-    let _ = writeln!(out, "#counter(page).update({})", first_page + 1);
+    let _ = writeln!(out, "#counter(page).update({})", plan.first_number);
     if plan.notes_before > 0 {
         let _ = writeln!(out, "#counter(footnote).update({})", plan.notes_before);
     }
@@ -104,6 +122,9 @@ pub(crate) fn main_source(src: &DocSource, total: usize, plan: &Plan, spacer: Op
     }
     for p in parts {
         let _ = write!(out, "\n#include \"{}\"\n", p.file_name());
+        if let Some(s) = &p.section {
+            out.push_str(&s.text(&src.fields, Some(total)));
+        }
     }
     out
 }

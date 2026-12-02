@@ -15,6 +15,7 @@
 pub mod bench;
 mod compile;
 mod extract;
+mod running;
 pub mod fonts;
 mod hit;
 mod source;
@@ -44,37 +45,61 @@ pub fn typst_source(doc: &Document, calc: &Calc) -> String {
     let mut out = String::with_capacity(4096);
     out.push_str(PRELUDE);
     out.push('\n');
-    out.push_str(&page_setup(&doc.page));
+    let fields = running::Fields::of(doc);
+    out.push_str(&page_setup_full(&doc.page, &fields, None));
     out.push_str(&styles_source(&doc.styles));
     let ctx = Ctx::new(doc);
     for block in &doc.blocks {
         out.push('\n');
         out.push_str(&block_part(doc, calc, &ctx, block).0);
+        if let Some(rules) = running::section_rules(&block.kind, &fields, None) {
+            out.push_str(&rules);
+        }
     }
+    out.push_str(running::END_MARK);
     out
 }
 
 /// `#set page(...)` for paper, orientation and margins.
 pub fn page_setup(page: &PageSetup) -> String {
-    page_setup_with(page, None)
+    page_setup_full(page, &running::Fields::default(), None)
 }
 
-/// [`page_setup`], with "of y" in the footer fixed to `total` pages: a window
-/// compile (P8-S2) lays out a few pages and must not count only those.
-pub(crate) fn page_setup_with(page: &PageSetup, total: Option<usize>) -> String {
+/// [`page_setup`] with the document's fields for headers and footers (P9-S6),
+/// and "of y" in the footer fixed to `total` pages: a window compile (P8-S2)
+/// lays out a few pages and must not count only those.
+pub(crate) fn page_setup_full(page: &PageSetup, fields: &running::Fields, total: Option<usize>) -> String {
+    page_rules(page, fields, total, false)
+}
+
+/// The page rules; with `reset` (a section's), what the page does not set is
+/// switched off, not carried on from the section before.
+pub(crate) fn page_rules(page: &PageSetup, fields: &running::Fields, total: Option<usize>, reset: bool) -> String {
     let paper = match page.paper {
         Paper::A4 => "a4",
         Paper::Letter => "us-letter",
     };
     let m = page.margins;
+    let mut run = if page.running.is_rich() { running::rich(&page.running, fields, total) } else { running(&page.running, total) };
+    let mut mark = running::watermark(page);
+    if reset {
+        for k in ["header", "footer"] {
+            if !run.contains(&format!(", {k}: ")) {
+                run.push_str(&format!(", {k}: none"));
+            }
+        }
+        if mark.is_empty() {
+            mark = ", background: none".into();
+        }
+    }
     format!(
-        "#set page(paper: \"{paper}\", flipped: {}, margin: (top: {}, right: {}, bottom: {}, left: {}){})\n",
+        "#set page(paper: \"{paper}\", flipped: {}, margin: (top: {}, right: {}, bottom: {}, left: {}){run}{})\n",
         page.landscape,
         mm(m.top_mm),
         mm(m.right_mm),
         mm(m.bottom_mm),
         mm(m.left_mm),
-        running(&page.running, total),
+        mark,
     )
 }
 
@@ -203,6 +228,8 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) 
         BlockKind::PageBreak => format!("#metadata((ledger: \"break\", b: {}))#pagebreak()", block.id.0),
         BlockKind::Image { image } => format!("{} {label}", aligned(image.align, &image_call(doc, image)[1..])),
         BlockKind::Contents { contents } => format!("{} {label}", contents_call(doc, *contents, &mut map)),
+        // The new page rules follow in `main.typ` (P9-S6); the mark tells where the section starts.
+        BlockKind::SectionBreak { .. } => format!("#metadata((ledger: \"section\", b: {})) {label}", block.id.0),
     };
     s.push('\n');
     (s, map)

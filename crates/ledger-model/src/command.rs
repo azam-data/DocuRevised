@@ -37,6 +37,8 @@ pub enum CommandError {
 pub enum Command {
     SetTitle { title: String },
     SetPage { page: PageSetup },
+    /// The report date (P9-S6), `YYYY-MM-DD`.
+    SetReportDate { date: Option<String> },
     /// Put (`Some`) or remove (`None`) a picture file (P9-S3). Image blocks
     /// are inserted and removed separately.
     PutMedia { name: String, media: Option<Media> },
@@ -92,6 +94,7 @@ impl Command {
         Ok(match self {
             SetTitle { title } => SetTitle { title: std::mem::replace(&mut doc.meta.title, title) },
             SetPage { page } => SetPage { page: std::mem::replace(&mut doc.page, page) },
+            SetReportDate { date } => SetReportDate { date: std::mem::replace(&mut doc.meta.report_date, date) },
             PutMedia { name, media } => {
                 let old = match media {
                     Some(m) => doc.media.insert(name.clone(), m),

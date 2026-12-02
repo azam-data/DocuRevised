@@ -36,6 +36,8 @@ pub enum More {
     /// Footnotes and contents (P9-S5).
     Footnote,
     Contents(ContentsKind),
+    /// Sections (P9-S6).
+    SectionBreak,
 }
 
 impl More {
@@ -49,7 +51,7 @@ impl More {
             More::Styles => s.writable,
             More::InsertCaption => s.on_table || s.on_chart || s.on_image || s.on_columns,
             More::CrossReference | More::Footnote => s.in_text,
-            More::Contents(_) => s.writable,
+            More::Contents(_) | More::SectionBreak => s.writable,
         }
     }
 
@@ -111,6 +113,7 @@ impl LedgerApp {
             More::CrossReference => self.dialog = Some(Dialog::CrossRef(self.cross_ref_draft())),
             More::Footnote => self.dialog = self.footnote_draft().map(Dialog::Footnote),
             More::Contents(kind) => self.insert_contents(kind),
+            More::SectionBreak => self.insert_section_break(),
             More::Styles => {
                 let current = self.editor.current.and_then(|c| self.session.para_style(c.block()));
                 self.dialog = Some(Dialog::Styles(crate::styles_ui::StylesDraft::new(&self.session.doc.styles, current)));

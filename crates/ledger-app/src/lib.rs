@@ -22,6 +22,7 @@ mod docx_styles;
 pub mod more_actions;
 mod images_ui;
 mod captions_ui;
+mod page_setup_ui;
 mod styles_ui;
 mod docx_running;
 mod doc_view;

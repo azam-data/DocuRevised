@@ -258,6 +258,7 @@ pub fn all() -> Vec<Cmd> {
         cmd(More(M::InsertCaption), "Insert caption", "Cap", References, "Captions"),
         cmd(More(M::CrossReference), "Cross-reference…", "Ref", References, "Captions"),
         cmd(More(M::Footnote), "Footnote…", "Fn", References, "Footnotes"),
+        cmd(More(M::SectionBreak), "Section break", "Sec", Insert, "Blocks"),
         cmd(More(M::Contents(ContentsKind::Headings)), "Table of contents", "TOC", References, "Contents"),
         cmd(More(M::Contents(ContentsKind::Tables)), "List of tables", "LoT", References, "Contents"),
         cmd(More(M::Contents(ContentsKind::Figures)), "List of figures", "LoF", References, "Contents"),

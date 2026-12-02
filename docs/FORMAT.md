@@ -22,7 +22,7 @@ Saving writes a temporary file next to the target, keeps the previous file as `<
 
 - `format_version`: the version of the layout this file was written in.
 - `minimum_reader_version`: the oldest app version that can read it. An app whose own version is lower **refuses** the file ("needs a newer version"); it never opens it read-only.
-- Version 4 (P9-S3, S4): `minimum_reader_version` is 4 only when the document shows a picture or has a `ref` or `note` run or a `contents` block; a file without pictures stays readable by version 3 apps.
+- Version 4 (P9-S3, S4): `minimum_reader_version` is 4 only when the document shows a picture or has a `ref` or `note` run, a `contents` block or a `section_break`; a file without pictures stays readable by version 3 apps.
 - `app`: `ledger <version>`, for support only.
 
 | Version | Change | Opening an older file |
@@ -50,10 +50,13 @@ A file with `format_version` above this build's but `minimum_reader_version` not
 | Field | Type | Notes | Since |
 | --- | --- | --- | --- |
 | `meta.title` | string | document title | 1 |
+| `meta.report_date` | `YYYY-MM-DD` | the report's as-at date, the `{date}` field (P9-S6, optional) | 3 |
 | `page.paper` | `"a4"` or `"letter"` | | 1 |
 | `page.landscape` | bool | | 1 |
 | `page.margins` | `{top_mm, right_mm, bottom_mm, left_mm}` numbers | | 1 |
 | `page.running` | `{header, footer, page_numbers, first_page_different}` | all optional, default empty or false; header and footer are text | 1, added P4-S3 (optional) |
+| `page.running` (P9-S6) | `header_center`, `header_right`, `footer_center`, `footer_right` (text with the fields `{title}`, `{date}`, `{page}`, `{pages}`, which also work in `header` and `footer`), `logo` (a picture name in `media/`), `numbers` (`"arabic"`, `"lower_roman"`, `"upper_roman"`) | optional | 3 |
+| `page.watermark` | string | text across every page, such as DRAFT (P9-S6, optional) | 3 |
 | `blocks` | array of block | in document order | 1 |
 | `ids.next` | number | the next unused id | 1 |
 | `styles` | `{paragraph, character}` | named styles; omitted while they are the built-in ones (P9-S1, optional) | 3 |
@@ -71,6 +74,7 @@ Common: `id` (number). The rest depends on `type`:
 | `columns` | `left`, `right`: chart id, picture (an `image` object, below) or `null`, side by side | 3 (P5-S2); pictures 4 |
 | `image` | `image`: `{media, width_pct, align, alt}`: `media` names the file in `media/`, `width_pct` 5 to 100 (default 100) of the text width, `align` as for paragraphs (default `"center"`), `alt` description for screen readers | 4 (P9-S3) |
 | `page_break` | none | 1 |
+| `section_break` | `page` (a page setup as `page` above, for the pages after it), optional `restart_at` (page number) | 4 (P9-S6) |
 | `contents` | `contents`: `"headings"` (table of contents, headings 1-3), `"tables"` or `"figures"` (lists of captions); the lines and pages are worked out when laid out | 4 (P9-S5) |
 
 `para`: `{runs, align, style, list, caption}`. `caption` (P9-S4, optional): `"table"` or `"figure"`; the paragraph shows "Table n: " or "Figure n: " before its text, numbered in document order (numbers are not stored). `style` (P9-S1, optional): a paragraph style name such as `"Title"`; omitted for Normal; headings ignore it. `list` (P9-S2, optional): `{kind: "bullet" | "number", level: 0-3, start: "restart" | "continue"}` (`start` omitted for automatic: count on from the item right above, else from 1). Numbers are not stored; they are worked out from the order of the items. `align`: `"left"` (default), `"center"`, `"right"`, `"justify"`. A run has `type`:

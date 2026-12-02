@@ -17,6 +17,8 @@ mod images;
 mod lists;
 mod captions;
 mod notes;
+mod page_layout;
+pub use page_layout::PageChange;
 mod styles;
 
 /// See [`Session::save_hook`].
