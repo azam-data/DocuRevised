@@ -93,11 +93,18 @@
     place(top + left, metadata((ledger: "row", b: key, r: r, cols: cols.map(w => w / 1pt), ids: col-ids, ix: ix / 1pt, iy: iy / 1pt)))
     place(bottom + left, metadata((ledger: "row-end", b: key, r: r)))
   }
+  // A cell's own fill and lines (P9-S12) come as `c.at(4)`, the second line
+  // of a double top or bottom edge as `c.at(5)`, drawn 2pt inside the edge.
   let mk(c, bold, x, y) = table.cell(
     colspan: span(c),
     align: aligns.at(c.at(1)) + top,
+    ..c.at(4, default: (:)),
     {
       if x == 0 { marks(y) }
+      for (side, s) in c.at(5, default: (:)) {
+        let dy = if side == "top" { -iy + 2pt } else { iy - 2pt }
+        place(if side == "top" { top + left } else { bottom + left }, dx: -ix, dy: dy, line(length: 100% + 2 * ix, stroke: s))
+      }
       let flag = c.at(3, default: false)
       let body = if flag == true { text(fill: ledger-error, c.at(0)) } else if flag == "ok" { text(fill: ledger-ok, c.at(0)) } else { c.at(0) }
       let body = if c.at(1) == "r" { box(body) } else { body }

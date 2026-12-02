@@ -62,6 +62,8 @@ pub enum More {
     Symbol,
     Shape(ledger_model::ShapeKind),
     ShapeProperties,
+    /// Cell formatting buttons (P9-S12).
+    Cell(crate::cells_ui::CellCmd),
 }
 
 impl More {
@@ -85,6 +87,7 @@ impl More {
             More::OpenLink => s.in_text || !s.writable,
             More::Shape(_) => s.writable,
             More::ShapeProperties => s.on_shape,
+            More::Cell(_) => s.in_grid,
         }
     }
 
@@ -176,6 +179,7 @@ impl LedgerApp {
             More::Symbol => self.dialog = Some(Dialog::Symbol(Default::default())),
             More::Shape(k) => self.dialog = self.shape_draft(Some(k)).map(Dialog::Shape),
             More::ShapeProperties => self.dialog = self.shape_draft(None).map(Dialog::Shape),
+            More::Cell(c) => self.cell_cmd(c),
             More::DocUnit(u) => {
                 self.session.set_display_unit(u);
             }

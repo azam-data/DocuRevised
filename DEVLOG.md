@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-02 · P9-S12 Cell formatting buttons
+
+Result: Table Design tab, for the selected cells: Number group (Currency in Taka, Percent, Comma style, Increase and Decrease decimals, Lakh and crore grouping, Zero as dash; each works from the format the cell shows now), Borders group (bottom, top, left, right, outside, inside, all, none, drawn with the pen chosen in Borders…: solid, dashed, dotted or double, ½ to 2¼ pt, any colour), Fill colour… (theme and recent colours, any hex) and No fill, Copy and Paste cell format. Stored on the cell (`fill`, `borders`) over the table's shading and borders; each button is one undo step.
+
+| Item | Result |
+| --- | --- |
+| Number steps, fill, single, dashed and double lines in Typst, PDF, Word (`w:shd`, `w:val="double"`), Excel (`styles.xml`), saved and reopened; painter and undo (`tests/cell_format.rs`) | pass |
+| Decimal, lakh and dash steps keep literals and sections (`cell_format.rs` unit test) | pass |
+| Buttons and Fill colour dialog drive the grid selection | pass |
+| Screenshot: `docs/screenshots/p9-s12-cell-format.png` (Taka currency, fills, total lines, link, callout) | attached |
+
+Findings: Home has no room left for KeyTips, so the buttons are on Table Design only (deviation logged). Typst has no double stroke: a double top or bottom edge is the edge plus a line 2 pt inside; double left or right prints single. Recent fill colours last for the session.
+
 ## 2026-12-02 · P9-S11 Hyperlinks, symbols and shapes
 
 Result: Insert > Link… (Ctrl+K) links text to a web or mail address, a file or a heading in the document (blue and underlined, live in the PDF and in Word, kept through copy and paste between documents), Remove link, Open link. Insert > Symbol…: currency (৳ ₹ € £ …), arrows, maths and other signs, search by name, recent symbols. Insert > Shapes: rectangle, rounded box, line, arrow, callout with fill, outline, text and position, drawn by Typst; Word gets them as pictures; Shape properties edits one.

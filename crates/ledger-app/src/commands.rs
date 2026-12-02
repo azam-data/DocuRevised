@@ -190,6 +190,8 @@ pub fn all() -> Vec<Cmd> {
     use Action::*;
     use Tab::*;
     use crate::more_actions::More as M;
+    use crate::cells_ui::CellCmd as C;
+    use crate::cell_format::{EdgeSet as E, NumStep as N};
     let mut v = vec![
         cmd(New, "New", "+", File, "Document"),
         cmd(Open, "Open…", "Op", File, "Document"),
@@ -304,6 +306,26 @@ pub fn all() -> Vec<Cmd> {
         cmd(ShowFormulas, "Show formulas", "fx", References, "Formulas"),
         cmd(More(M::RollClear), "Clear on roll forward", "Clr", TableDesign, "Format"),
         cmd(More(M::CheckCell), "Check cell (must be zero)", "=0", TableDesign, "Checks"),
+        cmd(More(M::Cell(C::Num(N::Currency))), "Currency (Taka)", "Tk", TableDesign, "Number"),
+        cmd(More(M::Cell(C::Num(N::Percent))), "Percent style", "%", TableDesign, "Number"),
+        cmd(More(M::Cell(C::Num(N::Comma))), "Comma style", ",", TableDesign, "Number"),
+        cmd(More(M::Cell(C::Num(N::MoreDecimals))), "Increase decimals", ".0+", TableDesign, "Number"),
+        cmd(More(M::Cell(C::Num(N::FewerDecimals))), "Decrease decimals", ".0-", TableDesign, "Number"),
+        cmd(More(M::Cell(C::Num(N::Lakh))), "Lakh and crore grouping", "L", TableDesign, "Number"),
+        cmd(More(M::Cell(C::Num(N::DashZero))), "Zero as dash", "0-", TableDesign, "Number"),
+        cmd(More(M::Cell(C::BordersDialog)), "Borders…", "[#]", TableDesign, "Borders"),
+        cmd(More(M::Cell(C::Edges(E::Bottom))), "Bottom border", "_", TableDesign, "Borders"),
+        cmd(More(M::Cell(C::Edges(E::Top))), "Top border", "^", TableDesign, "Borders"),
+        cmd(More(M::Cell(C::Edges(E::Left))), "Left border", "|.", TableDesign, "Borders"),
+        cmd(More(M::Cell(C::Edges(E::Right))), "Right border", ".|", TableDesign, "Borders"),
+        cmd(More(M::Cell(C::Edges(E::Outside))), "Outside borders", "[ ]", TableDesign, "Borders"),
+        cmd(More(M::Cell(C::Edges(E::Inside))), "Inside borders", "+", TableDesign, "Borders"),
+        cmd(More(M::Cell(C::Edges(E::All))), "All borders", "#", TableDesign, "Borders"),
+        cmd(More(M::Cell(C::Edges(E::None))), "No borders", "x", TableDesign, "Borders"),
+        cmd(More(M::Cell(C::FillDialog)), "Fill colour…", "Fill", TableDesign, "Fill"),
+        cmd(More(M::Cell(C::NoFill)), "No fill", "x", TableDesign, "Fill"),
+        cmd(More(M::Cell(C::CopyLook)), "Copy cell format", "Cp", TableDesign, "Painter"),
+        cmd(More(M::Cell(C::PasteLook)), "Paste cell format", "Pf", TableDesign, "Painter"),
         cmd(More(M::DocUnit(DisplayUnit::Absolute)), "Show absolute figures", "1", Layout, "Units"),
         cmd(More(M::DocUnit(DisplayUnit::Thousand)), "Show figures in thousand", "K", Layout, "Units"),
         cmd(More(M::DocUnit(DisplayUnit::Million)), "Show figures in million", "M", Layout, "Units"),

@@ -57,6 +57,7 @@ pub(crate) fn mapped_table(calc: &Calc, t: &Table, block: u64, map: &mut Vec<Pie
                 continue;
             }
             let span = span.map_or(1, |&(_, a, b)| b - a + 1);
+            let look = t.cell(row, col.id).and_then(cell_look);
             let (text, align, error) = match t.cell(row, col.id) {
                 Some(cell) => (
                     show::shown(calc, t, row, col.id, &cell.input),
@@ -73,15 +74,54 @@ pub(crate) fn mapped_table(calc: &Calc, t: &Table, block: u64, map: &mut Vec<Pie
             let lit = str_lit(&text);
             let before: usize = cells.iter().map(|c| c.len() + 2).sum();
             map.push(Piece { at: s.len() + 5 + before + 1, target: Target::Cell { row, col: col.id, text } });
-            cells.push(match (span, error) {
-                (1, show::Flag::None) => format!("({lit}, \"{align}\")"),
-                (n, show::Flag::None) => format!("({lit}, \"{align}\", {n})"),
-                (n, show::Flag::Red) => format!("({lit}, \"{align}\", {n}, true)"),
-                (n, show::Flag::Green) => format!("({lit}, \"{align}\", {n}, \"ok\")"),
+            let flag = match error {
+                show::Flag::None => "false",
+                show::Flag::Red => "true",
+                show::Flag::Green => "\"ok\"",
+            };
+            cells.push(match (span, error, look) {
+                (n, _, Some(look)) => format!("({lit}, \"{align}\", {n}, {flag}, {look})"),
+                (1, show::Flag::None, None) => format!("({lit}, \"{align}\")"),
+                (n, show::Flag::None, None) => format!("({lit}, \"{align}\", {n})"),
+                (n, _, None) => format!("({lit}, \"{align}\", {n}, {flag})"),
             });
         }
         s.push_str(&format!("    ({},),\n", cells.join(", ")));
     }
     s.push_str("  ),\n)");
     s
+}
+
+/// A cell's own fill and edge lines (P9-S12) as two dictionaries: the
+/// arguments for `table.cell`, and the second lines of double edges.
+fn cell_look(cell: &ledger_model::Cell) -> Option<String> {
+    use ledger_model::LineStyle;
+    if cell.fill.is_none() && cell.borders.is_empty() {
+        return None;
+    }
+    let mut args = vec![];
+    if let Some(f) = cell.fill {
+        args.push(format!("fill: rgb(\"#{}\")", f.hex()));
+    }
+    let (mut sides, mut doubles) = (vec![], vec![]);
+    let b = &cell.borders;
+    for (name, edge) in [("top", b.top), ("bottom", b.bottom), ("left", b.left), ("right", b.right)] {
+        let Some(e) = edge else { continue };
+        let dash = match e.style {
+            LineStyle::Dashed => ", dash: \"dashed\"",
+            LineStyle::Dotted => ", dash: \"dotted\"",
+            _ => "",
+        };
+        let paint = format!("rgb(\"#{}\")", e.color.hex());
+        let w = num(e.points().max(0.25));
+        sides.push(format!("{name}: (paint: {paint}, thickness: {w}pt{dash})"));
+        if e.style == LineStyle::Double && matches!(name, "top" | "bottom") {
+            doubles.push(format!("{name}: {w}pt + {paint}"));
+        }
+    }
+    if !sides.is_empty() {
+        args.push(format!("stroke: ({})", sides.join(", ")));
+    }
+    let dict = |v: Vec<String>| if v.is_empty() { "(:)".to_string() } else { format!("({})", v.join(", ")) };
+    Some(format!("{}, {}", dict(args), dict(doubles)))
 }

@@ -92,6 +92,8 @@ impl Session {
         *self = Self {
             calc: Calc::new(&opened.doc),
             painter: self.painter,
+            cell_painter: self.cell_painter.take(),
+            pen: self.pen,
             saved: opened.doc.clone(),
             doc: opened.doc,
             history: History::default(),

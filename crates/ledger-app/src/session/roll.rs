@@ -116,7 +116,7 @@ pub fn rolled(doc: &Document, calc: &Calc, opts: &RollOptions) -> Document {
                 };
                 let format = t.cell(row, col).and_then(|c| c.format.clone());
                 if input != CellInput::Blank || format.is_some() {
-                    t.cells.insert((row, new_col), Cell { input, format, roll_clear: false, check: false });
+                    t.cells.insert((row, new_col), Cell { format, ..Cell::new(input) });
                 }
             }
         }

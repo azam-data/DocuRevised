@@ -345,7 +345,7 @@ fn word_table(calc: &Calc, t: &ModelTable, text_w: i32) -> Table {
             if let Some(f) = fill {
                 cell = cell.shading(docx_rs::Shading::new().shd_type(docx_rs::ShdType::Clear).fill(f));
             }
-            cells.push(cell);
+            cells.push(crate::docx_cells::look(cell, t.cell(row, col.id)));
             c += n;
         }
         rows.push(TableRow::new(cells));

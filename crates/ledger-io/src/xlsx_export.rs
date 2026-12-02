@@ -59,7 +59,7 @@ fn chart_slot(doc: &Document, spec: &ChartSpec) -> u32 {
     n as u32 * 17
 }
 
-fn base_format(t: &Table, row: usize, col: usize, code: Option<&str>) -> Format {
+fn base_format(t: &Table, row: usize, col: usize, code: Option<&str>, own: Option<&ledger_model::Cell>) -> Format {
     let mut f = Format::new();
     if let Some(code) = code {
         f = f.set_num_format(code);
@@ -85,6 +85,25 @@ fn base_format(t: &Table, row: usize, col: usize, code: Option<&str>) -> Format 
             }
         }
     }
+    // The cell's own fill and edge lines (P9-S12).
+    if let Some(cell) = own {
+        if let Some(c) = cell.fill {
+            f = f.set_background_color(rgb(c));
+        }
+        let b = &cell.borders;
+        if let Some(e) = b.top {
+            f = f.set_border_top(edge(e)).set_border_top_color(rgb(e.color));
+        }
+        if let Some(e) = b.bottom {
+            f = f.set_border_bottom(edge(e)).set_border_bottom_color(rgb(e.color));
+        }
+        if let Some(e) = b.left {
+            f = f.set_border_left(edge(e)).set_border_left_color(rgb(e.color));
+        }
+        if let Some(e) = b.right {
+            f = f.set_border_right(edge(e)).set_border_right_color(rgb(e.color));
+        }
+    }
     match t.columns[col].align {
         Some(HAlign::Left) => f = f.set_align(FormatAlign::Left),
         Some(HAlign::Center) => f = f.set_align(FormatAlign::Center),
@@ -95,13 +114,31 @@ fn base_format(t: &Table, row: usize, col: usize, code: Option<&str>) -> Format 
     f
 }
 
+fn rgb(c: ledger_model::Rgb) -> u32 {
+    (u32::from(c.0) << 16) | (u32::from(c.1) << 8) | u32::from(c.2)
+}
+
+/// Excel's nearest line for an edge: thin, medium or thick by width.
+fn edge(e: ledger_model::Edge) -> FormatBorder {
+    use ledger_model::LineStyle;
+    match e.style {
+        LineStyle::Double => FormatBorder::Double,
+        LineStyle::Dotted => FormatBorder::Dotted,
+        LineStyle::Dashed if e.eighths > 8 => FormatBorder::MediumDashed,
+        LineStyle::Dashed => FormatBorder::Dashed,
+        LineStyle::Solid if e.eighths >= 18 => FormatBorder::Thick,
+        LineStyle::Solid if e.eighths > 8 => FormatBorder::Medium,
+        LineStyle::Solid => FormatBorder::Thin,
+    }
+}
+
 fn write_table(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table, sheets: &[String]) -> Result<(), XlsxError> {
     let merges = t.merged_spans();
     for (r, &row) in t.rows.iter().enumerate() {
         for (c, col) in t.columns.iter().enumerate() {
             let cell = t.cell(row, col.id);
             let code = cell.and_then(|c| c.format.as_deref()).or(col.format.as_deref());
-            let f = base_format(t, r, c, code);
+            let f = base_format(t, r, c, code, cell);
             let (r32, c16) = (r as u32, c as u16);
             let Some(cell) = cell else {
                 ws.write_blank(r32, c16, &f)?;
@@ -153,7 +190,7 @@ fn write_table(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table, sheet
                     CellInput::Text(s) => s.clone(),
                     _ => String::new(),
                 };
-                ws.merge_range(row, col, row, last, &text, &base_format(t, r, c, None))?;
+                ws.merge_range(row, col, row, last, &text, &base_format(t, r, c, None, Some(cell)))?;
             }
         }
     }
