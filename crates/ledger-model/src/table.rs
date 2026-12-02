@@ -36,11 +36,14 @@ pub struct Cell {
     /// Number format code, for example `#,##0.00`. `None` uses the column's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+    /// An input that roll forward to the next period clears (P9-S7).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub roll_clear: bool,
 }
 
 impl Cell {
     pub fn new(input: CellInput) -> Self {
-        Self { input, format: None }
+        Self { input, format: None, roll_clear: false }
     }
 }
 

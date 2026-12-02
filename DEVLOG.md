@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-12-02 · P9-S7 Roll forward to next month
+
+Result: File > New period from this file makes the next month's document: the report date moves a month on (a month end stays a month end), cells marked "Clear on roll forward" (Table Design tab, blue corner in the grid) are emptied but keep their format and mark, formulas, text, styles and charts stay; optionally each column with marked cells gets a "Previous" column of last month's values. TODAY() and NOW() give the report date, so a re-exported PDF never changes by itself. A checklist follows (blank inputs, error cells, Go to); Review > Compare with last month lists changed values and paragraphs, matched by id.
+
+| Item | Result |
+| --- | --- |
+| Roll forward, fill inputs: totals, the sentence's field and the chart follow; TODAY() moves with the date (`tests/roll.rs`) | pass |
+| Previous column holds values (formula results as numbers); marking is one undo step; the mark survives save and open | pass |
+| Compare lists changed cells, not unchanged text; New period dialog and checklist through the ribbon (`tests/ribbon.rs`) | pass |
+
+Findings: New period refuses an unsaved file, so last month's file keeps its figures; the new document has no file name until saved. TODAY()/NOW() are replaced by the date's serial number before IronCalc sees the formula (not inside strings); the Excel export keeps TODAY(). The roll mark shows in the classic grid only, not on the page.
+
 ## 2026-12-02 · P9-S6 Sections and page layout
 
 Result: headers and footers have a left, centre and right part with the fields `{title}`, `{date}` (the new report date, "31 December 2026"), `{page}` and `{pages}`, a logo at the header's left, and page numbers in 1, i or I. A watermark (DRAFT, Confidential) per document or section. Insert > Section break starts pages with their own orientation, margins, header, footer, watermark and page number restart; Page setup on a selected section break edits it. Word gets real sections (size, orientation, margins, restart) and header parts with PAGE/NUMPAGES fields.

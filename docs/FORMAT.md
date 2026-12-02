@@ -107,7 +107,7 @@ Column: `id`; optional `weight` (relative width, number; absent = fit to content
 
 Table style (all optional): `font_pt`, `borders` (`"grid"` default, `"rows"`, `"outline"`, `"none"`), `shading` (`"header"` default, `"none"`, `"banded"`), `unit` (caption text), `total_row`, `total_col` (bool). Added P2-S3; totals added after P5-S2.
 
-Cell: `row`, `col` (ids), `input`, optional `format`. `input` is `{"type": ..., "value": ...}` with type `blank`, `number` (f64), `text`, `bool`, `date` (`YYYY-MM-DD`) or `formula` (text starting with `=`, references by id, format 2 on). Calculated values are never stored.
+Cell: `row`, `col` (ids), `input`, optional `format`, optional `roll_clear` (`true`: an input emptied by File > New period, P9-S7; absent = false). `input` is `{"type": ..., "value": ...}` with type `blank`, `number` (f64), `text`, `bool`, `date` (`YYYY-MM-DD`) or `formula` (text starting with `=`, references by id, format 2 on). Calculated values are never stored.
 
 ## `charts/<id>.json`
 

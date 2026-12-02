@@ -31,6 +31,15 @@ pub fn iso(y: i32, m: u32, d: u32) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+/// The same day a month later (P9-S7); a month end stays a month end, so
+/// 2026-11-30 becomes 2026-12-31 and 2026-01-31 becomes 2026-02-28.
+pub fn next_month(iso_date: &str) -> Option<String> {
+    let (y, m, d) = parse(iso_date)?;
+    let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+    let day = if d == days_in(y, m) { days_in(ny, nm) } else { d.min(days_in(ny, nm)) };
+    Some(iso(ny, nm, day))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -41,5 +50,14 @@ mod tests {
         assert_eq!(parse("2028-02-29"), Some((2028, 2, 29)));
         assert_eq!(parse("2026-02-29"), None);
         assert_eq!(parse("31/12/2026"), None);
+    }
+
+    #[test]
+    fn next_month_keeps_month_ends() {
+        assert_eq!(super::next_month("2026-11-30").as_deref(), Some("2026-12-31"));
+        assert_eq!(super::next_month("2026-12-31").as_deref(), Some("2027-01-31"));
+        assert_eq!(super::next_month("2027-01-31").as_deref(), Some("2027-02-28"));
+        assert_eq!(super::next_month("2026-03-15").as_deref(), Some("2026-04-15"));
+        assert_eq!(super::next_month("soon"), None);
     }
 }

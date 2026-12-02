@@ -38,6 +38,12 @@ pub enum More {
     Contents(ContentsKind),
     /// Sections (P9-S6).
     SectionBreak,
+    /// Roll forward (P9-S7): File > New period, the issues list, Compare
+    /// with last month, and marking selected cells as inputs to clear.
+    NewPeriod,
+    RollIssues,
+    Compare,
+    RollClear,
 }
 
 impl More {
@@ -52,6 +58,8 @@ impl More {
             More::InsertCaption => s.on_table || s.on_chart || s.on_image || s.on_columns,
             More::CrossReference | More::Footnote => s.in_text,
             More::Contents(_) | More::SectionBreak => s.writable,
+            More::NewPeriod | More::RollIssues | More::Compare => s.writable,
+            More::RollClear => s.in_grid,
         }
     }
 
@@ -114,6 +122,10 @@ impl LedgerApp {
             More::Footnote => self.dialog = self.footnote_draft().map(Dialog::Footnote),
             More::Contents(kind) => self.insert_contents(kind),
             More::SectionBreak => self.insert_section_break(),
+            More::NewPeriod => self.dialog = self.new_period_draft().map(Dialog::Roll),
+            More::RollIssues => self.dialog = Some(Dialog::List(crate::roll_ui::ListDraft::issues(self.session.roll_issues()))),
+            More::Compare => self.dialog = self.compare_draft().map(Dialog::List),
+            More::RollClear => self.toggle_roll_clear(),
             More::Styles => {
                 let current = self.editor.current.and_then(|c| self.session.para_style(c.block()));
                 self.dialog = Some(Dialog::Styles(crate::styles_ui::StylesDraft::new(&self.session.doc.styles, current)));

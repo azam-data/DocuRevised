@@ -182,3 +182,23 @@ fn settle(h: &mut Harness<'_, LedgerApp>) {
     h.step();
     h.step();
 }
+
+#[test]
+fn new_period_rolls_forward_and_shows_the_checklist() {
+    let mut doc = sample::document();
+    doc.meta.report_date = Some("2026-11-30".into());
+    let mut app = LedgerApp::new(Session::with_document(doc), Box::new(NoPicker));
+    app.set_page_mode(true);
+    let mut h = Harness::builder().with_size([1400.0, 700.0]).build_ui_state(|ui, app: &mut LedgerApp| app.show(ui), app);
+    h.step();
+    click(&mut h, "File");
+    click(&mut h, "New period from this file…");
+    h.step();
+    assert!(h.query_by_label("Report date (YYYY-MM-DD)").is_some(), "dialog open");
+    click(&mut h, "OK");
+    assert_eq!(h.state().session.doc.meta.report_date.as_deref(), Some("2026-12-31"), "the next month end, as suggested");
+    h.step();
+    assert!(h.query_by_label("Close").is_some(), "the checklist is open");
+    click(&mut h, "Close");
+    assert!(h.query_by_label("Close").is_none());
+}

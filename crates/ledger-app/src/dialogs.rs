@@ -30,6 +30,9 @@ pub(crate) enum Dialog {
     CrossRef(crate::captions_ui::CrossRefDraft),
     /// Insert or edit a footnote (P9-S5).
     Footnote(crate::captions_ui::NoteDraft),
+    /// File > New period, then the issues or changes list (P9-S7).
+    Roll(crate::roll_ui::RollDraft),
+    List(crate::roll_ui::ListDraft),
 }
 
 impl Dialog {
@@ -125,6 +128,38 @@ impl LedgerApp {
                 if apply {
                     let d = std::mem::take(draft);
                     self.apply_footnote(d);
+                }
+            }
+            Dialog::Roll(draft) => {
+                let mut apply = false;
+                let problem = ledger_model::dates::parse(&draft.opts.report_date)
+                    .is_none()
+                    .then(|| "Write the report date as YYYY-MM-DD.".to_string());
+                crate::modal::show(ctx, "new_period", "New period", |ui| {
+                    crate::roll_ui::roll_form(ui, draft);
+                    ok_cancel(ui, problem, &mut apply, &mut close);
+                });
+                if apply {
+                    let d = crate::roll_ui::RollDraft { opts: draft.opts.clone() };
+                    if let Some(list) = self.apply_new_period(&d) {
+                        self.dialog = Some(Dialog::List(list));
+                        return;
+                    }
+                }
+            }
+            Dialog::List(draft) => {
+                let mut go = None;
+                let title = if draft.compare { "Changes since last month" } else { "Roll-forward checklist" };
+                crate::modal::show(ctx, "roll_list", title, |ui| {
+                    go = crate::roll_ui::list_form(ui, draft);
+                    ui.separator();
+                    if ui.button("Close").clicked() {
+                        close = true;
+                    }
+                });
+                if let Some(b) = go {
+                    self.go_to_listed(b);
+                    close = true;
                 }
             }
             Dialog::InsertTable(spec) => {

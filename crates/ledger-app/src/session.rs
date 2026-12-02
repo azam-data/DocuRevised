@@ -18,7 +18,9 @@ mod lists;
 mod captions;
 mod notes;
 mod page_layout;
+mod roll;
 pub use page_layout::PageChange;
+pub use roll::{Change, Issue, PREVIOUS, RollOptions, next_report_date, rolled};
 mod styles;
 
 /// See [`Session::save_hook`].

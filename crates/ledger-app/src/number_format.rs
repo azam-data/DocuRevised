@@ -50,7 +50,7 @@ impl Session {
                             continue;
                         }
                         // A blank cell keeps its format as a blank cell with that format.
-                        let cell = Cell { input: old.map(|c| c.input.clone()).unwrap_or(CellInput::Blank), format: new.clone() };
+                        let cell = Cell { input: old.map(|c| c.input.clone()).unwrap_or(CellInput::Blank), format: new.clone(), roll_clear: old.is_some_and(|c| c.roll_clear) };
                         let cell = (cell.input != CellInput::Blank || cell.format.is_some()).then_some(cell);
                         cmds.push(Command::SetCell { table, row, col, cell });
                     }

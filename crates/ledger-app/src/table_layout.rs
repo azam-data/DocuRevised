@@ -150,6 +150,13 @@ impl Layout {
                 let merged = self.merge_at(r, c).is_some();
                 let (text, align, color) = cell_look(t, session, r, c, &cell.input, merged);
                 let cr = self.shown_rect(r, c);
+                if cell.roll_clear {
+                    // An input cleared on roll forward (P9-S7): a blue corner, on screen only.
+                    let k = (self.size * 0.6).max(4.0);
+                    let tl = cr.left_top();
+                    let pts = vec![tl, tl + Vec2::new(k, 0.0), tl + Vec2::new(0.0, k)];
+                    painter.add(eframe::egui::Shape::convex_polygon(pts, ROLL_MARK, Stroke::NONE));
+                }
                 let (pos, anchor) = match align {
                     HAlign::Left => (cr.left_center() + Vec2::new(self.pad, 0.0), Align2::LEFT_CENTER),
                     HAlign::Center => (cr.center(), Align2::CENTER_CENTER),
@@ -260,6 +267,8 @@ fn natural_widths(ui: &Ui, t: &Table, session: &Session, spans: &[(usize, usize,
 
 /// A cell's shown text, alignment and colour (see `ledger_calc::show::cell_align`).
 /// With Show formulas on, formulas show as typed, on the left.
+const ROLL_MARK: Color32 = Color32::from_rgb(60, 120, 220);
+
 pub(crate) fn cell_look(
     t: &Table,
     session: &Session,
