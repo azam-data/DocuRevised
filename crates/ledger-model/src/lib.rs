@@ -6,6 +6,7 @@
 
 pub mod captions;
 pub mod contents;
+pub mod dates;
 mod chart;
 mod command;
 mod document;
@@ -24,7 +25,7 @@ pub use contents::ContentsKind;
 pub use chart::{ChartKind, ChartRange, ChartSpec, LegendPos, LimitLine};
 pub use command::{Command, CommandError, History, valid_name as valid_table_name};
 pub use document::{
-    Alignment, Block, BlockKind, ColumnItem, Document, HeaderFooter, Margins, Meta, PageSetup, Paper, Paragraph,
+    Alignment, Block, BlockKind, ColumnItem, Document, HeaderFooter, Margins, Meta, PageNumbers, PageSetup, Paper, Paragraph,
     Run, TextStyle,
 };
 pub use fragment::{Fragment, Piece, SidePiece, copy_range, paste};

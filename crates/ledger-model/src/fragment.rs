@@ -31,6 +31,8 @@ pub enum Piece {
     Image { image: ImageSpec, media: Option<Media> },
     /// A contents block (P9-S5).
     Contents { contents: crate::contents::ContentsKind },
+    /// A section break (P9-S6).
+    SectionBreak { page: Box<crate::PageSetup>, restart_at: Option<u32> },
 }
 
 /// One side of a copied two-column row.
@@ -74,6 +76,7 @@ fn piece_of(doc: &Document, b: &Block, a: usize, z: usize) -> Option<Piece> {
         BlockKind::PageBreak => Piece::PageBreak,
         BlockKind::Image { image } => Piece::Image { image: image.clone(), media: doc.media.get(&image.media).cloned() },
         BlockKind::Contents { contents } => Piece::Contents { contents: *contents },
+        BlockKind::SectionBreak { page, restart_at } => Piece::SectionBreak { page: page.clone(), restart_at: *restart_at },
     })
 }
 
@@ -259,6 +262,9 @@ impl Inserter<'_> {
             }
             Piece::PageBreak => (self.push(BlockKind::PageBreak), 1),
             Piece::Contents { contents } => (self.push(BlockKind::Contents { contents: *contents }), 1),
+            Piece::SectionBreak { page, restart_at } => {
+                (self.push(BlockKind::SectionBreak { page: page.clone(), restart_at: *restart_at }), 1)
+            }
             Piece::Image { image, media } => {
                 self.media(&image.media, media);
                 (self.push(BlockKind::Image { image: image.clone() }), 1)

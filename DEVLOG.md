@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-02 · P9-S6 Sections and page layout
+
+Result: headers and footers have a left, centre and right part with the fields `{title}`, `{date}` (the new report date, "31 December 2026"), `{page}` and `{pages}`, a logo at the header's left, and page numbers in 1, i or I. A watermark (DRAFT, Confidential) per document or section. Insert > Section break starts pages with their own orientation, margins, header, footer, watermark and page number restart; Page setup on a selected section break edits it. Word gets real sections (size, orientation, margins, restart) and header parts with PAGE/NUMPAGES fields.
+
+| Item | Result |
+| --- | --- |
+| Header parts with fields, watermark, landscape section numbered from 1, `{pages}` = all pages (`ledger-layout/tests/sections.rs`) | pass |
+| Window compile inside a later section equals the full layout (page text and size) | pass |
+| Page change with report date and logo is one undo step, bad date refused, section starts with the setup above (`tests/sections.rs`) | pass |
+| Word: section ends, landscape last section, page number restart, header fields (`tests/sections.rs`) | pass |
+
+Findings: section rules go in `main.typ` after the break's block (set rules inside a block file end with that file); a section switches off the header, footer and watermark it does not set. In Word, sections take the document's header and footer, the logo and watermark are not exported, and `{pages}` is NUMPAGES. The page setup form moved from `dialogs.rs` to `page_setup_ui.rs`.
+
 ## 2026-12-02 · P9-S5 Footnotes, table of contents, lists of tables and figures
 
 Result: References > Footnote… inserts a footnote at the caret (or edits the one beside it); Typst numbers it and sets it at the page foot, Word gets real footnotes. References > Table of contents, List of tables, List of figures insert a contents block: one line per heading (levels 1-3) or caption, dot leaders and the page; a click on a line on the page goes there, and the PDF links each line. Word gets TOC fields (`\o "1-3"`, `\c "Table"`, `\c "Figure"`) with the lines filled in.

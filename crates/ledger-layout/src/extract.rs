@@ -186,6 +186,7 @@ pub fn plain_text(doc: &Document, calc: &Calc) -> String {
                 }
             }
             BlockKind::PageBreak => parts.push("----- page break -----".into()),
+            BlockKind::SectionBreak { .. } => parts.push("===== section break =====".into()),
             BlockKind::Image { image } => parts.push(picture_text(image)),
             BlockKind::Contents { contents } => {
                 let mut s = contents.title().to_string();

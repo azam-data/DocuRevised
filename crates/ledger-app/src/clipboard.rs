@@ -98,7 +98,7 @@ pub fn plain_text(doc: &Document, calc: &Calc, frag: &Fragment) -> String {
             Piece::Columns { left, right } => {
                 lines.push(format!("[Charts: {} | {}]", side_title(left), side_title(right)));
             }
-            Piece::PageBreak => lines.push(String::new()),
+            Piece::PageBreak | Piece::SectionBreak { .. } => lines.push(String::new()),
             Piece::Image { image, .. } => lines.push(format!("[Picture: {}]", image.alt)),
             Piece::Contents { contents } => lines.push(format!("[{}]", contents.title())),
         }
@@ -173,7 +173,7 @@ pub fn html(doc: &Document, calc: &Calc, frag: &Fragment) -> String {
             Piece::Columns { left, right } => {
                 let _ = writeln!(out, "<p>[Charts: {} | {}]</p>", escape(&side_title(left)), escape(&side_title(right)));
             }
-            Piece::PageBreak => out.push_str("<hr>\n"),
+            Piece::PageBreak | Piece::SectionBreak { .. } => out.push_str("<hr>\n"),
             Piece::Image { image, .. } => {
                 let _ = writeln!(out, "<p>[Picture: {}]</p>", escape(&image.alt));
             }

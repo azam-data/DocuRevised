@@ -13,6 +13,10 @@ use crate::table::Table;
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Meta {
     pub title: String,
+    /// The date the report is as at, `YYYY-MM-DD` (P9-S6): the `{date}` field
+    /// of headers and footers; roll forward (P9-S7) moves it on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report_date: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +49,72 @@ pub struct HeaderFooter {
     /// The first page shows no header.
     #[serde(default)]
     pub first_page_different: bool,
+    /// Centre and right parts of the header and footer (P9-S6). All parts may
+    /// hold the fields `{title}`, `{date}`, `{page}` and `{pages}`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub header_center: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub header_right: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub footer_center: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub footer_right: String,
+    /// A picture (its media name) at the left of the header.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+    /// How page numbers are written.
+    #[serde(default, skip_serializing_if = "PageNumbers::is_arabic")]
+    pub numbers: PageNumbers,
+}
+
+/// How page numbers are written (P9-S6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PageNumbers {
+    #[default]
+    Arabic,
+    LowerRoman,
+    UpperRoman,
+}
+
+impl PageNumbers {
+    pub const ALL: [PageNumbers; 3] = [PageNumbers::Arabic, PageNumbers::LowerRoman, PageNumbers::UpperRoman];
+
+    fn is_arabic(&self) -> bool {
+        *self == PageNumbers::Arabic
+    }
+
+    /// The Typst numbering pattern.
+    pub fn pattern(self) -> &'static str {
+        match self {
+            PageNumbers::Arabic => "1",
+            PageNumbers::LowerRoman => "i",
+            PageNumbers::UpperRoman => "I",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            PageNumbers::Arabic => "1, 2, 3",
+            PageNumbers::LowerRoman => "i, ii, iii",
+            PageNumbers::UpperRoman => "I, II, III",
+        }
+    }
+}
+
+impl HeaderFooter {
+    /// Whether anything beyond the P4-S3 header and footer is used.
+    pub fn is_rich(&self) -> bool {
+        let fields = |s: &str| s.contains('{');
+        !self.header_center.is_empty()
+            || !self.header_right.is_empty()
+            || !self.footer_center.is_empty()
+            || !self.footer_right.is_empty()
+            || self.logo.is_some()
+            || self.numbers != PageNumbers::Arabic
+            || fields(&self.header)
+            || fields(&self.footer)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -54,6 +124,9 @@ pub struct PageSetup {
     pub margins: Margins,
     #[serde(default)]
     pub running: HeaderFooter,
+    /// Text across every page, such as DRAFT or Confidential (P9-S6).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub watermark: String,
 }
 
 impl Default for PageSetup {
@@ -64,6 +137,7 @@ impl Default for PageSetup {
             landscape: false,
             margins: Margins { top_mm: m, right_mm: m, bottom_mm: m, left_mm: m },
             running: HeaderFooter::default(),
+            watermark: String::new(),
         }
     }
 }
@@ -197,6 +271,13 @@ pub enum BlockKind {
     Image { image: ImageSpec },
     /// A table of contents, or a list of tables or figures (P9-S5).
     Contents { contents: crate::contents::ContentsKind },
+    /// A section break (P9-S6): the pages after it have their own setup
+    /// (orientation, margins, header and footer), and may number from `restart_at`.
+    SectionBreak {
+        page: Box<PageSetup>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        restart_at: Option<u32>,
+    },
 }
 
 /// One side of a two-column row: a chart (a bare chart id in the file, as
@@ -256,7 +337,7 @@ pub struct Document {
 
 impl Document {
     pub fn new(title: impl Into<String>) -> Self {
-        Self { meta: Meta { title: title.into() }, ..Default::default() }
+        Self { meta: Meta { title: title.into(), report_date: None }, ..Default::default() }
     }
 
     pub fn block_index(&self, id: BlockId) -> Option<usize> {

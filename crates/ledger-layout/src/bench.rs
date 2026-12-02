@@ -185,6 +185,7 @@ pub fn structured(doc: &Document, calc: &Calc, scale: f64) -> (String, Assets) {
         footer: "Speed baseline".into(),
         page_numbers: true,
         first_page_different: true,
+        ..Default::default()
     };
     let mut src = String::from(PRELUDE);
     src.push('\n');

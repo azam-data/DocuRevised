@@ -71,6 +71,7 @@ fn running_header_footer_and_page_numbers_are_written() {
         footer: "Confidential".into(),
         page_numbers: true,
         first_page_different: true,
+        ..Default::default()
     };
     // A second page, so the header shows there.
     let page_break = ledger_model::Block { id: ledger_model::BlockId(90_000), kind: ledger_model::BlockKind::PageBreak };

@@ -241,7 +241,7 @@ impl Compiler {
             typst::comemo::evict(EVICT_EVERY);
         }
         let (doc, files) = result?;
-        Ok(Layout::new(doc, files, src.parts.clone(), (src.page.clone(), src.styles.clone()), 0))
+        Ok(Layout::new(doc, files, src.parts.clone(), (src.page.clone(), src.head_key()), 0))
     }
 
     /// Lay out only the pages around the first block that changed since `prev`
@@ -267,7 +267,7 @@ impl Compiler {
                 Ok(x) => x,
                 Err(e) => return Some(Err(e)),
             };
-            let layout = Layout::new(doc, files, parts.to_vec(), (src.page.clone(), src.styles.clone()), plan.first_page);
+            let layout = Layout::new(doc, files, parts.to_vec(), (src.page.clone(), src.head_key()), plan.first_page);
             // The first block must land where it was; correct the spacer once if not.
             if let (Some(sp), Some(first)) = (spacer, layout.blocks.iter().find(|b| b.block == parts[0].block)) {
                 let off = plan.first_y as f64 - first.y_pt as f64;

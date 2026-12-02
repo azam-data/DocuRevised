@@ -58,8 +58,14 @@ pub(crate) fn svg_png(svg: &str, px_width: u32) -> Option<Vec<u8>> {
 /// Returns the number of blocks written. The error is one line for the status bar.
 pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, String> {
     let text_w = twips(doc.page.text_width_mm());
-    let (pw, ph) = doc.page.page_size_mm();
-    let m = doc.page.margins;
+    // The document's own setup ends the last section (P9-S6): with section
+    // breaks, that is the last break's setup.
+    let last = doc.blocks.iter().rev().find_map(|b| match &b.kind {
+        BlockKind::SectionBreak { page, .. } => Some(&**page),
+        _ => None,
+    });
+    let (pw, ph) = last.unwrap_or(&doc.page).page_size_mm();
+    let m = last.unwrap_or(&doc.page).margins;
     let d = Docx::new()
         .page_size(twips(pw) as u32, twips(ph) as u32)
         .page_margin(
@@ -70,7 +76,9 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
     for level in 4..=6 {
         d = d.add_style(Style::new(format!("Heading{level}"), StyleType::Paragraph).name(format!("heading {level}")).bold().size(BODY_HALF_PT));
     }
-    d = crate::docx_running::add_running(d, &doc.page.running, text_w);
+    d = crate::docx_running::add_running(d, doc, text_w);
+    // The setup of the section a break ends, and the page it restarts at.
+    let mut section: (&ledger_model::PageSetup, Option<u32>) = (&doc.page, None);
     // No title paragraph: the document name is not content (the PDF never prints it, and
     // Word showed "Untitled" above the text).
     let labels = ledger_model::captions::caption_labels(doc);
@@ -120,6 +128,11 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
                 d = d.add_table(t).add_paragraph(Paragraph::new());
             }
             BlockKind::PageBreak => {}
+            BlockKind::SectionBreak { page, restart_at } => {
+                let ends = crate::docx_running::section(section.0, section.1);
+                d = d.add_paragraph(Paragraph::new().section_property(ends));
+                section = (page, *restart_at);
+            }
             BlockKind::Image { image } => d = d.add_paragraph(crate::docx_images::image_paragraph(doc, image, text_w)),
             BlockKind::Contents { contents } => d = crate::docx_captions::add_contents(d, doc, *contents),
         }
@@ -130,6 +143,12 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
     let mut tmp = path.as_os_str().to_os_string();
     tmp.push(".tmp");
     let tmp = std::path::PathBuf::from(tmp);
+    if let Some(n) = section.1 {
+        d = d.page_num_type(docx_rs::PageNumType::new().start(n));
+    }
+    if section.0.landscape {
+        d = d.page_orient(docx_rs::PageOrientationType::Landscape);
+    }
     let file = std::fs::File::create(&tmp).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
     d.build().pack(file).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);

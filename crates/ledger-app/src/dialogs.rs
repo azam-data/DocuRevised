@@ -1,7 +1,7 @@
 //! Modal dialogs: page setup, unsaved changes, insert table, table properties, table style.
 
-use eframe::egui::{self, Button, Color32, ComboBox, DragValue, Key, RichText, Ui};
-use ledger_model::{Borders, PageSetup, Paper, Shading, TableId, TableKind, TableStyle};
+use eframe::egui::{self, Button, ComboBox, DragValue, Key, Ui};
+use ledger_model::{Borders, PageSetup, Shading, TableId, TableKind, TableStyle};
 
 use crate::app::{Action, LedgerApp, Next};
 use crate::format_dialog::FormatDraft;
@@ -9,7 +9,7 @@ use crate::session::{Caret, Session};
 use crate::table_edit::{MAX_NEW_COLS, MAX_NEW_ROWS, NewTable, TableProps};
 
 pub(crate) enum Dialog {
-    PageSetup(PageSetup),
+    PageSetup(crate::page_setup_ui::PageDraft),
     UnsavedChanges(Next),
     InsertTable(NewTable),
     TableProps(TableId, TableProps),
@@ -66,28 +66,16 @@ impl LedgerApp {
         match dialog {
             Dialog::PageSetup(draft) => {
                 let mut apply = false;
-                crate::modal::show(ctx, "page_setup", "Page setup", |ui| {
-                    page_setup_form(ui, draft);
-                    let valid = draft.is_valid();
-                    if !valid {
-                        ui.colored_label(
-                            ui.visuals().error_fg_color,
-                            format!("The text area must be at least {} mm each way.", PageSetup::MIN_TEXT_MM),
-                        );
-                    }
-                    ui.horizontal(|ui| {
-                        if ui.add_enabled(valid, Button::new("OK")).clicked() {
-                            apply = true;
-                            close = true;
-                        }
-                        if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                            close = true;
-                        }
-                    });
+                let title = if draft.section.is_some() { "Section setup" } else { "Page setup" };
+                crate::modal::show(ctx, "page_setup", title, |ui| {
+                    crate::page_setup_ui::form(ui, draft, &mut *self.picker);
+                    let problem = (!draft.page.is_valid())
+                        .then(|| format!("The text area must be at least {} mm each way.", PageSetup::MIN_TEXT_MM));
+                    ok_cancel(ui, problem, &mut apply, &mut close);
                 });
                 if apply {
-                    let page = draft.clone();
-                    self.session.set_page(page);
+                    let change = draft.change();
+                    self.session.change_page(change);
                 }
             }
             Dialog::Styles(draft) => {
@@ -423,58 +411,3 @@ fn pick<T: PartialEq + Copy>(ui: &mut Ui, id: &str, value: &mut T, choices: &[(T
         .response
 }
 
-/// The fields of the page setup dialog.
-fn page_setup_form(ui: &mut Ui, page: &mut PageSetup) {
-    egui::Grid::new("page_setup_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-        let label = ui.label("Paper");
-        ComboBox::from_id_salt("paper")
-            .selected_text(match page.paper {
-                Paper::A4 => "A4 (210 × 297 mm)",
-                Paper::Letter => "Letter (8.5 × 11 in)",
-            })
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut page.paper, Paper::A4, "A4 (210 × 297 mm)");
-                ui.selectable_value(&mut page.paper, Paper::Letter, "Letter (8.5 × 11 in)");
-            })
-            .response
-            .labelled_by(label.id);
-        ui.end_row();
-
-        ui.label("Orientation");
-        ui.horizontal(|ui| {
-            ui.radio_value(&mut page.landscape, false, "Portrait");
-            ui.radio_value(&mut page.landscape, true, "Landscape");
-        });
-        ui.end_row();
-
-        let m = &mut page.margins;
-        for (label, v) in [
-            ("Top margin", &mut m.top_mm),
-            ("Bottom margin", &mut m.bottom_mm),
-            ("Left margin", &mut m.left_mm),
-            ("Right margin", &mut m.right_mm),
-        ] {
-            ui.label(label);
-            ui.add(DragValue::new(v).range(0.0..=100.0).speed(0.5).suffix(" mm"));
-            ui.end_row();
-        }
-
-        ui.label("Text width");
-        ui.label(RichText::new(format!("{:.1} mm", page.text_width_mm())).color(Color32::GRAY));
-        ui.end_row();
-
-        let r = &mut page.running;
-        let l = ui.label("Header text");
-        ui.add(egui::TextEdit::singleline(&mut r.header).desired_width(260.0)).labelled_by(l.id);
-        ui.end_row();
-        let l = ui.label("Footer text");
-        ui.add(egui::TextEdit::singleline(&mut r.footer).desired_width(260.0)).labelled_by(l.id);
-        ui.end_row();
-        ui.label("");
-        ui.checkbox(&mut r.page_numbers, "Page numbers (Page x of y)");
-        ui.end_row();
-        ui.label("");
-        ui.checkbox(&mut r.first_page_different, "No header on first page");
-        ui.end_row();
-    });
-}

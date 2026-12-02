@@ -468,7 +468,7 @@ impl LedgerApp {
             }
             Action::PageSetup => {
                 if !self.session.is_read_only() {
-                    self.dialog = Some(Dialog::PageSetup(self.session.doc.page.clone()));
+                    self.page_setup_dialog();
                 }
             }
             Action::InsertTable => {
