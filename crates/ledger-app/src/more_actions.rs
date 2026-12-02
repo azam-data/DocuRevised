@@ -25,6 +25,11 @@ pub enum More {
     ListShallower,
     RestartNumbering,
     ContinueNumbering,
+    /// Pictures (P9-S3).
+    InsertPicture,
+    PastePicture,
+    PictureProperties,
+    PictureSideBySide,
 }
 
 impl More {
@@ -33,6 +38,8 @@ impl More {
             More::Strong | More::Emphasis | More::Style(_) => s.in_text,
             More::Bullets | More::Numbering | More::ListDeeper | More::ListShallower => s.in_text,
             More::RestartNumbering | More::ContinueNumbering => s.in_text,
+            More::InsertPicture | More::PastePicture => s.writable,
+            More::PictureProperties | More::PictureSideBySide => s.on_image,
             More::Styles => s.writable,
         }
     }
@@ -77,6 +84,19 @@ impl LedgerApp {
                     self.session.list_start(cur.block(), start);
                 }
                 self.keep_caret();
+            }
+            More::InsertPicture => self.insert_picture_from_file(),
+            More::PastePicture => self.insert_picture_from_clipboard(),
+            More::PictureProperties => {
+                let block = self.editor.current.map(|c| c.block());
+                if let Some((block, spec)) = block.and_then(|b| self.session.image_of_block(b).cloned().map(|s| (b, s))) {
+                    self.dialog = Some(Dialog::Picture(crate::images_ui::PictureDraft { block, spec }));
+                }
+            }
+            More::PictureSideBySide => {
+                if let Some(cur) = self.editor.current {
+                    self.editor.focus = self.session.charts_side_by_side(cur.block()).or(Some(cur));
+                }
             }
             More::Styles => {
                 let current = self.editor.current.and_then(|c| self.session.para_style(c.block()));

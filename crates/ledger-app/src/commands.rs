@@ -25,6 +25,8 @@ pub enum Tab {
     /// Contextual: shown while a chart is the selection.
     ChartDesign,
     ChartFormat,
+    /// Contextual: shown while a picture is the selection (P9-S3).
+    PictureFormat,
 }
 
 impl Tab {
@@ -38,6 +40,9 @@ impl Tab {
         }
         if state.on_chart || state.on_columns {
             v.extend([Tab::ChartDesign, Tab::ChartFormat]);
+        }
+        if state.on_image {
+            v.push(Tab::PictureFormat);
         }
         v
     }
@@ -60,6 +65,7 @@ impl Tab {
             Tab::TableLayout => 'L',
             Tab::ChartDesign => 'C',
             Tab::ChartFormat => 'O',
+            Tab::PictureFormat => 'J',
         }
     }
 
@@ -76,6 +82,7 @@ impl Tab {
             Tab::TableLayout => "Table Layout",
             Tab::ChartDesign => "Chart Design",
             Tab::ChartFormat => "Chart Format",
+            Tab::PictureFormat => "Picture Format",
         }
     }
 }
@@ -109,6 +116,7 @@ pub struct State {
     pub can_redo: bool,
     pub on_chart: bool,
     pub on_columns: bool,
+    pub on_image: bool,
 }
 
 impl LedgerApp {
@@ -145,6 +153,7 @@ impl LedgerApp {
             can_redo: self.session.can_redo(),
             on_chart: writable && matches!(kind, Some(BlockKind::Chart { .. })),
             on_columns: writable && matches!(kind, Some(BlockKind::Columns { .. })),
+            on_image: writable && matches!(kind, Some(BlockKind::Image { .. })),
         }
     }
 }
@@ -224,6 +233,10 @@ pub fn all() -> Vec<Cmd> {
         cmd(ParagraphBelow, "Paragraph below", "¶", Insert, "Blocks"),
         cmd(PageBreak, "Page break", "Br", Insert, "Blocks"),
         cmd(InsertTable, "Table…", "Tb", Insert, "Table"),
+        cmd(More(M::InsertPicture), "Picture…", "Pic", Insert, "Pictures"),
+        cmd(More(M::PastePicture), "Picture from clipboard", "Pv", Insert, "Pictures"),
+        cmd(More(M::PictureProperties), "Picture properties…", "Pr", PictureFormat, "Picture"),
+        cmd(More(M::PictureSideBySide), "Put with the block below, side by side", "2c", PictureFormat, "Arrange"),
         cmd(Chart(ChartAction::Insert), "Chart from selected cells…", "Ch", Insert, "Chart"),
         cmd(Chart(ChartAction::Properties(Side::Only)), "Chart properties…", "Pr", ChartDesign, "Chart"),
         cmd(Chart(ChartAction::Properties(Side::Left)), "Left chart properties…", "Pr", ChartDesign, "Chart"),

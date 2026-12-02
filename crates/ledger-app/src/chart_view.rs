@@ -92,7 +92,7 @@ pub fn block(ui: &mut Ui, session: &Session, kind: &BlockKind, width: f32) -> Re
     let h = |w: f32, pct: u8| w * f32::from(pct) / 100.0 * (HEIGHT / WIDTH) as f32;
     let sides: Vec<Option<ChartId>> = match kind {
         BlockKind::Chart { chart } => vec![Some(*chart)],
-        BlockKind::Columns { left, right } => vec![*left, *right],
+        BlockKind::Columns { left, right } => vec![left.as_ref().and_then(|c| c.chart()), right.as_ref().and_then(|c| c.chart())],
         _ => vec![],
     };
     let col_w = if sides.len() == 2 { (width - GUTTER_PX) / 2.0 } else { width };

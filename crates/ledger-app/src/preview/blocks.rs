@@ -99,14 +99,19 @@ impl Objects {
                 boxed(Rect::from_min_max(v.rect.min + Vec2::new(x0, top) * scale, v.rect.min + Vec2::new(x1, bottom) * scale));
             }
         }
-        let spec = session.chart_of_block(id, Side::Only).and_then(|c| session.doc.charts.get(&c));
+        // A chart's or picture's width share (P9-S3: pictures too).
+        let width = session
+            .chart_of_block(id, Side::Only)
+            .and_then(|c| session.doc.charts.get(&c))
+            .map(|c| c.width_pct)
+            .or_else(|| session.image_of_block(id).map(|i| i.width_pct));
         let mut done = None;
         for s in shown {
             for b in s.marks.charts.iter().filter(|b| b.block == id.0) {
                 let rect = Rect::from_min_max(s.rect.min + Vec2::new(b.x0, b.top) * scale, s.rect.min + Vec2::new(b.x1, b.bottom) * scale);
                 boxed(rect);
-                let Some(spec) = spec.filter(|_| !session.is_read_only()) else { continue };
-                done = done.or(self.handles(ui, id, spec, rect));
+                let Some(width) = width.filter(|_| !session.is_read_only()) else { continue };
+                done = done.or(self.handles(ui, id, width, rect));
             }
         }
         done
@@ -114,7 +119,7 @@ impl Objects {
 
     /// The two handles at the sides of a chart: dragging one changes the width,
     /// symmetrically about the chart's middle.
-    fn handles(&mut self, ui: &mut Ui, block: BlockId, spec: &ChartSpec, rect: Rect) -> Option<(BlockId, u8)> {
+    fn handles(&mut self, ui: &mut Ui, block: BlockId, width_pct: u8, rect: Rect) -> Option<(BlockId, u8)> {
         let mut done = None;
         let half = rect.width() / 2.0;
         for (side, x) in [("left", rect.left()), ("right", rect.right())] {
@@ -128,20 +133,20 @@ impl Objects {
             if r.dragged()
                 && let Some(p) = r.interact_pointer_pos()
             {
-                let wanted = (p.x - rect.center().x).abs() / half.max(1.0) * f32::from(spec.width_pct);
+                let wanted = (p.x - rect.center().x).abs() / half.max(1.0) * f32::from(width_pct);
                 let pct = wanted.round().clamp(f32::from(ChartSpec::MIN_WIDTH_PCT), 100.0) as u8;
                 self.resize = Some(Resize { block, pct });
             }
             if r.drag_stopped()
                 && let Some(Resize { block, pct }) = self.resize.take()
-                && pct != spec.width_pct
+                && pct != width_pct
             {
                 done = Some((block, pct));
             }
         }
         // The width it would get, while the handle is held.
         if let Some(r) = self.resize.filter(|r| r.block == block) {
-            let w = half * f32::from(r.pct) / f32::from(spec.width_pct.max(1));
+            let w = half * f32::from(r.pct) / f32::from(width_pct.max(1));
             let preview = Rect::from_center_size(rect.center(), Vec2::new(w * 2.0, rect.height()));
             ui.painter().rect_stroke(preview, 0.0, Stroke::new(1.0, FRAME), egui::StrokeKind::Outside);
             ui.painter().text(preview.center_top() + Vec2::new(0.0, 3.0), Align2::CENTER_TOP, format!("{} %", r.pct), FontId::proportional(11.0), FRAME);

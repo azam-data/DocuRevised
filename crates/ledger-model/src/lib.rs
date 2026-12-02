@@ -11,6 +11,7 @@ mod fragment;
 pub mod formula;
 mod ids;
 pub mod lists;
+mod media;
 mod range;
 pub mod restructure;
 mod styles;
@@ -19,10 +20,11 @@ mod table;
 pub use chart::{ChartKind, ChartRange, ChartSpec, LegendPos, LimitLine};
 pub use command::{Command, CommandError, History, valid_name as valid_table_name};
 pub use document::{
-    Alignment, Block, BlockKind, Document, HeaderFooter, Margins, Meta, PageSetup, Paper, Paragraph,
+    Alignment, Block, BlockKind, ColumnItem, Document, HeaderFooter, Margins, Meta, PageSetup, Paper, Paragraph,
     Run, TextStyle,
 };
-pub use fragment::{Fragment, Piece, copy_range, paste};
+pub use fragment::{Fragment, Piece, SidePiece, copy_range, paste};
+pub use media::{ImageFormat, ImageSpec, Media, media_name};
 pub use lists::{ListItem, ListKind, ListStart};
 pub use ids::{BlockId, ChartId, ColId, IdGen, RowId, TableId};
 pub use range::{DocPos, DocRange, StyleProp, align_range, block_len, clamp, delete_range, end_of, style_range, text_in};

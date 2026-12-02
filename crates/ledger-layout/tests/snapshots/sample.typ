@@ -161,6 +161,12 @@
   body,
 )))
 
+// A picture (P9-S3), `pct` of the width it is given.
+#let ledger-image(path, alt, pct: 100%) = image(path, width: pct, alt: if alt == "" { none } else { alt })
+#let ledger-missing(name) = block(width: 100%, height: 2cm, fill: luma(240), stroke: ledger-line, inset: 6pt)[
+  #text(fill: ledger-faint, size: 9pt)[Picture missing: #name]
+]
+
 #set page(paper: "a4", flipped: false, margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm))
 // Styles (P9-S1)
 #set text(font: "Libertinus Serif", size: 11pt, weight: "regular", style: "normal", fill: rgb("#000000"))

@@ -18,7 +18,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use ledger_model::{Block, ChartSpec, Document, IdGen, Meta, PageSetup, StyleSheet, Table};
+use ledger_model::{Block, BlockKind, ChartSpec, Document, IdGen, Meta, PageSetup, StyleSheet, Table};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -30,7 +30,8 @@ use zip::write::SimpleFileOptions;
 
 /// Format written by this build. 2: formulas store references by id (P3-S1).
 /// 3: charts read a range by corner ids, with kind, titles, legend (P5-S1).
-pub const FORMAT_VERSION: u32 = 3;
+/// 4: picture blocks and pictures in two-column rows, files in `media/` (P9-S3).
+pub const FORMAT_VERSION: u32 = 4;
 /// Oldest app format that can still read what this build writes.
 pub const MINIMUM_READER_VERSION: u32 = 3;
 /// Oldest format this build can migrate from.
@@ -52,6 +53,40 @@ impl Manifest {
             app: format!("ledger {}", env!("CARGO_PKG_VERSION")),
         }
     }
+
+    /// The manifest for `doc`: a document with pictures needs a reader of format 4;
+    /// one without stays readable by format 3 apps.
+    fn for_doc(doc: &Document) -> Self {
+        let min = if uses_pictures(doc) { 4 } else { MINIMUM_READER_VERSION };
+        Self { minimum_reader_version: min, ..Self::current() }
+    }
+}
+
+fn uses_pictures(doc: &Document) -> bool {
+    doc.blocks.iter().any(|b| match &b.kind {
+        BlockKind::Image { .. } => true,
+        BlockKind::Columns { left, right } => [left, right].into_iter().flatten().any(|c| c.image().is_some()),
+        _ => false,
+    })
+}
+
+/// Names of the pictures the document shows; only these are saved.
+fn used_media(doc: &Document) -> std::collections::BTreeSet<&str> {
+    let mut v = std::collections::BTreeSet::new();
+    for b in &doc.blocks {
+        match &b.kind {
+            BlockKind::Image { image } => {
+                v.insert(image.media.as_str());
+            }
+            BlockKind::Columns { left, right } => {
+                for i in [left, right].into_iter().flatten().filter_map(|c| c.image()) {
+                    v.insert(i.media.as_str());
+                }
+            }
+            _ => {}
+        }
+    }
+    v
 }
 
 #[derive(Debug, Error)]
@@ -270,14 +305,15 @@ fn encode(doc: &Document, extras: &Extras) -> Result<Vec<u8>, FileError> {
     };
     let manifest = match &extras.manifest {
         Some((old, unknown)) => {
+            let ours = Manifest::for_doc(doc);
             let m = Manifest {
                 format_version: old.format_version.max(FORMAT_VERSION),
-                minimum_reader_version: old.minimum_reader_version.max(MINIMUM_READER_VERSION),
-                ..Manifest::current()
+                minimum_reader_version: old.minimum_reader_version.max(ours.minimum_reader_version),
+                ..ours
             };
             json(&m, Some(unknown))?
         }
-        None => json(&Manifest::current(), None)?,
+        None => json(&Manifest::for_doc(doc), None)?,
     };
     put("manifest.json", &manifest)?;
     let document = DocumentFile {
@@ -295,6 +331,11 @@ fn encode(doc: &Document, extras: &Extras) -> Result<Vec<u8>, FileError> {
     for (id, chart) in &doc.charts {
         let name = format!("charts/{}.json", id.0);
         put(&name, &json(chart, extras.fields.get(&name))?)?;
+    }
+    for name in used_media(doc) {
+        if let Some(m) = doc.media.get(name) {
+            put(&format!("media/{name}"), &m.0)?;
+        }
     }
     for (name, bytes) in &extras.files {
         put(name, bytes)?;
@@ -358,6 +399,7 @@ pub fn open_reader<R: Read + io::Seek>(source: R) -> Result<Opened, FileError> {
     let mut zip = zip::ZipArchive::new(source)?;
     let mut files: BTreeMap<String, serde_json::Value> = BTreeMap::new();
     let mut unknown_files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    let mut media = BTreeMap::new();
     for i in 0..zip.len() {
         let entry = zip.by_index(i)?;
         let name = entry.name()?.to_string();
@@ -371,6 +413,8 @@ pub fn open_reader<R: Read + io::Seek>(source: R) -> Result<Opened, FileError> {
         }
         if is_known(&name) {
             files.insert(name, serde_json::from_slice(&buf)?);
+        } else if let Some(m) = name.strip_prefix("media/").filter(|m| !m.is_empty() && !m.contains('/')) {
+            media.insert(m.to_string(), ledger_model::Media::new(buf));
         } else {
             unknown_files.insert(name, buf);
         }
@@ -412,6 +456,7 @@ pub fn open_reader<R: Read + io::Seek>(source: R) -> Result<Opened, FileError> {
         blocks: doc_file.blocks,
         ids: doc_file.ids,
         styles: doc_file.styles,
+        media,
         ..Default::default()
     };
     for (name, value) in files {

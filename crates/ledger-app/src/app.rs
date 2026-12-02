@@ -36,6 +36,10 @@ pub trait FilePicker {
     fn pick_xlsx(&mut self) -> Option<PathBuf> {
         None
     }
+    /// A picture to insert (P9-S3); `None` cancels.
+    fn pick_image(&mut self) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// Native file dialogs.
@@ -68,6 +72,10 @@ impl FilePicker for NativePicker {
 
     fn pick_xlsx(&mut self) -> Option<PathBuf> {
         rfd::FileDialog::new().add_filter("Excel workbook", &["xlsx", "xlsm", "xls", "ods"]).pick_file()
+    }
+
+    fn pick_image(&mut self) -> Option<PathBuf> {
+        rfd::FileDialog::new().add_filter("Picture", &["png", "jpg", "jpeg", "svg"]).pick_file()
     }
 }
 
@@ -166,7 +174,7 @@ const SHORTCUTS: [(Action, Modifiers, Key); 25] = [
 pub struct LedgerApp {
     pub session: Session,
     pub editor: EditorState,
-    picker: Box<dyn FilePicker>,
+    pub(crate) picker: Box<dyn FilePicker>,
     fonts_installed: bool,
     pub(crate) dialog: Option<Dialog>,
     /// Set once the user has agreed to close, so the close request is not stopped again.

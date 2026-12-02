@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::chart::ChartSpec;
 use crate::ids::{BlockId, ChartId, ColId, IdGen, RowId, TableId};
 use crate::lists::ListItem;
+use crate::media::{ImageSpec, Media};
 use crate::styles::{CharStyleName, StyleSheet};
 use crate::table::Table;
 
@@ -174,10 +175,43 @@ pub enum BlockKind {
     Heading { level: u8, para: Paragraph },
     Table { table: TableId },
     Chart { chart: ChartId },
-    /// Two charts side by side, each in half the text width (P5-S2). An empty
-    /// side is left blank.
-    Columns { left: Option<ChartId>, right: Option<ChartId> },
+    /// Two charts or pictures side by side, each in half the text width (P5-S2;
+    /// pictures P9-S3). An empty side is left blank.
+    Columns { left: Option<ColumnItem>, right: Option<ColumnItem> },
     PageBreak,
+    /// A picture (P9-S3).
+    Image { image: ImageSpec },
+}
+
+/// One side of a two-column row: a chart (a bare chart id in the file, as
+/// before P9-S3) or a picture.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ColumnItem {
+    Chart(ChartId),
+    Image(ImageSpec),
+}
+
+impl ColumnItem {
+    pub fn chart(&self) -> Option<ChartId> {
+        match self {
+            ColumnItem::Chart(c) => Some(*c),
+            ColumnItem::Image(_) => None,
+        }
+    }
+
+    pub fn image(&self) -> Option<&ImageSpec> {
+        match self {
+            ColumnItem::Image(i) => Some(i),
+            ColumnItem::Chart(_) => None,
+        }
+    }
+}
+
+impl From<ChartId> for ColumnItem {
+    fn from(c: ChartId) -> Self {
+        ColumnItem::Chart(c)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -198,6 +232,10 @@ pub struct Document {
     /// Paragraph and character styles (P9-S1).
     #[serde(default, skip_serializing_if = "StyleSheet::is_default")]
     pub styles: StyleSheet,
+    /// Picture files by name (P9-S3). Stored as `media/<name>` in the file,
+    /// never inside `document.json`.
+    #[serde(skip)]
+    pub media: BTreeMap<String, Media>,
 }
 
 impl Document {

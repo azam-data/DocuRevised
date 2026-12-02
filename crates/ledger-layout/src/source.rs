@@ -63,6 +63,8 @@ pub struct DocSource {
     pub page: PageSetup,
     /// The style rules (P9-S1), after the page setup in `main`.
     pub styles: String,
+    /// Picture files (P9-S3).
+    pub assets: Arc<crate::Assets>,
 }
 
 impl DocSource {
@@ -114,11 +116,11 @@ fn key(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) -> Key {
         BlockKind::Table { table: t } => table(&mut k, *t),
         BlockKind::Chart { chart: c } => chart(&mut k, *c),
         BlockKind::Columns { left, right } => {
-            for c in [left, right].into_iter().flatten() {
-                chart(&mut k, *c);
+            for c in [left, right].into_iter().flatten().filter_map(|c| c.chart()) {
+                chart(&mut k, c);
             }
         }
-        BlockKind::PageBreak => {}
+        BlockKind::PageBreak | BlockKind::Image { .. } => {}
     }
     k
 }
@@ -147,7 +149,7 @@ fn same(k: &Key, doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) -> bool 
 fn charts_of(kind: &BlockKind) -> Vec<ChartId> {
     match kind {
         BlockKind::Chart { chart } => vec![*chart],
-        BlockKind::Columns { left, right } => [left, right].into_iter().flatten().copied().collect(),
+        BlockKind::Columns { left, right } => [left, right].into_iter().flatten().filter_map(|c| c.chart()).collect(),
         _ => vec![],
     }
 }
@@ -191,6 +193,6 @@ impl SourceCache {
             self.parts.insert(block.id.0, (k, part.clone()));
             parts.push(part);
         }
-        DocSource { main, parts, page: doc.page.clone(), styles }
+        DocSource { main, parts, page: doc.page.clone(), styles, assets: Arc::new(crate::Assets::of_media(doc)) }
     }
 }

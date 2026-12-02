@@ -13,6 +13,7 @@ use crate::rich::{StyleProp, StyledText, diff};
 
 mod files;
 mod ranges;
+mod images;
 mod lists;
 mod styles;
 

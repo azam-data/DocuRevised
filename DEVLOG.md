@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-02 · P9-S3 Pictures
+
+Result: PNG, JPEG and SVG pictures as blocks, or beside a chart or another picture in two columns. Insert > Pictures: Insert Picture (file), Paste Picture (clipboard), Picture Properties (width 5-100 %, alignment, description), Side by side. The Picture Format tab shows when a picture is selected; its width handles on the page work like a chart's. Pictures go to the PDF and Word at the same width. Format version 4: files stored once by content hash in `media/`; the minimum reader version rises only when a picture is shown.
+
+| Item | Result |
+| --- | --- |
+| Insert, one file for equal bytes, properties, undo removes the file too (`tests/pictures.rs`) | pass |
+| Word `w:drawing` with the file in `word/media`, PDF image (`tests/pictures.rs`) | pass |
+| Save and open, unused pictures dropped, chart side still a bare id (`ledger-io/tests/media.rs`) | pass |
+| Fixture `v4` opens (`ledger-io/tests/fixtures.rs`) | pass |
+
+Findings: a missing picture file shows a grey "Picture missing" box instead of failing the page. Pasting needs a picture on the clipboard (`arboard`); pasted pictures arrive as PNG. The classic block column shows no pictures.
+
 ## 2026-12-02 · P9-S2 Lists
 
 Result: paragraphs can be bulleted or numbered, four levels (1. a) i. 1)), with restart at 1 and continue-after-a-gap. Home > Lists: Bullets, Numbering, Increase/Decrease list level, Restart numbering, Continue numbering, on every paragraph the page selection touches. On the page Tab and Shift+Tab change the level, Enter continues the list and ends it on an empty item, Backspace at the start removes the marker. Numbers are computed once (`lists::markers`) for the page and Word; Word gets real numbering (bullets, and one numbering instance per restarted sequence).

@@ -40,7 +40,7 @@ pub(crate) fn jc(a: Alignment) -> AlignmentType {
 }
 
 /// Render `svg` to PNG bytes `px_width` pixels wide. `None` if it does not parse.
-fn svg_png(svg: &str, px_width: u32) -> Option<Vec<u8>> {
+pub(crate) fn svg_png(svg: &str, px_width: u32) -> Option<Vec<u8>> {
     let img = crate::chart_view::rasterize(svg, px_width)?;
     let mut pm = resvg::tiny_skia::Pixmap::new(img.size[0] as u32, img.size[1] as u32)?;
     // `rasterize` gives premultiplied RGBA; copy back, then paint onto white so the picture
@@ -100,9 +100,10 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
             BlockKind::Chart { chart } => d = d.add_paragraph(chart_paragraph(doc, calc, *chart, text_w)),
             BlockKind::Columns { left, right } => {
                 let half = (text_w - 240) / 2;
-                let cell = |c: &Option<ChartId>| {
+                let cell = |c: &Option<ledger_model::ColumnItem>| {
                     let p = match c {
-                        Some(c) => chart_paragraph(doc, calc, *c, half),
+                        Some(ledger_model::ColumnItem::Chart(c)) => chart_paragraph(doc, calc, *c, half),
+                        Some(ledger_model::ColumnItem::Image(i)) => crate::docx_images::image_paragraph(doc, i, half),
                         None => Paragraph::new(),
                     };
                     TableCell::new().add_paragraph(p).width(half as usize, WidthType::Dxa)
@@ -113,6 +114,7 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
                 d = d.add_table(t).add_paragraph(Paragraph::new());
             }
             BlockKind::PageBreak => {}
+            BlockKind::Image { image } => d = d.add_paragraph(crate::docx_images::image_paragraph(doc, image, text_w)),
         }
         if matches!(block.kind, BlockKind::PageBreak) {
             d = d.add_paragraph(Paragraph::new().add_run(Run::new().add_break(BreakType::Page)));

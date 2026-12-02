@@ -64,6 +64,11 @@ impl Assets {
     pub fn add(&mut self, name: impl Into<String>, data: Vec<u8>) {
         self.0.insert(name.into(), Bytes::new(data));
     }
+
+    /// The document's pictures as `media/<name>` (P9-S3), without copying them.
+    pub fn of_media(doc: &ledger_model::Document) -> Self {
+        Assets(doc.media.iter().map(|(n, m)| (crate::media_path(n), Bytes::new(m.0.clone()))).collect())
+    }
 }
 
 /// Where the time of one render went (P8-S1).
@@ -228,7 +233,7 @@ impl Compiler {
     /// time keep their parsed source, so Typst reuses their evaluation; pages are
     /// not rasterised here (see [`Layout::render_page`]).
     pub fn layout(&mut self, src: &DocSource) -> Result<Layout, Vec<String>> {
-        let result = self.run(&src.main, &src.parts, true);
+        let result = self.run(&src.main, &src.parts, &src.assets, true);
         // Forget cached work that recent layouts did not use. Evicting after every
         // layout, as the Typst CLI does, made the next full layout twice as slow.
         self.layouts += 1;
@@ -258,7 +263,7 @@ impl Compiler {
         let mut spacer = plan.spacer.map(|s| s + self.spacer_fix);
         for _ in 0..2 {
             let main = window::main_source(src, prev.page_count(), plan.first_page, spacer, parts);
-            let (doc, files) = match self.run(&main, parts, false) {
+            let (doc, files) = match self.run(&main, parts, &src.assets, false) {
                 Ok(x) => x,
                 Err(e) => return Some(Err(e)),
             };
@@ -285,7 +290,7 @@ impl Compiler {
 
     /// Compile `main` with the block files `parts`. `prune` drops the files of
     /// blocks that are no longer in the document.
-    fn run(&mut self, main_text: &str, parts: &[Arc<Part>], prune: bool) -> Result<(PagedDocument, Files), Vec<String>> {
+    fn run(&mut self, main_text: &str, parts: &[Arc<Part>], assets: &Assets, prune: bool) -> Result<(PagedDocument, Files), Vec<String>> {
         let mut files = Files::with_capacity(parts.len());
         for part in parts {
             let id = file_id(&part.file_name());
@@ -307,12 +312,11 @@ impl Compiler {
             self.files = files.clone();
         }
         let main = Source::new(file_id("main.typ"), main_text.to_string());
-        let none = Assets::default();
         let world = LayoutWorld {
             library: &self.library,
             fonts: &self.fonts,
             main,
-            assets: &none,
+            assets,
             files: Some(&files),
             prelude: Some(&self.prelude),
         };
