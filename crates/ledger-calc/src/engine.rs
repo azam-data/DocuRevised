@@ -36,6 +36,8 @@ pub(crate) struct Engine {
     sent: HashMap<CellAt, Sent>,
     /// Each computational table as last synced: an unchanged table is skipped (P8-S2).
     seen: HashMap<TableId, Table>,
+    /// The report date's serial number, which TODAY() and NOW() give (P9-S7).
+    today: Option<f64>,
 }
 
 fn new_model() -> Model<'static> {
@@ -54,7 +56,7 @@ pub fn serial(d: NaiveDate) -> f64 {
 
 impl Engine {
     pub fn new() -> Self {
-        Self { model: new_model(), sheets: BTreeMap::new(), sent: HashMap::new(), seen: HashMap::new() }
+        Self { model: new_model(), sheets: BTreeMap::new(), sent: HashMap::new(), seen: HashMap::new(), today: None }
     }
 
     /// Bring the engine in line with `doc`; true if anything was sent.
@@ -67,8 +69,10 @@ impl Engine {
             .collect();
         let same_layout = layouts.len() == self.sheets.len()
             && layouts.iter().zip(&self.sheets).all(|((a, la), (b, (_, lb)))| a == b && la == lb);
-        if !same_layout {
-            let wanted = wanted(doc, &layouts);
+        let today = report_serial(doc);
+        if !same_layout || today != self.today {
+            self.today = today;
+            let wanted = wanted(doc, &layouts, today);
             self.reload(layouts, wanted);
             self.remember(doc);
             return true;
@@ -81,7 +85,7 @@ impl Engine {
                 continue;
             }
             let mut want = HashMap::new();
-            wanted_table(t, &layouts, &mut want);
+            wanted_table(t, &layouts, today, &mut want);
             for (at, s) in &want {
                 if self.sent.get(at) != Some(s) {
                     self.send(*at, Some(s));
@@ -236,16 +240,47 @@ fn kind(e: &Error) -> ErrorKind {
 }
 
 /// What every non-blank cell of the computational tables should hold in the engine.
-fn wanted(doc: &Document, layouts: &BTreeMap<TableId, Layout>) -> HashMap<CellAt, Sent> {
+fn wanted(doc: &Document, layouts: &BTreeMap<TableId, Layout>, today: Option<f64>) -> HashMap<CellAt, Sent> {
     let mut out = HashMap::new();
     for t in doc.tables.values().filter(|t| layouts.contains_key(&t.id)) {
-        wanted_table(t, layouts, &mut out);
+        wanted_table(t, layouts, today, &mut out);
+    }
+    out
+}
+
+/// The report date (P9-S7) as a serial number: TODAY() and NOW() give it, so a
+/// report shows the same figures whenever it is opened or exported again.
+fn report_serial(doc: &Document) -> Option<f64> {
+    let (y, m, d) = ledger_model::dates::parse(doc.meta.report_date.as_deref()?)?;
+    NaiveDate::from_ymd_opt(y, m, d).map(serial)
+}
+
+/// `TODAY()` and `NOW()` outside string literals replaced by `serial`.
+pub(crate) fn fix_today(body: &str, serial: f64) -> String {
+    let chars: Vec<char> = body.chars().collect();
+    let mut out = String::with_capacity(body.len());
+    let (mut i, mut in_str) = (0, false);
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '"' {
+            in_str = !in_str;
+        }
+        if !in_str && (i == 0 || !(chars[i - 1].is_alphanumeric() || chars[i - 1] == '_' || chars[i - 1] == '.')) {
+            let rest: String = chars[i..chars.len().min(i + 7)].iter().collect::<String>().to_ascii_uppercase();
+            if let Some(n) = ["TODAY()", "NOW()"].iter().find(|t| rest.starts_with(**t)).map(|t| t.len()) {
+                out.push_str(&format!("{serial}"));
+                i += n;
+                continue;
+            }
+        }
+        out.push(c);
+        i += 1;
     }
     out
 }
 
 /// What the non-blank cells of one computational table should hold.
-fn wanted_table(t: &Table, layouts: &BTreeMap<TableId, Layout>, out: &mut HashMap<CellAt, Sent>) {
+fn wanted_table(t: &Table, layouts: &BTreeMap<TableId, Layout>, today: Option<f64>, out: &mut HashMap<CellAt, Sent>) {
     for (&(row, col), cell) in &t.cells {
         let sent = match &cell.input {
             CellInput::Blank => continue,
@@ -258,7 +293,10 @@ fn wanted_table(t: &Table, layouts: &BTreeMap<TableId, Layout>, out: &mut HashMa
                     t.columns.iter().find(|c| c.id == col).and_then(|c| c.format.as_deref())
                 });
                 let places = format.and_then(ledger_numfmt::fixed_places);
-                engine_text(t.id, f, layouts, places)
+                match today {
+                    Some(s) => engine_text(t.id, &fix_today(f, s), layouts, places),
+                    None => engine_text(t.id, f, layouts, places),
+                }
             }
         };
         out.insert(CellAt { table: t.id, row, col }, sent);
@@ -288,4 +326,16 @@ fn engine_text(own: TableId, stored: &str, layouts: &BTreeMap<TableId, Layout>, 
         Some(p) => format!("=IF(ISNUMBER({body}),ROUND({body},{p}),{body})"),
         None => format!("={body}"),
     })
+}
+
+#[cfg(test)]
+mod today_tests {
+    use super::fix_today;
+
+    #[test]
+    fn today_and_now_become_the_report_date_outside_strings() {
+        assert_eq!(fix_today("=TODAY()-[r1c1]", 46022.0), "=46022-[r1c1]");
+        assert_eq!(fix_today("=YEAR(now())", 1.0), "=YEAR(1)");
+        assert_eq!(fix_today("=\"TODAY()\"&MYTODAY()", 1.0), "=\"TODAY()\"&MYTODAY()");
+    }
 }
