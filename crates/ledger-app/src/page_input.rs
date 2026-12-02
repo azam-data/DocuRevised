@@ -49,7 +49,11 @@ pub fn read(ui: &Ui) -> Vec<Input> {
                         // Ctrl (Cmd on a Mac) or Alt jump by word; Ctrl alone by document.
                         let word = modifiers.command || modifiers.alt;
                         let key = match k {
+                            // Shift+Enter is a line break inside the paragraph (P9-S1).
+                            egui::Key::Enter if modifiers.shift => return key(Key::Insert("\u{2028}".into())),
                             egui::Key::Enter => Key::Insert("\n".into()),
+                            // Ctrl+Shift+Space: a non-breaking space.
+                            egui::Key::Space if modifiers.command && modifiers.shift => return key(Key::Insert("\u{a0}".into())),
                             egui::Key::Backspace if word => Key::WordBackspace,
                             egui::Key::Backspace => Key::Backspace,
                             egui::Key::Delete if word => Key::WordDelete,

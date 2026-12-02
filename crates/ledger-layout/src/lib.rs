@@ -15,8 +15,10 @@
 pub mod bench;
 mod compile;
 mod extract;
+pub mod fonts;
 mod hit;
 mod source;
+mod styles;
 mod table;
 mod text;
 mod window;
@@ -32,6 +34,7 @@ pub use hit::{BlockBox, CaretBox, ColBox, GlyphBox, Hit, LineBox, RowBox, TableB
 pub use table::TABLE_PT;
 pub use extract::{pdf_attachments, plain_text, table_csv};
 pub use text::str_lit;
+pub use styles::styles_source;
 
 /// The helpers every generated document starts with.
 pub const PRELUDE: &str = include_str!("prelude.typ");
@@ -42,6 +45,7 @@ pub fn typst_source(doc: &Document, calc: &Calc) -> String {
     out.push_str(PRELUDE);
     out.push('\n');
     out.push_str(&page_setup(&doc.page));
+    out.push_str(&styles_source(&doc.styles));
     for block in &doc.blocks {
         out.push('\n');
         out.push_str(&block_source(doc, calc, block));
@@ -121,7 +125,18 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, block: &Block) -> (String,
                 Alignment::Justify => "par(justify: true)[\0]",
                 _ => "par[\0]",
             };
-            text_block(aligned(para.align, par), &para.runs, &mut map)
+            let s = text_block(aligned(para.align, par), &para.runs, &mut map);
+            match styles::para_label(para.style.as_deref()) {
+                // A named style's rules select this label (P9-S1).
+                Some(l) => {
+                    const PRE: &str = "#block[";
+                    for p in &mut map {
+                        p.at += PRE.len();
+                    }
+                    format!("{PRE}{s}] {l}")
+                }
+                None => s,
+            }
         }
         BlockKind::Heading { level, para } => {
             let h = format!("heading(level: {})[\0]", level.clamp(&1, &6));

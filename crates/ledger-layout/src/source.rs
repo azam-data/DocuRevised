@@ -61,6 +61,8 @@ pub struct DocSource {
     pub main: String,
     pub parts: Vec<Arc<Part>>,
     pub page: PageSetup,
+    /// The style rules (P9-S1), after the page setup in `main`.
+    pub styles: String,
 }
 
 impl DocSource {
@@ -69,6 +71,7 @@ impl DocSource {
         let mut out = String::from(PRELUDE);
         out.push('\n');
         out.push_str(&page_setup(&self.page));
+        out.push_str(&self.styles);
         for p in &self.parts {
             out.push('\n');
             out.push_str(&p.text[PART_HEADER.len()..]);
@@ -166,6 +169,8 @@ impl SourceCache {
         main.push_str(PRELUDE);
         main.push('\n');
         main.push_str(&page_setup(&doc.page));
+        let styles = crate::styles_source(&doc.styles);
+        main.push_str(&styles);
         let mut parts = Vec::with_capacity(doc.blocks.len());
         let mut old = std::mem::take(&mut self.parts);
         self.rebuilt = 0;
@@ -183,6 +188,6 @@ impl SourceCache {
             self.parts.insert(block.id.0, (k, part.clone()));
             parts.push(part);
         }
-        DocSource { main, parts, page: doc.page.clone() }
+        DocSource { main, parts, page: doc.page.clone(), styles }
     }
 }

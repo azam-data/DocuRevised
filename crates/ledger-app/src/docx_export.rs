@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use docx_rs::{
-    AlignmentType, BreakType, Docx, PageMargin, Paragraph, Pic, Run, RunFonts, Style, StyleType, Table, TableAlignmentType,
+    AlignmentType, BreakType, Docx, PageMargin, Paragraph, Pic, Run, Style, StyleType, Table, TableAlignmentType,
     TableBorder, TableBorderPosition, BorderType, TableBorders, TableCell, TableRow,
     WidthType,
 };
@@ -20,7 +20,6 @@ const TWIPS_PER_MM: f32 = 56.692_9;
 const EMU_PER_TWIP: u32 = 635;
 /// The table font size when a table has none of its own, as in the editor and the PDF.
 const TABLE_PT: f32 = 10.0;
-const FONT: &str = "Libertinus Serif";
 const BODY_HALF_PT: usize = 22;
 const HEADER_FILL: &str = "E7E6E6";
 const TOTAL_FILL: &str = "D6D6D6";
@@ -31,7 +30,7 @@ fn twips(mm: f32) -> i32 {
     (mm * TWIPS_PER_MM).round() as i32
 }
 
-fn jc(a: Alignment) -> AlignmentType {
+pub(crate) fn jc(a: Alignment) -> AlignmentType {
     match a {
         Alignment::Left => AlignmentType::Left,
         Alignment::Center => AlignmentType::Center,
@@ -62,15 +61,11 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
     let (pw, ph) = doc.page.page_size_mm();
     let m = doc.page.margins;
     let mut d = Docx::new()
-        .default_fonts(RunFonts::new().ascii(FONT).hi_ansi(FONT).east_asia(FONT).cs(FONT))
-        .default_size(BODY_HALF_PT)
         .page_size(twips(pw) as u32, twips(ph) as u32)
         .page_margin(
             PageMargin::new().top(twips(m.top_mm)).bottom(twips(m.bottom_mm)).left(twips(m.left_mm)).right(twips(m.right_mm)),
         );
-    for (id, name, half_pt) in [("Heading1", "heading 1", 32), ("Heading2", "heading 2", 28), ("Heading3", "heading 3", 24)] {
-        d = d.add_style(Style::new(id, StyleType::Paragraph).name(name).bold().size(half_pt));
-    }
+    d = crate::docx_styles::add_styles(d, &doc.styles);
     for level in 4..=6 {
         d = d.add_style(Style::new(format!("Heading{level}"), StyleType::Paragraph).name(format!("heading {level}")).bold().size(BODY_HALF_PT));
     }
@@ -79,7 +74,10 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
     // Word showed "Untitled" above the text).
     for block in &doc.blocks {
         match &block.kind {
-            BlockKind::Paragraph { para } => d = d.add_paragraph(paragraph(doc, calc, &para.runs, para.align, None)),
+            BlockKind::Paragraph { para } => {
+                let style = para.style.as_deref().filter(|s| *s != ledger_model::NORMAL).map(crate::docx_styles::style_id);
+                d = d.add_paragraph(paragraph(doc, calc, &para.runs, para.align, style.as_deref()))
+            }
             BlockKind::Heading { level, para } => {
                 let style = format!("Heading{}", level.clamp(&1, &6));
                 d = d.add_paragraph(paragraph(doc, calc, &para.runs, para.align, Some(&style)));
@@ -138,8 +136,11 @@ fn paragraph(doc: &Document, calc: &Calc, runs: &[ModelRun], align: Alignment, s
     for run in runs {
         match run {
             ModelRun::Text { text, style } => {
-                for (i, line) in text.split('\n').enumerate() {
+                for (i, line) in text.split(['\n', '\u{2028}']).enumerate() {
                     let mut r = Run::new();
+                    if let Some(c) = style.char_style {
+                        r = r.style(crate::docx_styles::char_style_id(c));
+                    }
                     if i > 0 {
                         r = r.add_break(BreakType::TextWrapping);
                     }

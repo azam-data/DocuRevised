@@ -154,6 +154,12 @@ impl Compiler {
     pub fn new() -> Self {
         let mut fonts = FontStore::new();
         fonts.extend(typst_kit::fonts::embedded());
+        fonts.extend(crate::fonts::SANS.iter().flat_map(|data| {
+            Font::iter(typst::foundations::Bytes::new(*data)).map(|f| {
+                let info = f.info().clone();
+                (f, info)
+            })
+        }));
         Self {
             fonts,
             library: LazyHash::new(Library::default()),
@@ -230,7 +236,7 @@ impl Compiler {
             typst::comemo::evict(EVICT_EVERY);
         }
         let (doc, files) = result?;
-        Ok(Layout::new(doc, files, src.parts.clone(), src.page.clone(), 0))
+        Ok(Layout::new(doc, files, src.parts.clone(), (src.page.clone(), src.styles.clone()), 0))
     }
 
     /// Lay out only the pages around the first block that changed since `prev`
@@ -251,12 +257,12 @@ impl Compiler {
         let parts = &src.parts[plan.from..plan.to];
         let mut spacer = plan.spacer.map(|s| s + self.spacer_fix);
         for _ in 0..2 {
-            let main = window::main_source(&src.page, prev.page_count(), plan.first_page, spacer, parts);
+            let main = window::main_source(src, prev.page_count(), plan.first_page, spacer, parts);
             let (doc, files) = match self.run(&main, parts, false) {
                 Ok(x) => x,
                 Err(e) => return Some(Err(e)),
             };
-            let layout = Layout::new(doc, files, parts.to_vec(), src.page.clone(), plan.first_page);
+            let layout = Layout::new(doc, files, parts.to_vec(), (src.page.clone(), src.styles.clone()), plan.first_page);
             // The first block must land where it was; correct the spacer once if not.
             if let (Some(sp), Some(first)) = (spacer, layout.blocks.iter().find(|b| b.block == parts[0].block)) {
                 let off = plan.first_y as f64 - first.y_pt as f64;
@@ -348,6 +354,7 @@ pub struct Layout {
     pub blocks: Vec<BlockPos>,
     pub(crate) parts: Vec<Arc<Part>>,
     pub(crate) page: PageSetup,
+    pub(crate) styles: String,
     /// The document page this layout's first page is (0 unless a window).
     pub first_page: usize,
 }
@@ -374,10 +381,10 @@ impl std::fmt::Debug for Layout {
 }
 
 impl Layout {
-    fn new(doc: PagedDocument, files: Files, parts: Vec<Arc<Part>>, page: PageSetup, first_page: usize) -> Self {
+    fn new(doc: PagedDocument, files: Files, parts: Vec<Arc<Part>>, (page, styles): (PageSetup, String), first_page: usize) -> Self {
         let hashes = doc.pages().iter().map(|p| visual_hash(&p.frame)).collect();
         let blocks = positions(&doc, parts.iter().map(|p| p.block));
-        Self { doc, files, hashes, blocks, parts, page, first_page }
+        Self { doc, files, hashes, blocks, parts, page, styles, first_page }
     }
 
     pub fn page_count(&self) -> usize {

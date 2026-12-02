@@ -22,6 +22,8 @@ pub(crate) enum Dialog {
     OpenBackup(std::path::PathBuf),
     /// Another Ledger window has this file open (path, who).
     InUse(std::path::PathBuf, String),
+    /// Format > Styles (P9-S1).
+    Styles(crate::styles_ui::StylesDraft),
 }
 
 impl Dialog {
@@ -80,6 +82,18 @@ impl LedgerApp {
                 if apply {
                     let page = draft.clone();
                     self.session.set_page(page);
+                }
+            }
+            Dialog::Styles(draft) => {
+                let mut apply = false;
+                let problem = draft.problem();
+                crate::modal::show(ctx, "styles", "Styles", |ui| {
+                    crate::styles_ui::form(ui, draft);
+                    ok_cancel(ui, problem, &mut apply, &mut close);
+                });
+                if apply {
+                    let sheet = draft.sheet.clone();
+                    self.session.set_styles(sheet);
                 }
             }
             Dialog::InsertTable(spec) => {

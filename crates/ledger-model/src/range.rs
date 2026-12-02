@@ -7,6 +7,7 @@
 //! (paragraph or heading) the offset runs `0..=length`. A table, chart or page
 //! break has two places, `0` before it and `1` after it.
 
+use crate::styles::CharStyleName;
 use crate::{
     Alignment, Block, BlockId, BlockKind, ColId, Command, Document, IdGen, Paragraph, RowId, Run, TableId, TextStyle,
 };
@@ -60,6 +61,9 @@ pub enum StyleProp {
     Bold,
     Italic,
     Underline,
+    /// The character styles (P9-S1).
+    Strong,
+    Emphasis,
 }
 
 impl StyleProp {
@@ -68,6 +72,8 @@ impl StyleProp {
             StyleProp::Bold => s.bold,
             StyleProp::Italic => s.italic,
             StyleProp::Underline => s.underline,
+            StyleProp::Strong => s.char_style == Some(CharStyleName::Strong),
+            StyleProp::Emphasis => s.char_style == Some(CharStyleName::Emphasis),
         }
     }
 
@@ -76,6 +82,14 @@ impl StyleProp {
             StyleProp::Bold => s.bold = on,
             StyleProp::Italic => s.italic = on,
             StyleProp::Underline => s.underline = on,
+            StyleProp::Strong | StyleProp::Emphasis => {
+                let name = if self == StyleProp::Strong { CharStyleName::Strong } else { CharStyleName::Emphasis };
+                if on {
+                    s.char_style = Some(name);
+                } else if s.char_style == Some(name) {
+                    s.char_style = None;
+                }
+            }
         }
     }
 }
@@ -129,7 +143,7 @@ impl Paragraph {
     pub fn slice(&self, start: usize, end: usize) -> Paragraph {
         let all = items(self);
         let end = end.min(all.len());
-        Paragraph { runs: runs(&all[start.min(end)..end]), align: self.align }
+        Paragraph { runs: runs(&all[start.min(end)..end]), ..self.clone() }
     }
 }
 
@@ -204,7 +218,7 @@ pub fn delete_range(doc: &Document, ids: &mut IdGen, range: DocRange) -> Option<
         if let Some(p) = para_of(&b.kind) {
             let mut all = items(p);
             all.drain(s.offset..e.offset);
-            cmds.push(Command::SetBlock { id: b.id, kind: with_para(&b.kind, Paragraph { runs: runs(&all), align: p.align }) });
+            cmds.push(Command::SetBlock { id: b.id, kind: with_para(&b.kind, Paragraph { runs: runs(&all), ..p.clone() }) });
             caret = s;
         } else {
             cmds.push(remove_cmd(b));
@@ -220,12 +234,12 @@ pub fn delete_range(doc: &Document, ids: &mut IdGen, range: DocRange) -> Option<
         match (head, tail) {
             (Some((p, mut h)), Some(t)) => {
                 h.extend(t);
-                cmds.push(Command::SetBlock { id: sb.id, kind: with_para(&sb.kind, Paragraph { runs: runs(&h), align: p.align }) });
+                cmds.push(Command::SetBlock { id: sb.id, kind: with_para(&sb.kind, Paragraph { runs: runs(&h), ..p.clone() }) });
                 cmds.push(remove_cmd(eb));
                 caret = s;
             }
             (Some((p, h)), None) => {
-                cmds.push(Command::SetBlock { id: sb.id, kind: with_para(&sb.kind, Paragraph { runs: runs(&h), align: p.align }) });
+                cmds.push(Command::SetBlock { id: sb.id, kind: with_para(&sb.kind, Paragraph { runs: runs(&h), ..p.clone() }) });
                 if e.offset == 1 {
                     cmds.push(remove_cmd(eb));
                 }
@@ -236,7 +250,7 @@ pub fn delete_range(doc: &Document, ids: &mut IdGen, range: DocRange) -> Option<
                     cmds.push(remove_cmd(sb));
                 }
                 let p = para_of(&eb.kind)?;
-                cmds.push(Command::SetBlock { id: eb.id, kind: with_para(&eb.kind, Paragraph { runs: runs(&t), align: p.align }) });
+                cmds.push(Command::SetBlock { id: eb.id, kind: with_para(&eb.kind, Paragraph { runs: runs(&t), ..p.clone() }) });
                 caret = DocPos::new(eb.id, 0);
             }
             (None, None) => {
@@ -298,7 +312,7 @@ pub fn style_range(doc: &Document, range: DocRange, prop: StyleProp) -> Option<C
             let b = &doc.blocks[i];
             (all != before).then(|| Command::SetBlock {
                 id: b.id,
-                kind: with_para(&b.kind, Paragraph { runs: runs(&all), align: para_of(&b.kind).map_or_else(Default::default, |p| p.align) }),
+                kind: with_para(&b.kind, Paragraph { runs: runs(&all), ..para_of(&b.kind).cloned().unwrap_or_default() }),
             })
         })
         .collect();
@@ -314,7 +328,7 @@ pub fn align_range(doc: &Document, range: DocRange, align: Alignment) -> Option<
         .filter_map(|i| {
             let b = &doc.blocks[i];
             let p = para_of(&b.kind)?;
-            (p.align != align).then(|| Command::SetBlock { id: b.id, kind: with_para(&b.kind, Paragraph { runs: p.runs.clone(), align }) })
+            (p.align != align).then(|| Command::SetBlock { id: b.id, kind: with_para(&b.kind, Paragraph { align, ..p.clone() }) })
         })
         .collect();
     (!cmds.is_empty()).then_some(Command::Batch(cmds))

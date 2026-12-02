@@ -18,7 +18,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use ledger_model::{Block, ChartSpec, Document, IdGen, Meta, PageSetup, Table};
+use ledger_model::{Block, ChartSpec, Document, IdGen, Meta, PageSetup, StyleSheet, Table};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -107,6 +107,8 @@ struct DocumentFile {
     page: PageSetup,
     blocks: Vec<Block>,
     ids: IdGen,
+    #[serde(default, skip_serializing_if = "StyleSheet::is_default")]
+    styles: StyleSheet,
 }
 
 pub fn backup_path(path: &Path) -> PathBuf {
@@ -283,6 +285,7 @@ fn encode(doc: &Document, extras: &Extras) -> Result<Vec<u8>, FileError> {
         page: doc.page.clone(),
         blocks: doc.blocks.clone(),
         ids: doc.ids.clone(),
+        styles: doc.styles.clone(),
     };
     put("document.json", &json(&document, extras.fields.get("document.json"))?)?;
     for (id, table) in &doc.tables {
@@ -408,6 +411,7 @@ pub fn open_reader<R: Read + io::Seek>(source: R) -> Result<Opened, FileError> {
         page: doc_file.page,
         blocks: doc_file.blocks,
         ids: doc_file.ids,
+        styles: doc_file.styles,
         ..Default::default()
     };
     for (name, value) in files {

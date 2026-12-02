@@ -117,6 +117,8 @@ pub enum Action {
     ShowFormulas,
     Table(TableAction),
     Chart(crate::chart_dialog::ChartAction),
+    /// Commands from Phase 9 on (`more_actions.rs`).
+    More(crate::more_actions::More),
 }
 
 /// What to do once unsaved changes are dealt with.
@@ -478,6 +480,7 @@ impl LedgerApp {
                 }
             }
             Action::Chart(a) => crate::chart_dialog::run(self, a),
+            Action::More(m) => self.more(ctx, m),
             Action::Table(a) => grid::table_action(&mut self.session, &mut self.editor, a),
             Action::ShowFormulas => self.session.show_formulas = !self.session.show_formulas,
             Action::ZoomIn => self.session.zoom_in(),
@@ -542,7 +545,7 @@ impl LedgerApp {
                 Caret::Block(_) => {}
             }
         } else if let Some((_, _, kind)) = BLOCK_TYPES.iter().find(|(_, a, _)| *a == action) {
-            s.set_block_type(id, *kind);
+            s.set_para_style(id, &kind.style_name());
         } else if let Some((_, _, align)) = ALIGNMENTS.iter().find(|(_, a, _)| *a == action) {
             s.set_align(id, *align);
         } else {

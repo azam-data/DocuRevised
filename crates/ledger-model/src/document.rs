@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::chart::ChartSpec;
 use crate::ids::{BlockId, ChartId, ColId, IdGen, RowId, TableId};
+use crate::styles::{CharStyleName, StyleSheet};
 use crate::table::Table;
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -121,6 +122,9 @@ pub struct TextStyle {
     pub italic: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub underline: bool,
+    /// A named character style (P9-S1); its look comes from the style sheet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub char_style: Option<CharStyleName>,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -144,13 +148,17 @@ pub struct Paragraph {
     pub runs: Vec<Run>,
     #[serde(default)]
     pub align: Alignment,
+    /// The paragraph style's name (P9-S1); `None` is Normal. Headings take
+    /// "Heading N" from their level and ignore this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
 }
 
 impl Paragraph {
     pub fn plain(text: impl Into<String>) -> Self {
         Self {
             runs: vec![Run::Text { text: text.into(), style: TextStyle::default() }],
-            align: Alignment::Left,
+            ..Default::default()
         }
     }
 }
@@ -183,6 +191,9 @@ pub struct Document {
     pub tables: BTreeMap<TableId, Table>,
     pub charts: BTreeMap<ChartId, ChartSpec>,
     pub ids: IdGen,
+    /// Paragraph and character styles (P9-S1).
+    #[serde(default, skip_serializing_if = "StyleSheet::is_default")]
+    pub styles: StyleSheet,
 }
 
 impl Document {

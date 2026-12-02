@@ -167,6 +167,7 @@ impl State {
             Chart(ChartAction::Insert) => self.in_grid && self.writable,
             Chart(ChartAction::Properties(Side::Only)) | Chart(ChartAction::SideBySide) => self.on_chart,
             Chart(ChartAction::Properties(_)) | Chart(ChartAction::Split) => self.on_columns,
+            More(m) => m.enabled(self),
         }
     }
 }
@@ -175,6 +176,7 @@ impl State {
 pub fn all() -> Vec<Cmd> {
     use Action::*;
     use Tab::*;
+    use crate::more_actions::More as M;
     let mut v = vec![
         cmd(New, "New", "+", File, "Document"),
         cmd(Open, "Open…", "Op", File, "Document"),
@@ -192,6 +194,8 @@ pub fn all() -> Vec<Cmd> {
         cmd(Bold, "Bold", "B", Home, "Font"),
         cmd(Italic, "Italic", "I", Home, "Font"),
         cmd(Underline, "Underline", "U", Home, "Font"),
+        cmd(More(M::Strong), "Strong", "S", Home, "Font"),
+        cmd(More(M::Emphasis), "Emphasis", "E", Home, "Font"),
     ];
     for (name, action, _) in ALIGNMENTS {
         v.push(cmd(action, name, "=", Home, "Paragraph"));
@@ -199,6 +203,12 @@ pub fn all() -> Vec<Cmd> {
     for (name, action, _) in BLOCK_TYPES {
         v.push(cmd(action, name, "¶", Home, "Styles"));
     }
+    for (i, name) in ledger_model::PARA_STYLES.iter().enumerate() {
+        if !matches!(*name, "Normal" | "Heading 1" | "Heading 2" | "Heading 3") {
+            v.push(cmd(More(M::Style(i as u8)), name, "¶", Home, "Styles"));
+        }
+    }
+    v.push(cmd(More(M::Styles), "Styles…", "Aa", Home, "Styles"));
     v.extend([
         cmd(MoveBlockUp, "Move block up", "Up", Home, "Blocks"),
         cmd(MoveBlockDown, "Move block down", "Dn", Home, "Blocks"),

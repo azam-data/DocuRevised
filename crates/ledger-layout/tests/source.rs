@@ -59,9 +59,9 @@ fn every_block() -> Document {
     let t = table(&mut doc);
     let (tid, rows, cols) = (t.id, t.rows.clone(), t.columns.clone());
     doc.tables.insert(tid, t);
-    let style = |bold, italic, underline| TextStyle { bold, italic, underline };
+    let style = |bold, italic, underline| TextStyle { bold, italic, underline, char_style: None };
     let mut blocks = vec![
-        BlockKind::Heading { level: 1, para: Paragraph { runs: plain("Title with *stars* and #hash"), align: Alignment::Center } },
+        BlockKind::Heading { level: 1, para: Paragraph { runs: plain("Title with *stars* and #hash"), align: Alignment::Center, style: None } },
         BlockKind::Heading { level: 3, para: Paragraph::plain("Third level") },
         BlockKind::Paragraph {
             para: Paragraph {
@@ -76,10 +76,29 @@ fn every_block() -> Document {
                     Run::Field { table: tid, row: ledger_model::RowId(9999), col: cols[1].id },
                 ],
                 align: Alignment::Justify,
+                style: None,
             },
         },
-        BlockKind::Paragraph { para: Paragraph { runs: plain("Markup stays text: $x$ _a_ `b` <c> @d \\e \"f\" // g = h [i]\nsecond line"), align: Alignment::Right } },
-        BlockKind::Paragraph { para: Paragraph { runs: vec![], align: Alignment::Left } },
+        BlockKind::Paragraph { para: Paragraph { runs: plain("Markup stays text: $x$ _a_ `b` <c> @d \\e \"f\" // g = h [i]\nsecond line"), align: Alignment::Right, style: None } },
+        BlockKind::Paragraph { para: Paragraph { runs: vec![], align: Alignment::Left, style: None } },
+        // P9-S1: a named paragraph style, character styles and a soft line break.
+        BlockKind::Paragraph {
+            para: Paragraph {
+                runs: vec![
+                    Run::Text { text: "Quarterly\u{2028}review ".into(), style: TextStyle::default() },
+                    Run::Text {
+                        text: "strong".into(),
+                        style: TextStyle { char_style: Some(ledger_model::CharStyleName::Strong), ..TextStyle::default() },
+                    },
+                    Run::Text {
+                        text: " emphasis".into(),
+                        style: TextStyle { char_style: Some(ledger_model::CharStyleName::Emphasis), ..TextStyle::default() },
+                    },
+                ],
+                align: Alignment::Center,
+                style: Some("Title".into()),
+            },
+        },
         BlockKind::Table { table: tid },
         BlockKind::PageBreak,
         BlockKind::Chart { chart: ledger_model::ChartId(404) },

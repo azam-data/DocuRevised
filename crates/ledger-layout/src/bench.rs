@@ -85,6 +85,7 @@ pub fn report(scale: f64) -> Document {
                 Run::Text { text: format!(". {}", rng.words(30)), style: TextStyle::default() },
             ],
             align: Alignment::Justify,
+            style: None,
         };
         blocks.push(Block { id, kind: BlockKind::Paragraph { para } });
         if (i + 1) * charts / tables > i * charts / tables {

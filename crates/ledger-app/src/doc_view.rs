@@ -409,7 +409,7 @@ struct DocFonts([Option<FontFamily>; 4]);
 
 impl DocFonts {
     fn get(ctx: &egui::Context) -> Self {
-        let style = |bold, italic| TextStyle { bold, italic, underline: false };
+        let style = |bold, italic| TextStyle { bold, italic, underline: false, char_style: None };
         Self([
             fonts::family(ctx, style(false, false)),
             fonts::family(ctx, style(true, false)),
@@ -470,6 +470,8 @@ fn layout_job(
         match (attr.field, values) {
             (Some(f), Some(session)) => run.push_str(&crate::field::field_text(session, f)),
             (Some(_), None) => run.push('#'),
+            // A soft line break (P9-S1) shows as a new line; one character either way.
+            _ if ch == '\u{2028}' => run.push('\n'),
             _ => run.push(ch),
         }
     }
