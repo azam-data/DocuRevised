@@ -276,7 +276,7 @@ pub fn delete_range(doc: &Document, ids: &mut IdGen, range: DocRange) -> Option<
 }
 
 /// The characters of text block `i` that the range `s..e` covers, as `a..b`.
-fn covered(doc: &Document, i: usize, si: usize, ei: usize, s: DocPos, e: DocPos) -> Option<(usize, usize)> {
+pub(crate) fn covered(doc: &Document, i: usize, si: usize, ei: usize, s: DocPos, e: DocPos) -> Option<(usize, usize)> {
     let len = para_of(&doc.blocks[i].kind)?.char_len();
     let a = if i == si { s.offset } else { 0 };
     let b = if i == ei { e.offset } else { len };

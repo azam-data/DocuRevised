@@ -51,6 +51,10 @@ pub enum More {
     NewFromTemplate,
     SaveTemplate,
     FindReplace,
+    /// Direct formatting (P9-S10).
+    Direct(crate::format_ui::Direct),
+    FontDialog,
+    ParaDialog,
 }
 
 impl More {
@@ -69,6 +73,7 @@ impl More {
             More::RollClear | More::CheckCell => s.in_grid,
             More::DocUnit(_) => s.writable,
             More::NewFromTemplate | More::SaveTemplate | More::FindReplace => true,
+            More::Direct(_) | More::FontDialog | More::ParaDialog => s.in_text,
         }
     }
 
@@ -147,6 +152,12 @@ impl LedgerApp {
             More::RollClear => self.toggle_roll_clear(),
             More::CheckCell => self.toggle_check(),
             More::NewFromTemplate | More::SaveTemplate | More::FindReplace => {}
+            More::Direct(d) => {
+                self.direct(d);
+                self.keep_caret();
+            }
+            More::FontDialog => self.dialog = self.font_draft().map(Dialog::Font),
+            More::ParaDialog => self.dialog = self.para_draft().map(Dialog::Para),
             More::DocUnit(u) => {
                 self.session.set_display_unit(u);
             }

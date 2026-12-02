@@ -91,6 +91,7 @@ impl Session {
     fn load(&mut self, opened: ledger_io::Opened, path: &Path, lock: Option<ledger_io::lock::DocLock>, notice: Option<Notice>) {
         *self = Self {
             calc: Calc::new(&opened.doc),
+            painter: self.painter,
             saved: opened.doc.clone(),
             doc: opened.doc,
             history: History::default(),

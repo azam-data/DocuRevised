@@ -409,7 +409,7 @@ struct DocFonts([Option<FontFamily>; 4]);
 
 impl DocFonts {
     fn get(ctx: &egui::Context) -> Self {
-        let style = |bold, italic| TextStyle { bold, italic, underline: false, char_style: None };
+        let style = |bold, italic| TextStyle { bold, italic, ..TextStyle::default() };
         Self([
             fonts::family(ctx, style(false, false)),
             fonts::family(ctx, style(true, false)),

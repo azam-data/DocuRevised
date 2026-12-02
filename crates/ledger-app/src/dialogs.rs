@@ -36,6 +36,9 @@ pub(crate) enum Dialog {
     /// Find and replace; New from template (P9-S9).
     Find(crate::find_ui::FindDraft),
     Template(crate::find_ui::TemplateDraft),
+    /// Font and Paragraph (P9-S10).
+    Font(crate::format_ui::FontDraft),
+    Para(crate::format_ui::ParaDraft),
 }
 
 impl Dialog {
@@ -131,6 +134,29 @@ impl LedgerApp {
                 if apply {
                     let d = std::mem::take(draft);
                     self.apply_footnote(d);
+                }
+            }
+            Dialog::Font(draft) => {
+                let mut apply = false;
+                let problem = draft.problem();
+                crate::modal::show(ctx, "font", "Font", |ui| {
+                    crate::format_ui::font_form(ui, draft);
+                    ok_cancel(ui, problem, &mut apply, &mut close);
+                });
+                if apply {
+                    let d = draft.clone();
+                    self.apply_font(&d);
+                }
+            }
+            Dialog::Para(draft) => {
+                let mut apply = false;
+                let problem = draft.format().err();
+                crate::modal::show(ctx, "paragraph", "Paragraph", |ui| {
+                    crate::format_ui::para_form(ui, draft);
+                    ok_cancel(ui, problem, &mut apply, &mut close);
+                });
+                if apply && let Ok(f) = draft.format() {
+                    self.apply_para(f);
                 }
             }
             Dialog::Find(draft) => {

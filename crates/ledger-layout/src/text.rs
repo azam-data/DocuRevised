@@ -116,6 +116,16 @@ fn styled(s: &str, style: &TextStyle) -> (String, usize) {
     if style.italic {
         args.push("style: \"italic\"".to_string());
     }
+    // Direct formatting (P9-S10).
+    if let Some(f) = style.font {
+        args.push(format!("font: \"{}\"", f.name()));
+    }
+    if let Some(h) = style.half_pt {
+        args.push(format!("size: {}pt", f32::from(h) / 2.0));
+    }
+    if let Some(c) = style.color {
+        args.push(format!("fill: rgb(\"#{}\")", c.hex()));
+    }
     // The literal sits in a content block (`[#"..."]`), not as an argument: only
     // then do its glyphs keep the literal's span for the source map (P8-S2).
     let mut inner = if args.is_empty() { lit.clone() } else { format!("text({})[#{lit}]", args.join(", ")) };
@@ -124,6 +134,17 @@ fn styled(s: &str, style: &TextStyle) -> (String, usize) {
         Some(ledger_model::CharStyleName::Strong) => inner = format!("strong[#{inner}]"),
         Some(ledger_model::CharStyleName::Emphasis) => inner = format!("emph[#{inner}]"),
         None => {}
+    }
+    if style.strike {
+        inner = format!("strike[#{inner}]");
+    }
+    match style.script {
+        Some(ledger_model::Script::Super) => inner = format!("super[#{inner}]"),
+        Some(ledger_model::Script::Sub) => inner = format!("sub[#{inner}]"),
+        None => {}
+    }
+    if let Some(c) = style.highlight {
+        inner = format!("highlight(fill: rgb(\"#{}\"))[#{inner}]", c.hex());
     }
     let out = if style.underline { format!("#underline[#{inner}]") } else { format!("#{inner}") };
     // The literal is the last argument, so its last occurrence is the one.
