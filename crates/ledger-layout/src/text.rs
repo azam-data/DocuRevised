@@ -32,7 +32,7 @@ pub fn str_lit(s: &str) -> String {
 /// still takes one line.
 /// Records where each literal starts in the returned text and which characters
 /// of the paragraph it holds (the source map, P8-S2).
-pub(crate) fn mapped_runs(doc: &Document, calc: &Calc, runs: &[Run], map: &mut Vec<Piece>) -> String {
+pub(crate) fn mapped_runs(doc: &Document, calc: &Calc, refs: &dyn Fn(ledger_model::BlockId) -> String, runs: &[Run], map: &mut Vec<Piece>) -> String {
     let mut out = String::new();
     let mut chars = 0;
     for run in runs {
@@ -56,6 +56,21 @@ pub(crate) fn mapped_runs(doc: &Document, calc: &Calc, runs: &[Run], map: &mut V
                 let value = show::field_text(doc, calc, *table, *row, *col);
                 let (piece, lit) = styled(&value, &TextStyle::default());
                 map.push(Piece { at: out.len() + lit, target: Target::Field { at: chars } });
+                out.push_str(&piece);
+                chars += 1;
+            }
+            // A cross-reference (P9-S4): the target's label or text as a field,
+            // or the page the target's block (`<b{id}>`) is on.
+            Run::Ref { block, page: false } => {
+                let (piece, lit) = styled(&refs(*block), &TextStyle::default());
+                map.push(Piece { at: out.len() + lit, target: Target::Field { at: chars } });
+                out.push_str(&piece);
+                chars += 1;
+            }
+            Run::Ref { block, page: true } => {
+                let lit = str_lit("?");
+                let piece = format!("#ledger-pageref(<b{}>, {lit})", block.0);
+                map.push(Piece { at: out.len() + piece.rfind(&lit).unwrap_or(0), target: Target::Field { at: chars } });
                 out.push_str(&piece);
                 chars += 1;
             }

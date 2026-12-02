@@ -108,8 +108,10 @@ fn key(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) -> Key {
     match &block.kind {
         BlockKind::Paragraph { para } | BlockKind::Heading { para, .. } => {
             for r in &para.runs {
-                if let Run::Field { table, row, col } = r {
-                    k.fields.push(show::field_text(doc, calc, *table, *row, *col));
+                match r {
+                    Run::Field { table, row, col } => k.fields.push(show::field_text(doc, calc, *table, *row, *col)),
+                    Run::Ref { block, .. } => k.fields.push(ctx.ref_text(doc, *block)),
+                    Run::Text { .. } => {}
                 }
             }
         }
@@ -138,7 +140,8 @@ fn same(k: &Key, doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) -> bool 
             .iter()
             .filter_map(|r| match r {
                 Run::Field { table, row, col } => Some(show::field_text(doc, calc, *table, *row, *col)),
-                _ => None,
+                Run::Ref { block, .. } => Some(ctx.ref_text(doc, *block)),
+                Run::Text { .. } => None,
             })
             .eq(k.fields.iter().cloned()),
         _ => true,

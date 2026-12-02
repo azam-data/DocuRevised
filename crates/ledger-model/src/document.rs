@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::captions::CaptionKind;
 use crate::chart::ChartSpec;
 use crate::ids::{BlockId, ChartId, ColId, IdGen, RowId, TableId};
 use crate::lists::ListItem;
@@ -143,6 +144,13 @@ pub enum Run {
     },
     /// A live value from a table cell, shown with that cell's format (P3-S4).
     Field { table: TableId, row: RowId, col: ColId },
+    /// A cross-reference (P9-S4) to a heading or caption: its label or text,
+    /// or with `page` the page it is on. Counts as one character, like a field.
+    Ref {
+        block: BlockId,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        page: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -157,6 +165,9 @@ pub struct Paragraph {
     /// A bulleted or numbered list item (P9-S2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list: Option<ListItem>,
+    /// A numbered caption (P9-S4): "Table n: " or "Figure n: " before the text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<CaptionKind>,
 }
 
 impl Paragraph {

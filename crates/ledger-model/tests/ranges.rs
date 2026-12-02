@@ -211,7 +211,7 @@ fn text_doc_strategy() -> impl Strategy<Value = Document> {
         for (t, h, bold) in lines {
             let id = doc.ids.block();
             let run = Run::Text { text: t, style: TextStyle { bold, ..TextStyle::default() } };
-            let para = Paragraph { runs: if matches!(&run, Run::Text { text, .. } if text.is_empty()) { vec![] } else { vec![run] }, align: Alignment::Left, style: None, list: None };
+            let para = Paragraph { runs: if matches!(&run, Run::Text { text, .. } if text.is_empty()) { vec![] } else { vec![run] }, align: Alignment::Left, style: None, list: None, caption: None };
             let kind = match h {
                 Some(level) => BlockKind::Heading { level, para },
                 None => BlockKind::Paragraph { para },

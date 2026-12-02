@@ -15,6 +15,7 @@ mod files;
 mod ranges;
 mod images;
 mod lists;
+mod captions;
 mod styles;
 
 /// See [`Session::save_hook`].
@@ -120,6 +121,8 @@ pub struct TextBlock {
     pub style: Option<String>,
     /// A list item (P9-S2).
     pub list: Option<ledger_model::ListItem>,
+    /// A numbered caption (P9-S4).
+    pub caption: Option<ledger_model::CaptionKind>,
 }
 
 impl TextBlock {
@@ -129,12 +132,13 @@ impl TextBlock {
             BlockKind::Heading { level, para } => (para, BlockType::Heading(*level)),
             _ => return None,
         };
-        Some(Self { text: StyledText::from_runs(&para.runs), align: para.align, kind, style: para.style.clone(), list: para.list })
+        Some(Self { text: StyledText::from_runs(&para.runs), align: para.align, kind, style: para.style.clone(), list: para.list, caption: para.caption })
     }
 
     pub fn to_kind(&self) -> BlockKind {
-        let list = if matches!(self.kind, BlockType::Paragraph) { self.list } else { None };
-        let para = Paragraph { runs: self.text.to_runs(), align: self.align, style: self.style.clone(), list };
+        let para_only = matches!(self.kind, BlockType::Paragraph);
+        let (list, caption) = if para_only { (self.list, self.caption) } else { (None, None) };
+        let para = Paragraph { runs: self.text.to_runs(), align: self.align, style: self.style.clone(), list, caption };
         match self.kind {
             BlockType::Paragraph => BlockKind::Paragraph { para },
             BlockType::Heading(level) => BlockKind::Heading { level, para },
@@ -151,11 +155,13 @@ impl TextBlock {
         // Title and Subtitle are followed by Normal text, like a heading.
         let style = match self.style.as_deref() {
             Some("Title" | "Subtitle") if text.is_empty() => None,
+            // After a caption comes Normal text.
+            Some("Caption") if self.caption.is_some() => None,
             _ => self.style.clone(),
         };
         // The next item of a list keeps its kind and level, counting on.
         let list = self.list.map(|l| ledger_model::ListItem { start: ledger_model::ListStart::Auto, ..l });
-        Self { text, align: self.align, kind, style, list }
+        Self { text, align: self.align, kind, style, list, caption: None }
     }
 }
 

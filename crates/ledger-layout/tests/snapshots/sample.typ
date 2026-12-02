@@ -167,6 +167,15 @@
   #text(fill: ledger-faint, size: 9pt)[Picture missing: #name]
 ]
 
+// Captions and cross-references (P9-S4). A caption's label, before its text.
+#let ledger-cap(label) = [#label: ]
+// The page the block labelled `target` is on; `missing` (a literal, so the
+// page view can find the reference) while it is not laid out.
+#let ledger-pageref(target, missing) = context {
+  let found = query(target)
+  if found.len() > 0 { str(counter(page).at(found.first().location()).first()) } else { missing }
+}
+
 #set page(paper: "a4", flipped: false, margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm))
 // Styles (P9-S1)
 #set text(font: "Libertinus Serif", size: 11pt, weight: "regular", style: "normal", fill: rgb("#000000"))

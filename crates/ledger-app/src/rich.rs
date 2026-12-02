@@ -1,7 +1,7 @@
 //! A paragraph's text as one string with a style for every character, which is
 //! what a text box edits. Converts to and from the model's runs.
 
-use ledger_model::{ColId, RowId, Run, TableId, TextStyle};
+use ledger_model::{BlockId, ColId, RowId, Run, TableId, TextStyle};
 
 /// The character that stands for a live field inside the edited string.
 pub const FIELD_CHAR: char = '\u{FFFC}';
@@ -12,6 +12,8 @@ pub type FieldRef = (TableId, RowId, ColId);
 pub struct Attr {
     pub style: TextStyle,
     pub field: Option<FieldRef>,
+    /// A cross-reference (P9-S4): target block, and whether it shows the page.
+    pub reference: Option<(BlockId, bool)>,
 }
 
 pub use ledger_model::StyleProp;
@@ -30,11 +32,15 @@ impl StyledText {
             match run {
                 Run::Text { text, style } => {
                     out.text.push_str(text);
-                    out.attrs.extend(text.chars().map(|_| Attr { style: *style, field: None }));
+                    out.attrs.extend(text.chars().map(|_| Attr { style: *style, ..Attr::default() }));
                 }
                 Run::Field { table, row, col } => {
                     out.text.push(FIELD_CHAR);
-                    out.attrs.push(Attr { style: TextStyle::default(), field: Some((*table, *row, *col)) });
+                    out.attrs.push(Attr { field: Some((*table, *row, *col)), ..Attr::default() });
+                }
+                Run::Ref { block, page } => {
+                    out.text.push(FIELD_CHAR);
+                    out.attrs.push(Attr { reference: Some((*block, *page)), ..Attr::default() });
                 }
             }
         }
@@ -51,6 +57,10 @@ impl StyledText {
         for (ch, attr) in self.text.chars().zip(&self.attrs) {
             if let Some((table, row, col)) = attr.field {
                 runs.push(Run::Field { table, row, col });
+                continue;
+            }
+            if let Some((block, page)) = attr.reference {
+                runs.push(Run::Ref { block, page });
                 continue;
             }
             match runs.last_mut() {
@@ -86,7 +96,7 @@ impl StyledText {
         }
         let (prefix, removed, inserted) = diff(&self.text, new);
         let style = typing_style.unwrap_or_else(|| self.style_for_insert_at(prefix));
-        let added = inserted.chars().map(|_| Attr { style, field: None });
+        let added = inserted.chars().map(|_| Attr { style, ..Attr::default() });
         self.attrs.splice(prefix..prefix + removed, added);
         self.text = new.to_string();
     }

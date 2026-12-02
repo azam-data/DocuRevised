@@ -167,6 +167,15 @@
   #text(fill: ledger-faint, size: 9pt)[Picture missing: #name]
 ]
 
+// Captions and cross-references (P9-S4). A caption's label, before its text.
+#let ledger-cap(label) = [#label: ]
+// The page the block labelled `target` is on; `missing` (a literal, so the
+// page view can find the reference) while it is not laid out.
+#let ledger-pageref(target, missing) = context {
+  let found = query(target)
+  if found.len() > 0 { str(counter(page).at(found.first().location()).first()) } else { missing }
+}
+
 #set page(paper: "us-letter", flipped: true, margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 12.5mm))
 // Styles (P9-S1)
 #set text(font: "Libertinus Serif", size: 11pt, weight: "regular", style: "normal", fill: rgb("#000000"))
@@ -202,13 +211,13 @@
 
 #block[#align(center, par[#"Quarterly"#linebreak()#"review "#strong[#"strong"]#emph[#" emphasis"]]) <b15>] <s-title>
 
-#ledger-li(0, "•", [#par[#"Bullet"] <b16>])
+#ledger-li(0, "•|", [#par[#"Bullet"] <b16>])
 
-#ledger-li(0, "1.", [#par[#"First"] <b17>])
+#ledger-li(0, "1.|", [#par[#"First"] <b17>])
 
-#ledger-li(1, "a)", [#par[#"Inner"] <b18>])
+#ledger-li(1, "a)|", [#par[#"Inner"] <b18>])
 
-#ledger-li(0, "2.", [#par[#"Second"] <b19>])
+#ledger-li(0, "2.|", [#par[#"Second"] <b19>])
 
 #ledger-table(
   widths: (2, auto, auto,),

@@ -4,6 +4,7 @@
 //! [`History::apply`], which records the inverse so the change can be undone.
 //! Calculated values are not stored here; they are derived by the calc engine.
 
+pub mod captions;
 mod chart;
 mod command;
 mod document;
@@ -17,6 +18,7 @@ pub mod restructure;
 mod styles;
 mod table;
 
+pub use captions::CaptionKind;
 pub use chart::{ChartKind, ChartRange, ChartSpec, LegendPos, LimitLine};
 pub use command::{Command, CommandError, History, valid_name as valid_table_name};
 pub use document::{

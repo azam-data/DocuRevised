@@ -93,7 +93,7 @@ pub fn apply_range(session: &mut Session, at: PageCaret, key: &Key) -> Option<Do
             let mut text = tb.text.clone();
             let tail = text.split_off(offset);
             let added = s.chars().count();
-            text.append(StyledText { text: s.clone(), attrs: vec![Attr { style, field: None }; added] });
+            text.append(StyledText { text: s.clone(), attrs: vec![Attr { style, ..Attr::default() }; added] });
             text.append(tail);
             match session.type_text(at.block, text, offset + added) {
                 Some(c) => Some(to_range(c)),

@@ -230,6 +230,7 @@ pub fn text_slice(session: &Session, block: ledger_model::BlockId, from: usize, 
         }
         match (c, a.field) {
             (FIELD_CHAR, Some((t, r, col))) => out.push_str(&ledger_calc::show::field_text(&session.doc, session.calc(), t, r, col)),
+            (FIELD_CHAR, None) if a.reference.is_some() => out.push_str(&session.ref_shown(a.reference.unwrap())),
             _ => out.push(c),
         }
     }

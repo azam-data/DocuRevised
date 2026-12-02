@@ -26,6 +26,8 @@ pub(crate) enum Dialog {
     Styles(crate::styles_ui::StylesDraft),
     /// Picture properties (P9-S3).
     Picture(crate::images_ui::PictureDraft),
+    /// Insert > Cross-reference (P9-S4).
+    CrossRef(crate::captions_ui::CrossRefDraft),
 }
 
 impl Dialog {
@@ -108,6 +110,18 @@ impl LedgerApp {
                     let (block, spec) = (draft.block, draft.spec.clone());
                     self.session.set_image(block, spec);
                     self.editor.focus = Some(Caret::Block(block));
+                }
+            }
+            Dialog::CrossRef(draft) => {
+                let mut apply = false;
+                let problem = draft.chosen.is_none().then(|| "Choose a heading or caption.".to_string());
+                crate::modal::show(ctx, "cross_ref", "Cross-reference", |ui| {
+                    crate::captions_ui::form(ui, draft);
+                    ok_cancel(ui, problem, &mut apply, &mut close);
+                });
+                if apply && let Some(i) = draft.chosen {
+                    let (target, page) = (draft.targets[i].0, draft.page);
+                    self.insert_cross_ref(target, page);
                 }
             }
             Dialog::InsertTable(spec) => {

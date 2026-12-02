@@ -26,7 +26,7 @@ impl Session {
         let mut text = tb.text.clone();
         let tail = text.split_off(at);
         let mut mid = crate::rich::StyledText::plain(&FIELD_CHAR.to_string());
-        mid.attrs[0] = Attr { style: Default::default(), field: Some((table, row, col)) };
+        mid.attrs[0] = Attr { field: Some((table, row, col)), ..Attr::default() };
         text.append(mid);
         text.append(tail);
         self.end_typing();

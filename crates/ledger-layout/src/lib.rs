@@ -112,16 +112,26 @@ pub fn block_source(doc: &Document, calc: &Calc, block: &Block) -> String {
 /// (P9-S2). Built once per document.
 pub(crate) struct Ctx {
     pub markers: std::collections::HashMap<ledger_model::BlockId, ledger_model::lists::Marker>,
+    /// Caption labels, "Table 2" (P9-S4).
+    pub labels: std::collections::HashMap<ledger_model::BlockId, String>,
 }
 
 impl Ctx {
     pub fn new(doc: &Document) -> Self {
-        Self { markers: ledger_model::lists::markers(doc) }
+        Self { markers: ledger_model::lists::markers(doc), labels: ledger_model::captions::caption_labels(doc) }
     }
 
-    /// The part of the context block `id` shows: its list marker.
+    /// The part of the context block `id` shows: its list marker, its caption label.
     pub fn of(&self, id: ledger_model::BlockId) -> Option<String> {
-        self.markers.get(&id).map(|m| m.text.clone())
+        match (self.markers.get(&id), self.labels.get(&id)) {
+            (None, None) => None,
+            (m, l) => Some(format!("{}|{}", m.map(|m| m.text.as_str()).unwrap_or(""), l.map(String::as_str).unwrap_or(""))),
+        }
+    }
+
+    /// What a reference to `target` shows (P9-S4).
+    pub fn ref_text(&self, doc: &Document, target: ledger_model::BlockId) -> String {
+        ledger_model::captions::ref_text(doc, &self.labels, target).unwrap_or_else(|| ledger_model::captions::MISSING_REF.into())
     }
 }
 
@@ -132,17 +142,23 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) 
     // `wrap` holds `\0` where the body goes; the map is shifted by what comes before it.
     let text_block = |wrap: String, runs: &[ledger_model::Run], map: &mut Vec<Piece>| {
         let mut body_map = Vec::new();
-        let body = text::mapped_runs(doc, calc, runs, &mut body_map);
+        let body = text::mapped_runs(doc, calc, &|t| ctx.ref_text(doc, t), runs, &mut body_map);
         let (pre, post) = wrap.split_once('\0').expect("placeholder");
         map.extend(body_map.into_iter().map(|p| Piece { at: p.at + pre.len(), ..p }));
         format!("{pre}{body}{post} {label}")
     };
     let mut s = match &block.kind {
         BlockKind::Paragraph { para } => {
-            let par = match para.align {
-                Alignment::Justify => "par(justify: true)[\0]",
-                _ => "par[\0]",
+            // A caption's label goes before its text (P9-S4).
+            let cap = match (para.caption, ctx.labels.get(&block.id)) {
+                (Some(_), Some(l)) => format!("#ledger-cap({})", str_lit(l)),
+                _ => String::new(),
             };
+            let par = match para.align {
+                Alignment::Justify => format!("par(justify: true)[{cap}\0]"),
+                _ => format!("par[{cap}\0]"),
+            };
+            let par = par.as_str();
             let mut s = text_block(aligned(para.align, par), &para.runs, &mut map);
             // A list item: its marker in a hanging column, indented by level (P9-S2).
             if let (Some(item), Some(marker)) = (para.list, ctx.of(block.id)) {

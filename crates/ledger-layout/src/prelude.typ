@@ -166,3 +166,12 @@
 #let ledger-missing(name) = block(width: 100%, height: 2cm, fill: luma(240), stroke: ledger-line, inset: 6pt)[
   #text(fill: ledger-faint, size: 9pt)[Picture missing: #name]
 ]
+
+// Captions and cross-references (P9-S4). A caption's label, before its text.
+#let ledger-cap(label) = [#label: ]
+// The page the block labelled `target` is on; `missing` (a literal, so the
+// page view can find the reference) while it is not laid out.
+#let ledger-pageref(target, missing) = context {
+  let found = query(target)
+  if found.len() > 0 { str(counter(page).at(found.first().location()).first()) } else { missing }
+}

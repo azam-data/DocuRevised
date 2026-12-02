@@ -57,12 +57,24 @@ pub fn insert_field(session: &mut Session, sel: DocRange, (table, row, col): Fie
     }
 }
 
+/// Put a cross-reference at the caret, replacing a selection (P9-S4).
+pub fn insert_ref(session: &mut Session, sel: DocRange, target: ledger_model::BlockId, page: bool) -> Option<DocRange> {
+    let at = if sel.is_collapsed() { sel.focus } else { session.delete_range(sel)? };
+    session.text_block(at.block)?;
+    match session.insert_ref(at.block, at.offset, target, page)? {
+        Caret::Text { block, end, .. } => Some(DocRange::caret(DocPos::new(block, end))),
+        Caret::Block(_) => None,
+    }
+}
+
 /// A formatting command for the page selection.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Format {
     Style(StyleProp),
     Align(Alignment),
     Field(FieldRef),
+    /// A cross-reference to a heading or caption, `true` for its page (P9-S4).
+    Ref(ledger_model::BlockId, bool),
 }
 
 /// Carry out `f` on `sel`; `out` takes the selection afterwards. False if nothing changed.
@@ -73,6 +85,14 @@ pub fn run(session: &mut Session, sel: DocRange, f: Format, pending: &mut Option
     match f {
         Format::Style(prop) => toggle_style(session, sel, prop, pending),
         Format::Align(a) => align(session, sel, a),
+        Format::Ref(target, page) => match insert_ref(session, sel, target, page) {
+            Some(r) => {
+                *pending = None;
+                *out = Some(r);
+                true
+            }
+            None => false,
+        },
         Format::Field(cell) => match insert_field(session, sel, cell) {
             Some(r) => {
                 *pending = None;
