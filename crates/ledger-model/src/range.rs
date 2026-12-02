@@ -99,6 +99,7 @@ impl StyleProp {
 pub(crate) enum Item {
     Ch(char, TextStyle),
     Field(TableId, RowId, ColId),
+    Ref(BlockId, bool),
 }
 
 pub(crate) fn items(p: &Paragraph) -> Vec<Item> {
@@ -107,6 +108,7 @@ pub(crate) fn items(p: &Paragraph) -> Vec<Item> {
         match run {
             Run::Text { text, style } => out.extend(text.chars().map(|c| Item::Ch(c, *style))),
             Run::Field { table, row, col } => out.push(Item::Field(*table, *row, *col)),
+            Run::Ref { block, page } => out.push(Item::Ref(*block, *page)),
         }
     }
     out
@@ -118,6 +120,7 @@ pub(crate) fn runs(items: &[Item]) -> Vec<Run> {
     for item in items {
         match *item {
             Item::Field(table, row, col) => runs.push(Run::Field { table, row, col }),
+            Item::Ref(block, page) => runs.push(Run::Ref { block, page }),
             Item::Ch(c, style) => match runs.last_mut() {
                 Some(Run::Text { text, style: s }) if *s == style => text.push(c),
                 _ => runs.push(Run::Text { text: c.to_string(), style }),
@@ -134,7 +137,7 @@ impl Paragraph {
             .iter()
             .map(|r| match r {
                 Run::Text { text, .. } => text.chars().count(),
-                Run::Field { .. } => 1,
+                Run::Field { .. } | Run::Ref { .. } => 1,
             })
             .sum()
     }
@@ -348,7 +351,7 @@ pub fn text_in(doc: &Document, range: DocRange) -> Option<String> {
                 .iter()
                 .map(|it| match it {
                     Item::Ch(c, _) => *c,
-                    Item::Field(..) => '\u{FFFC}',
+                    Item::Field(..) | Item::Ref(..) => '\u{FFFC}',
                 })
                 .collect();
             out.push(text);

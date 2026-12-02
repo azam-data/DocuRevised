@@ -60,12 +60,18 @@ pub fn paste(session: &mut Session, board: &Clipboard, at: DocPos, system_text: 
     }
 }
 
+fn ref_shown(doc: &Document, block: ledger_model::BlockId) -> String {
+    let labels = ledger_model::captions::caption_labels(doc);
+    ledger_model::captions::ref_text(doc, &labels, block).unwrap_or_else(|| ledger_model::captions::MISSING_REF.into())
+}
+
 fn paragraph_text(doc: &Document, calc: &Calc, p: &Paragraph) -> String {
     p.runs
         .iter()
         .map(|r| match r {
             Run::Text { text, .. } => text.clone(),
             Run::Field { table, row, col } => show::field_text(doc, calc, *table, *row, *col),
+            Run::Ref { block, .. } => ref_shown(doc, *block),
         })
         .collect()
 }
@@ -117,6 +123,7 @@ fn paragraph_html(doc: &Document, calc: &Calc, p: &Paragraph) -> String {
         let (text, style) = match r {
             Run::Text { text, style } => (escape(text), *style),
             Run::Field { table, row, col } => (escape(&show::field_text(doc, calc, *table, *row, *col)), Default::default()),
+            Run::Ref { block, .. } => (escape(&ref_shown(doc, *block)), Default::default()),
         };
         let (b, i, u) = (style.bold, style.italic, style.underline);
         let _ = write!(

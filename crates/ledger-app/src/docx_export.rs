@@ -73,11 +73,16 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
     d = crate::docx_running::add_running(d, &doc.page.running, text_w);
     // No title paragraph: the document name is not content (the PDF never prints it, and
     // Word showed "Untitled" above the text).
+    let labels = ledger_model::captions::caption_labels(doc);
     for block in &doc.blocks {
         match &block.kind {
             BlockKind::Paragraph { para } => {
                 let style = para.style.as_deref().filter(|s| *s != ledger_model::NORMAL).map(crate::docx_styles::style_id);
-                let mut p = paragraph(doc, calc, &para.runs, para.align, style.as_deref());
+                let mut p = para_start(para.align, style.as_deref());
+                if let (Some(k), Some(l)) = (para.caption, labels.get(&block.id)) {
+                    p = crate::docx_captions::caption_head(p, block.id, k, l);
+                }
+                let mut p = add_runs(p, doc, calc, &labels, &para.runs);
                 if let Some(item) = para.list {
                     p = crate::docx_lists::list_paragraph(p, item, markers.get(&block.id));
                 }
@@ -85,7 +90,8 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
             }
             BlockKind::Heading { level, para } => {
                 let style = format!("Heading{}", level.clamp(&1, &6));
-                d = d.add_paragraph(paragraph(doc, calc, &para.runs, para.align, Some(&style)));
+                let p = crate::docx_captions::bookmarked(para_start(para.align, Some(&style)), block.id, |p| add_runs(p, doc, calc, &labels, &para.runs));
+                d = d.add_paragraph(p);
             }
             BlockKind::Table { table } => {
                 if let Some(t) = doc.tables.get(table).filter(|t| !t.rows.is_empty() && !t.columns.is_empty()) {
@@ -135,11 +141,21 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
     Ok(doc.blocks.len())
 }
 
-fn paragraph(doc: &Document, calc: &Calc, runs: &[ModelRun], align: Alignment, style: Option<&str>) -> Paragraph {
-    let mut p = Paragraph::new().align(jc(align));
-    if let Some(s) = style {
-        p = p.style(s);
+fn para_start(align: Alignment, style: Option<&str>) -> Paragraph {
+    let p = Paragraph::new().align(jc(align));
+    match style {
+        Some(s) => p.style(s),
+        None => p,
     }
+}
+
+fn add_runs(
+    mut p: Paragraph,
+    doc: &Document,
+    calc: &Calc,
+    labels: &std::collections::HashMap<ledger_model::BlockId, String>,
+    runs: &[ModelRun],
+) -> Paragraph {
     for run in runs {
         match run {
             ModelRun::Text { text, style } => {
@@ -166,6 +182,11 @@ fn paragraph(doc: &Document, calc: &Calc, runs: &[ModelRun], align: Alignment, s
             }
             ModelRun::Field { table, row, col } => {
                 p = p.add_run(Run::new().add_text(show::field_text(doc, calc, *table, *row, *col)));
+            }
+            ModelRun::Ref { block, page } => {
+                for r in crate::docx_captions::ref_runs(doc, labels, *block, *page) {
+                    p = p.add_run(r);
+                }
             }
         }
     }

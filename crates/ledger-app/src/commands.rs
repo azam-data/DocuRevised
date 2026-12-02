@@ -255,6 +255,8 @@ pub fn all() -> Vec<Cmd> {
         cmd(TableStyle, "Table style…", "St", TableDesign, "Format"),
         cmd(TableProperties, "Table properties…", "Tp", TableDesign, "Format"),
         cmd(InsertField, "Field from selected cell", "[]", References, "Fields"),
+        cmd(More(M::InsertCaption), "Insert caption", "Cap", References, "Captions"),
+        cmd(More(M::CrossReference), "Cross-reference…", "Ref", References, "Captions"),
         cmd(ShowFormulas, "Show formulas", "fx", References, "Formulas"),
         cmd(ZoomIn, "Zoom in", "+", View, "Zoom"),
         cmd(ZoomOut, "Zoom out", "-", View, "Zoom"),

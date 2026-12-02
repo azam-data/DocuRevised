@@ -30,6 +30,9 @@ pub enum More {
     PastePicture,
     PictureProperties,
     PictureSideBySide,
+    /// Captions and cross-references (P9-S4).
+    InsertCaption,
+    CrossReference,
 }
 
 impl More {
@@ -41,6 +44,8 @@ impl More {
             More::InsertPicture | More::PastePicture => s.writable,
             More::PictureProperties | More::PictureSideBySide => s.on_image,
             More::Styles => s.writable,
+            More::InsertCaption => s.on_table || s.on_chart || s.on_image || s.on_columns,
+            More::CrossReference => s.in_text,
         }
     }
 
@@ -98,6 +103,8 @@ impl LedgerApp {
                     self.editor.focus = self.session.charts_side_by_side(cur.block()).or(Some(cur));
                 }
             }
+            More::InsertCaption => self.insert_caption(),
+            More::CrossReference => self.dialog = Some(Dialog::CrossRef(self.cross_ref_draft())),
             More::Styles => {
                 let current = self.editor.current.and_then(|c| self.session.para_style(c.block()));
                 self.dialog = Some(Dialog::Styles(crate::styles_ui::StylesDraft::new(&self.session.doc.styles, current)));

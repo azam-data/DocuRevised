@@ -39,3 +39,20 @@ fn a_chart_side_is_still_a_bare_id_in_the_file() {
     let back: ColumnItem = serde_json::from_str("7").unwrap();
     assert_eq!(back, item);
 }
+
+#[test]
+fn captions_and_references_round_trip_and_need_format_4() {
+    let mut doc = Document::new("refs");
+    let cap = doc.ids.block();
+    let para = Paragraph { caption: Some(CaptionKind::Table), style: Some("Caption".into()), ..Paragraph::plain("Deposits") };
+    doc.blocks.push(Block { id: cap, kind: BlockKind::Paragraph { para } });
+    let id = doc.ids.block();
+    let runs = vec![Run::Text { text: "See ".into(), style: TextStyle::default() }, Run::Ref { block: cap, page: true }];
+    doc.blocks.push(Block { id, kind: BlockKind::Paragraph { para: Paragraph { runs, ..Paragraph::default() } } });
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("r.ldg");
+    save(&doc, &path).unwrap();
+    let opened = open(&path).unwrap();
+    assert_eq!(opened.doc.blocks, doc.blocks);
+    assert_eq!(opened.manifest.minimum_reader_version, 4);
+}

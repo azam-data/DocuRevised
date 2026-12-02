@@ -63,7 +63,7 @@ fn outline(h: &Harness<'_, LedgerApp>) -> Vec<(String, String)> {
                     .iter()
                     .map(|r| match r {
                         Run::Text { text, .. } => text.clone(),
-                        Run::Field { .. } => "#".into(),
+                        Run::Field { .. } | Run::Ref { .. } => "#".into(),
                     })
                     .collect::<String>()
             };

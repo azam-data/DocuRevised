@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-12-02 · P9-S4 Captions and cross-references
+
+Result: captions on tables (above) and charts, pictures and two-column rows (below): References > Insert caption adds a Caption-style paragraph that shows "Table n: " or "Figure n: ", counted in document order. References > Cross-reference puts a reference at the caret to any heading or caption, showing its label, the heading text, or its page; a deleted target shows "[reference missing]". Word: `SEQ` fields inside `_Ref<id>` bookmarks (headings bookmarked too) and `REF`/`PAGEREF` fields with Ledger's value as the result.
+
+| Item | Result |
+| --- | --- |
+| Labels count per kind, renumber after an insert, refs follow (`ledger-layout/tests/captions.rs`) | pass |
+| Page reference shows the real page (Typst `query` on the block label) | pass |
+| Caption placement, insert/undo of a reference, missing target (`tests/captions.rs`) | pass |
+| Word bookmarks, `SEQ`, `REF`, `PAGEREF` (`tests/captions.rs`) | pass |
+| Round trip and format 4 reader for refs (`ledger-io/tests/media.rs`) | pass |
+
+Findings: a page reference is laid out by Typst (`context`), so during a window compile a target outside the window shows "?" until the full layout follows. Plain-text export shows "#" for page references. Captions are paragraphs, not Typst `figure`s, so they can be edited like any text and move with copy and paste.
+
 ## 2026-12-02 · P9-S3 Pictures
 
 Result: PNG, JPEG and SVG pictures as blocks, or beside a chart or another picture in two columns. Insert > Pictures: Insert Picture (file), Paste Picture (clipboard), Picture Properties (width 5-100 %, alignment, description), Side by side. The Picture Format tab shows when a picture is selected; its width handles on the page work like a chart's. Pictures go to the PDF and Word at the same width. Format version 4: files stored once by content hash in `media/`; the minimum reader version rises only when a picture is shown.

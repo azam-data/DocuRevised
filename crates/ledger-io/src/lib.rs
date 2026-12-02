@@ -62,10 +62,15 @@ impl Manifest {
     }
 }
 
+/// Pictures (P9-S3) and cross-references (P9-S4): a format 3 app could not
+/// read either, so a file with them needs a format 4 reader.
 fn uses_pictures(doc: &Document) -> bool {
     doc.blocks.iter().any(|b| match &b.kind {
         BlockKind::Image { .. } => true,
         BlockKind::Columns { left, right } => [left, right].into_iter().flatten().any(|c| c.image().is_some()),
+        BlockKind::Paragraph { para } | BlockKind::Heading { para, .. } => {
+            para.runs.iter().any(|r| matches!(r, ledger_model::Run::Ref { .. }))
+        }
         _ => false,
     })
 }

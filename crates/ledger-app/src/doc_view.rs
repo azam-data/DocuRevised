@@ -447,7 +447,7 @@ fn layout_job(
         let mut style = a.style;
         style.bold |= heading;
         let (family, slant) = fonts.pick(style);
-        let field = a.field.is_some();
+        let field = a.field.is_some() || a.reference.is_some();
         let color = if field { FIELD_FG } else { INK };
         TextFormat {
             font_id: FontId::new(size, family),
@@ -470,6 +470,7 @@ fn layout_job(
         match (attr.field, values) {
             (Some(f), Some(session)) => run.push_str(&crate::field::field_text(session, f)),
             (Some(_), None) => run.push('#'),
+            _ if attr.reference.is_some() => run.push_str(&values.map(|s| s.ref_shown(attr.reference.unwrap())).unwrap_or_else(|| "#".into())),
             // A soft line break (P9-S1) shows as a new line; one character either way.
             _ if ch == '\u{2028}' => run.push('\n'),
             _ => run.push(ch),

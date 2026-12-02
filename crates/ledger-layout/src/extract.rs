@@ -137,10 +137,14 @@ fn table_text(calc: &Calc, t: &Table) -> String {
 }
 
 fn runs_text(doc: &Document, calc: &Calc, runs: &[Run]) -> String {
+    let labels = ledger_model::captions::caption_labels(doc);
     runs.iter()
         .map(|r| match r {
             Run::Text { text, .. } => text.clone(),
             Run::Field { table, row, col } => show::field_text(doc, calc, *table, *row, *col),
+            // Plain text has no pages.
+            Run::Ref { page: true, .. } => "#".into(),
+            Run::Ref { block, .. } => ledger_model::captions::ref_text(doc, &labels, *block).unwrap_or_else(|| ledger_model::captions::MISSING_REF.into()),
         })
         .collect()
 }
