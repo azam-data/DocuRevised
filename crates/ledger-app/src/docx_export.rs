@@ -121,6 +121,7 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
             }
             BlockKind::PageBreak => {}
             BlockKind::Image { image } => d = d.add_paragraph(crate::docx_images::image_paragraph(doc, image, text_w)),
+            BlockKind::Contents { contents } => d = crate::docx_captions::add_contents(d, doc, *contents),
         }
         if matches!(block.kind, BlockKind::PageBreak) {
             d = d.add_paragraph(Paragraph::new().add_run(Run::new().add_break(BreakType::Page)));
@@ -183,6 +184,7 @@ fn add_runs(
             ModelRun::Field { table, row, col } => {
                 p = p.add_run(Run::new().add_text(show::field_text(doc, calc, *table, *row, *col)));
             }
+            ModelRun::Note { text } => p = p.add_run(crate::docx_captions::footnote_run(text)),
             ModelRun::Ref { block, page } => {
                 for r in crate::docx_captions::ref_runs(doc, labels, *block, *page) {
                     p = p.add_run(r);

@@ -176,6 +176,19 @@
   if found.len() > 0 { str(counter(page).at(found.first().location()).first()) } else { missing }
 }
 
+// A table of contents or list of tables or figures (P9-S5): one line per
+// entry with dot leaders and the page, a link to the entry in the PDF.
+#let ledger-toc-line(level, body, target) = context {
+  let found = query(target)
+  let page = if found.len() > 0 { str(counter(page).at(found.first().location()).first()) } else { "" }
+  let line = block(above: 0.45em, below: 0.45em, pad(left: (level - 1) * 5mm, box(width: 100%)[#body #box(width: 1fr, repeat[.~]) #page]))
+  if found.len() > 0 { link(found.first().location(), line) } else { line }
+}
+#let ledger-toc(title, entries) = block(width: 100%, above: 1em, below: 1.2em)[
+  #block(below: 0.8em, text(weight: "bold", size: 1.15em, title))
+  #for (level, body, target) in entries { ledger-toc-line(level, body, target) }
+]
+
 #set page(paper: "a4", flipped: false, margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 20mm))
 // Styles (P9-S1)
 #set text(font: "Libertinus Serif", size: 11pt, weight: "regular", style: "normal", fill: rgb("#000000"))

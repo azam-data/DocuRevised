@@ -72,6 +72,7 @@ fn paragraph_text(doc: &Document, calc: &Calc, p: &Paragraph) -> String {
             Run::Text { text, .. } => text.clone(),
             Run::Field { table, row, col } => show::field_text(doc, calc, *table, *row, *col),
             Run::Ref { block, .. } => ref_shown(doc, *block),
+            Run::Note { .. } => String::new(),
         })
         .collect()
 }
@@ -99,6 +100,7 @@ pub fn plain_text(doc: &Document, calc: &Calc, frag: &Fragment) -> String {
             }
             Piece::PageBreak => lines.push(String::new()),
             Piece::Image { image, .. } => lines.push(format!("[Picture: {}]", image.alt)),
+            Piece::Contents { contents } => lines.push(format!("[{}]", contents.title())),
         }
     }
     lines.join("\n")
@@ -124,6 +126,7 @@ fn paragraph_html(doc: &Document, calc: &Calc, p: &Paragraph) -> String {
             Run::Text { text, style } => (escape(text), *style),
             Run::Field { table, row, col } => (escape(&show::field_text(doc, calc, *table, *row, *col)), Default::default()),
             Run::Ref { block, .. } => (escape(&ref_shown(doc, *block)), Default::default()),
+            Run::Note { .. } => continue,
         };
         let (b, i, u) = (style.bold, style.italic, style.underline);
         let _ = write!(
@@ -173,6 +176,9 @@ pub fn html(doc: &Document, calc: &Calc, frag: &Fragment) -> String {
             Piece::PageBreak => out.push_str("<hr>\n"),
             Piece::Image { image, .. } => {
                 let _ = writeln!(out, "<p>[Picture: {}]</p>", escape(&image.alt));
+            }
+            Piece::Contents { contents } => {
+                let _ = writeln!(out, "<p>[{}]</p>", contents.title());
             }
         }
     }

@@ -262,7 +262,7 @@ impl Compiler {
         let parts = &src.parts[plan.from..plan.to];
         let mut spacer = plan.spacer.map(|s| s + self.spacer_fix);
         for _ in 0..2 {
-            let main = window::main_source(src, prev.page_count(), plan.first_page, spacer, parts);
+            let main = window::main_source(src, prev.page_count(), &plan, spacer, parts);
             let (doc, files) = match self.run(&main, parts, &src.assets, false) {
                 Ok(x) => x,
                 Err(e) => return Some(Err(e)),
@@ -361,6 +361,8 @@ pub struct Layout {
     pub(crate) styles: String,
     /// The document page this layout's first page is (0 unless a window).
     pub first_page: usize,
+    /// The page each footnote's words landed on, by block and note (P9-S5).
+    pub(crate) note_pages: std::collections::HashMap<(u64, usize), usize>,
 }
 
 /// A window compile: `layout` holds pages `first_page..` of the document, of
@@ -388,7 +390,8 @@ impl Layout {
     fn new(doc: PagedDocument, files: Files, parts: Vec<Arc<Part>>, (page, styles): (PageSetup, String), first_page: usize) -> Self {
         let hashes = doc.pages().iter().map(|p| visual_hash(&p.frame)).collect();
         let blocks = positions(&doc, parts.iter().map(|p| p.block));
-        Self { doc, files, hashes, blocks, parts, page, styles, first_page }
+        let note_pages = note_pages(&doc, &parts);
+        Self { doc, files, hashes, blocks, parts, page, styles, first_page, note_pages }
     }
 
     pub fn page_count(&self) -> usize {
@@ -600,6 +603,22 @@ fn positions(doc: &PagedDocument, blocks: impl Iterator<Item = u64>) -> Vec<Bloc
         out.push(BlockPos { block, page: pos.page.get() - 1, y_pt: pos.point.y.to_pt() as f32 });
     }
     out.sort_by(|a, b| (a.page, a.y_pt).partial_cmp(&(b.page, b.y_pt)).unwrap());
+    out
+}
+
+/// Where each footnote's words landed: the label `<n{block}x{k}>` in its body.
+fn note_pages(doc: &PagedDocument, parts: &[Arc<Part>]) -> std::collections::HashMap<(u64, usize), usize> {
+    let intro = doc.introspector();
+    let mut out = std::collections::HashMap::new();
+    for p in parts {
+        for k in 0..p.notes.len() {
+            let Some(label) = Label::new(PicoStr::intern(&crate::text::note_label(p.block, k))) else { continue };
+            let Some(loc) = intro.query_label(label).ok().and_then(|c| c.location()) else { continue };
+            if let Some(pos) = intro.position(loc) {
+                out.insert((p.block, k), pos.page.get() - 1);
+            }
+        }
+    }
     out
 }
 

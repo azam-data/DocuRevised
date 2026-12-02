@@ -5,7 +5,8 @@
 //! calculation sync, source cache, the window layout of the edited page and
 //! rasterising its pages that changed (= keystroke to screen), then the full
 //! layout that follows in the background; "diff" counts window pages that the
-//! full layout drew differently (should be 0). "+pg" repeats it with "Page x of y" in the footer.
+//! full layout drew differently (should be 0). "+pg" repeats it with "Page x of y" in the footer,
+//! "+st" adds a table of contents, a list of tables, captions and footnotes (P9-S5).
 
 use std::time::{Duration, Instant};
 
@@ -33,8 +34,11 @@ fn type_middle(doc: &mut Document, n: usize) {
     }
 }
 
-fn measure(target: usize, page_numbers: bool) {
+fn measure(target: usize, page_numbers: bool, structure: bool) {
     let mut doc = bench::report(target as f64 / 200.0);
+    if structure {
+        bench::with_structure(&mut doc);
+    }
     doc.page.running.page_numbers = page_numbers;
     let mut calc = Calc::new(&doc);
     let mut cache = SourceCache::new();
@@ -99,7 +103,7 @@ fn measure(target: usize, page_numbers: bool) {
     println!(
         "{:>6}{:<3} {:>5} | {:>7.0} {:>7.0} {:>5.0} | {:>6.1} {:>6.1} {:>6.1} {:>6.1} | {:>6.1} {:>6.1} | {:>3} | {:>6.1} {:>4}",
         target,
-        if page_numbers { "+pg" } else { "" },
+        if structure { "+st" } else if page_numbers { "+pg" } else { "" },
         layout.page_count(),
         ms(first_src),
         ms(full),
@@ -140,8 +144,10 @@ fn run() {
         "target", "pages", "src-1st", "full", "warm", "sync", "source", "window", "raster", "total", "worst", "chg", "full", "diff"
     );
     for target in [10usize, 50, 100, 200] {
-        measure(target, false);
-        measure(target, true);
+        measure(target, false, false);
+        measure(target, true, false);
+        // Table of contents, list of tables, captions and footnotes (P9-S5).
+        measure(target, true, true);
     }
 }
 

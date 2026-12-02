@@ -16,6 +16,7 @@ mod ranges;
 mod images;
 mod lists;
 mod captions;
+mod notes;
 mod styles;
 
 /// See [`Session::save_hook`].

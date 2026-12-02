@@ -28,6 +28,8 @@ pub enum Target {
     Field { at: usize },
     /// A table cell's shown text.
     Cell { row: RowId, col: ColId, text: String },
+    /// A line of a contents block that leads to block `to` (P9-S5).
+    Link { to: u64 },
 }
 
 /// One string literal: its opening quote's byte offset in the block's file.
@@ -43,6 +45,9 @@ pub struct Part {
     pub block: u64,
     pub text: String,
     pub map: Vec<Piece>,
+    /// The block's footnotes (P9-S5): a window compile counts on after those
+    /// before it, and sets those of its first page that come before it.
+    pub notes: Vec<String>,
 }
 
 /// The first line of every block file: the prelude's helpers.
@@ -111,7 +116,7 @@ fn key(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) -> Key {
                 match r {
                     Run::Field { table, row, col } => k.fields.push(show::field_text(doc, calc, *table, *row, *col)),
                     Run::Ref { block, .. } => k.fields.push(ctx.ref_text(doc, *block)),
-                    Run::Text { .. } => {}
+                    Run::Text { .. } | Run::Note { .. } => {}
                 }
             }
         }
@@ -121,6 +126,9 @@ fn key(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) -> Key {
             for c in [left, right].into_iter().flatten().filter_map(|c| c.chart()) {
                 chart(&mut k, c);
             }
+        }
+        BlockKind::Contents { contents } => {
+            k.fields = ledger_model::contents::entries(doc, *contents).into_iter().map(|e| e.text).collect();
         }
         BlockKind::PageBreak | BlockKind::Image { .. } => {}
     }
@@ -141,9 +149,12 @@ fn same(k: &Key, doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) -> bool 
             .filter_map(|r| match r {
                 Run::Field { table, row, col } => Some(show::field_text(doc, calc, *table, *row, *col)),
                 Run::Ref { block, .. } => Some(ctx.ref_text(doc, *block)),
-                Run::Text { .. } => None,
+                Run::Text { .. } | Run::Note { .. } => None,
             })
             .eq(k.fields.iter().cloned()),
+        BlockKind::Contents { contents } => {
+            ledger_model::contents::entries(doc, *contents).into_iter().map(|e| e.text).eq(k.fields.iter().cloned())
+        }
         _ => true,
     };
     tables_same && charts_same && fields_same && k.charts.len() == charts_of(&block.kind).len()
@@ -189,7 +200,12 @@ impl SourceCache {
                     self.rebuilt += 1;
                     let (text, map) = block_part(doc, calc, &ctx, block);
                     let map = map.into_iter().map(|p| Piece { at: p.at + PART_HEADER.len(), ..p }).collect();
-                    (key(doc, calc, &ctx, block), Arc::new(Part { block: block.id.0, text: format!("{PART_HEADER}{text}"), map }))
+                    (key(doc, calc, &ctx, block), Arc::new(Part {
+                        block: block.id.0,
+                        text: format!("{PART_HEADER}{text}"),
+                        map,
+                        notes: ledger_model::contents::block_notes(&block.kind),
+                    }))
                 }
             };
             main.push_str(&format!("\n#include \"{}\"\n", part.file_name()));

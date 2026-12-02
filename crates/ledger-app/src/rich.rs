@@ -8,12 +8,14 @@ pub const FIELD_CHAR: char = '\u{FFFC}';
 
 pub type FieldRef = (TableId, RowId, ColId);
 
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Attr {
     pub style: TextStyle,
     pub field: Option<FieldRef>,
     /// A cross-reference (P9-S4): target block, and whether it shows the page.
     pub reference: Option<(BlockId, bool)>,
+    /// A footnote's words (P9-S5).
+    pub note: Option<std::sync::Arc<str>>,
 }
 
 pub use ledger_model::StyleProp;
@@ -38,6 +40,10 @@ impl StyledText {
                     out.text.push(FIELD_CHAR);
                     out.attrs.push(Attr { field: Some((*table, *row, *col)), ..Attr::default() });
                 }
+                Run::Note { text } => {
+                    out.text.push(FIELD_CHAR);
+                    out.attrs.push(Attr { note: Some(text.as_str().into()), ..Attr::default() });
+                }
                 Run::Ref { block, page } => {
                     out.text.push(FIELD_CHAR);
                     out.attrs.push(Attr { reference: Some((*block, *page)), ..Attr::default() });
@@ -57,6 +63,10 @@ impl StyledText {
         for (ch, attr) in self.text.chars().zip(&self.attrs) {
             if let Some((table, row, col)) = attr.field {
                 runs.push(Run::Field { table, row, col });
+                continue;
+            }
+            if let Some(text) = &attr.note {
+                runs.push(Run::Note { text: text.to_string() });
                 continue;
             }
             if let Some((block, page)) = attr.reference {

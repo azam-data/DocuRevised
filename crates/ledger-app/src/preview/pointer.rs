@@ -182,7 +182,7 @@ impl Preview {
                 }
                 (_, Some((d, hit))) if self.moving.is_some() => {
                     let at = match hit {
-                        Hit::Text { block, .. } | Hit::Cell { block, .. } | Hit::Block { block } => BlockId(block),
+                        Hit::Text { block, .. } | Hit::Cell { block, .. } | Hit::Block { block } | Hit::Link { block, .. } => BlockId(block),
                     };
                     let (y, r) = (resp.interact_pointer_pos().map_or(0.0, |p| p.y), rects[d]);
                     if let Some(m) = self.moving.as_mut() {
@@ -347,7 +347,7 @@ impl Preview {
     fn pos_of(&self, session: &Session, hit: Hit) -> DocPos {
         match hit {
             Hit::Text { block, offset } => DocPos::new(BlockId(block), offset),
-            Hit::Cell { block, .. } | Hit::Block { block } => {
+            Hit::Cell { block, .. } | Hit::Block { block } | Hit::Link { block, .. } => {
                 let index = |b: BlockId| session.doc.block_index(b);
                 let below = self.sel.is_some_and(|s| index(s.anchor.block) < index(BlockId(block)));
                 DocPos::new(BlockId(block), usize::from(below))
@@ -382,6 +382,13 @@ impl Preview {
                 if let (Some(w), Some(src)) = (&self.workers, &self.source) {
                     w.warm(src.clone(), block.0);
                 }
+            }
+            // A line of a contents block leads to its heading or caption (P9-S5).
+            Hit::Link { to, .. } => {
+                let to = BlockId(to);
+                self.sel = Some(DocRange::caret(DocPos::new(to, 0)));
+                self.last_jump = Some(to);
+                go_to_block(session, ed, to);
             }
             Hit::Cell { block, .. } | Hit::Block { block } => {
                 // A chart, page break or table clicked: it is selected as a whole.
@@ -428,7 +435,9 @@ impl Preview {
             for _ in 0..if page { 120 } else { 1 } {
                 let next = match full.vertical(at.block.0, at.offset, up, x) {
                     Some(Hit::Text { block, offset }) => DocPos::new(BlockId(block), offset),
-                    Some(Hit::Cell { block, .. } | Hit::Block { block }) => return Some(DocPos::new(BlockId(block), usize::from(!up))),
+                    Some(Hit::Cell { block, .. } | Hit::Block { block } | Hit::Link { block, .. }) => {
+                        return Some(DocPos::new(BlockId(block), usize::from(!up)));
+                    }
                     None => break,
                 };
                 last = Some(next);

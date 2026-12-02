@@ -27,6 +27,8 @@ pub enum Hit {
     Cell { block: u64, row: RowId, col: ColId },
     /// A block that is selected as a whole (chart, two-column row).
     Block { block: u64 },
+    /// A line of contents block `block` that leads to block `to` (P9-S5).
+    Link { block: u64, to: u64 },
 }
 
 /// Where to draw the caret, in points from the page's top left.
@@ -257,6 +259,7 @@ pub(crate) fn hit(files: &Files, frame: &Frame, blocks: &[(u64, f32)], x: f64, y
         }
         Target::Field { at } => Hit::Text { block: part.block, offset: at + usize::from(right_half || g.off > 0) },
         Target::Cell { row, col, .. } => Hit::Cell { block: part.block, row: *row, col: *col },
+        Target::Link { to } => Hit::Link { block: part.block, to: *to },
     })
 }
 
@@ -285,7 +288,7 @@ pub(crate) fn caret(files: &Files, frame: &Frame, page: usize, block: u64, offse
                 }
                 (*at, usize::MAX, if offset == *at { 0 } else { usize::MAX })
             }
-            Target::Cell { .. } => continue,
+            Target::Cell { .. } | Target::Link { .. } => continue,
         };
         let _ = (start, len);
         let bx = |x: f64| CaretBox { page, x: x as f32, top: g.top as f32, bottom: g.bottom as f32 };
@@ -321,7 +324,7 @@ pub(crate) fn glyph_boxes(files: &Files, frame: &Frame) -> Vec<GlyphBox> {
         let at = match target {
             Target::Text { start, text } => start + chars_in(text, g.off),
             Target::Field { at } => *at,
-            Target::Cell { .. } => continue,
+            Target::Cell { .. } | Target::Link { .. } => continue,
         };
         out.push(GlyphBox { block: part.block, at, x0: g.x0 as f32, x1: g.x1 as f32, top: g.top as f32, bottom: g.bottom as f32 });
     }

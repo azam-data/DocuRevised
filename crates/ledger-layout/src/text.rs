@@ -32,9 +32,22 @@ pub fn str_lit(s: &str) -> String {
 /// still takes one line.
 /// Records where each literal starts in the returned text and which characters
 /// of the paragraph it holds (the source map, P8-S2).
-pub(crate) fn mapped_runs(doc: &Document, calc: &Calc, refs: &dyn Fn(ledger_model::BlockId) -> String, runs: &[Run], map: &mut Vec<Piece>) -> String {
+/// The label inside footnote `k` of block `block`, which tells where its words landed.
+pub(crate) fn note_label(block: u64, k: usize) -> String {
+    format!("n{block}x{k}")
+}
+
+pub(crate) fn mapped_runs(
+    doc: &Document,
+    calc: &Calc,
+    refs: &dyn Fn(ledger_model::BlockId) -> String,
+    block: u64,
+    runs: &[Run],
+    map: &mut Vec<Piece>,
+) -> String {
     let mut out = String::new();
     let mut chars = 0;
+    let mut notes = 0;
     for run in runs {
         match run {
             Run::Text { text, style } => {
@@ -64,6 +77,15 @@ pub(crate) fn mapped_runs(doc: &Document, calc: &Calc, refs: &dyn Fn(ledger_mode
             Run::Ref { block, page: false } => {
                 let (piece, lit) = styled(&refs(*block), &TextStyle::default());
                 map.push(Piece { at: out.len() + lit, target: Target::Field { at: chars } });
+                out.push_str(&piece);
+                chars += 1;
+            }
+            // A footnote (P9-S5): Typst numbers it and sets its words at the page foot.
+            Run::Note { text } => {
+                let lit = str_lit(text);
+                let piece = format!("#footnote[#metadata(none)<{}>#{lit}]", note_label(block, notes));
+                notes += 1;
+                map.push(Piece { at: out.len() + piece.rfind(&lit).unwrap_or(0), target: Target::Field { at: chars } });
                 out.push_str(&piece);
                 chars += 1;
             }

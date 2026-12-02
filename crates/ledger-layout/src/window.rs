@@ -33,6 +33,10 @@ pub(crate) struct Plan {
     pub spacer: Option<f64>,
     /// Where the first block started (points from the page top).
     pub first_y: f32,
+    /// Footnotes before the window, not counting `page_notes` (P9-S5).
+    pub notes_before: usize,
+    /// Footnotes of earlier blocks on the window's first page.
+    pub page_notes: Vec<String>,
 }
 
 /// Pages that follow the edited page and are laid out to be sure it is complete.
@@ -65,20 +69,36 @@ pub(crate) fn plan(prev: &Layout, src: &DocSource, at: Option<u64>) -> Option<Pl
         Some((k, (page, y))) if e > 0 => (k, page, Some(y as f64 - src.page.margins.top_mm as f64 * PT_PER_MM), y),
         _ => (0, 0, None, 0.0),
     };
+    // Footnotes of blocks before the window whose words sit on its first page
+    // (or later) take room there: the window sets them too (P9-S5).
+    let page_notes: Vec<String> = src.parts[..from]
+        .iter()
+        .flat_map(|p| p.notes.iter().enumerate().map(move |(k, n)| (p.block, k, n)))
+        .filter(|(b, k, _)| prev.note_pages.get(&(*b, *k)).is_some_and(|pg| *pg >= first_page))
+        .map(|(_, _, n)| n.clone())
+        .collect();
+    let notes_before = src.parts[..from].iter().map(|p| p.notes.len()).sum::<usize>() - page_notes.len();
     let to = (i + 1..src.parts.len())
         .find(|&k| pos.get(&src.parts[k].block).is_some_and(|p| p.0 > e + AFTER))
         .unwrap_or(src.parts.len());
-    Some(Plan { from, to, first_page, skip: e - first_page, spacer, first_y })
+    Some(Plan { from, to, first_page, skip: e - first_page, spacer, first_y, notes_before, page_notes })
 }
 
 /// `main.typ` of a window: page numbers continue from `first_page`, "of y" is
 /// the last full layout's count.
-pub(crate) fn main_source(src: &DocSource, total: usize, first_page: usize, spacer: Option<f64>, parts: &[Arc<Part>]) -> String {
+pub(crate) fn main_source(src: &DocSource, total: usize, plan: &Plan, spacer: Option<f64>, parts: &[Arc<Part>]) -> String {
+    let first_page = plan.first_page;
     let mut out = String::from(PRELUDE);
     out.push('\n');
     out.push_str(&page_setup_with(&src.page, Some(total)));
     out.push_str(&src.styles);
     let _ = writeln!(out, "#counter(page).update({})", first_page + 1);
+    if plan.notes_before > 0 {
+        let _ = writeln!(out, "#counter(footnote).update({})", plan.notes_before);
+    }
+    for n in &plan.page_notes {
+        let _ = writeln!(out, "#place(top + left, hide(footnote[#{}]))", crate::text::str_lit(n));
+    }
     if let Some(s) = spacer {
         let _ = writeln!(out, "#v({:.3}pt)", s.max(0.0));
     }
