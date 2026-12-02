@@ -396,7 +396,9 @@ impl Preview {
         let id = ui.ctx().memory(|m| m.focused());
         if let Some(id) = id {
             ui.ctx().memory_mut(|m| {
-                m.set_focus_lock_filter(id, egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() })
+                // Tab belongs to the page only in a list item, where it changes the level (P9-S2).
+                let tab = session.list_item(sel.focus.block).is_some();
+                m.set_focus_lock_filter(id, egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, tab, ..Default::default() })
             });
         }
         let mut inputs = std::mem::take(&mut self.queued);

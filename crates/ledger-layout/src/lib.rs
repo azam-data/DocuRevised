@@ -46,9 +46,10 @@ pub fn typst_source(doc: &Document, calc: &Calc) -> String {
     out.push('\n');
     out.push_str(&page_setup(&doc.page));
     out.push_str(&styles_source(&doc.styles));
+    let ctx = Ctx::new(doc);
     for block in &doc.blocks {
         out.push('\n');
-        out.push_str(&block_source(doc, calc, block));
+        out.push_str(&block_part(doc, calc, &ctx, block).0);
     }
     out
 }
@@ -104,11 +105,28 @@ fn running(r: &HeaderFooter, total: Option<usize>) -> String {
 
 /// One block, ending with a newline.
 pub fn block_source(doc: &Document, calc: &Calc, block: &Block) -> String {
-    block_part(doc, calc, block).0
+    block_part(doc, calc, &Ctx::new(doc), block).0
+}
+
+/// What a block's source needs from the rest of the document: list numbers
+/// (P9-S2). Built once per document.
+pub(crate) struct Ctx {
+    pub markers: std::collections::HashMap<ledger_model::BlockId, ledger_model::lists::Marker>,
+}
+
+impl Ctx {
+    pub fn new(doc: &Document) -> Self {
+        Self { markers: ledger_model::lists::markers(doc) }
+    }
+
+    /// The part of the context block `id` shows: its list marker.
+    pub fn of(&self, id: ledger_model::BlockId) -> Option<String> {
+        self.markers.get(&id).map(|m| m.text.clone())
+    }
 }
 
 /// [`block_source`] with its source map: where each text literal starts.
-pub(crate) fn block_part(doc: &Document, calc: &Calc, block: &Block) -> (String, Vec<Piece>) {
+pub(crate) fn block_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) -> (String, Vec<Piece>) {
     let label = format!("<b{}>", block.id.0);
     let mut map = Vec::new();
     // `wrap` holds `\0` where the body goes; the map is shifted by what comes before it.
@@ -125,7 +143,15 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, block: &Block) -> (String,
                 Alignment::Justify => "par(justify: true)[\0]",
                 _ => "par[\0]",
             };
-            let s = text_block(aligned(para.align, par), &para.runs, &mut map);
+            let mut s = text_block(aligned(para.align, par), &para.runs, &mut map);
+            // A list item: its marker in a hanging column, indented by level (P9-S2).
+            if let (Some(item), Some(marker)) = (para.list, ctx.of(block.id)) {
+                let pre = format!("#ledger-li({}, {}, [", item.level.min(ledger_model::lists::MAX_LEVEL), str_lit(&marker));
+                for p in &mut map {
+                    p.at += pre.len();
+                }
+                s = format!("{pre}{s}])");
+            }
             match styles::para_label(para.style.as_deref()) {
                 // A named style's rules select this label (P9-S1).
                 Some(l) => {

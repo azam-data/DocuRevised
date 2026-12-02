@@ -10,6 +10,7 @@ mod document;
 mod fragment;
 pub mod formula;
 mod ids;
+pub mod lists;
 mod range;
 pub mod restructure;
 mod styles;
@@ -22,6 +23,7 @@ pub use document::{
     Run, TextStyle,
 };
 pub use fragment::{Fragment, Piece, copy_range, paste};
+pub use lists::{ListItem, ListKind, ListStart};
 pub use ids::{BlockId, ChartId, ColId, IdGen, RowId, TableId};
 pub use range::{DocPos, DocRange, StyleProp, align_range, block_len, clamp, delete_range, end_of, style_range, text_in};
 pub use styles::{

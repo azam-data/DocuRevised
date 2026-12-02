@@ -149,7 +149,7 @@ fn chart_rect(h: &mut Harness<'_, LedgerApp>) -> egui::Rect {
         h.step();
         h.step();
     }
-    panic!("the chart never came into view");
+    panic!("the chart never came into view: {:?}", h.state().preview.object_screen_rect(c));
 }
 
 #[test]

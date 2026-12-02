@@ -216,12 +216,16 @@ impl LedgerApp {
             });
         } else if !r.minimised || r.peek || r.tab == Tab::File {
             ui.separator();
-            ui.horizontal_top(|ui| {
-                if r.tab == Tab::File {
-                    self.backstage(ui, &all, &look, actions);
-                } else {
-                    self.tab_body(ui, r.tab, &all, &look, actions);
-                }
+            // Groups keep their width and scroll sideways when the tab holds more
+            // than the window: squeezed, they would wrap into a tall column.
+            egui::ScrollArea::horizontal().id_salt("ribbon_body").show(ui, |ui| {
+                ui.horizontal_top(|ui| {
+                    if r.tab == Tab::File {
+                        self.backstage(ui, &all, &look, actions);
+                    } else {
+                        self.tab_body(ui, r.tab, &all, &look, actions);
+                    }
+                });
             });
         }
         if !actions.is_empty() {
@@ -244,11 +248,18 @@ impl LedgerApp {
         for g in groups {
             ui.vertical(|ui| {
                 let items: Vec<&Cmd> = all.iter().filter(|c| c.tab == tab && c.group == g).collect();
-                if items.len() > 6 && !look.compact {
+                // A big group wraps into rows 420 wide; a small one keeps one row.
+                let wide = items.len() > 6 && !look.compact;
+                if wide {
                     ui.set_max_width(420.0);
+                } else {
+                    ui.set_min_width(ui.available_width().min(40.0 * items.len() as f32));
                 }
-                ui.horizontal_wrapped(|ui| {
-                    for c in items {
+                let row = |ui: &mut Ui, f: &mut dyn FnMut(&mut Ui)| {
+                    if wide { ui.horizontal_wrapped(|ui| f(ui)) } else { ui.horizontal(|ui| f(ui)) }
+                };
+                row(ui, &mut |ui: &mut Ui| {
+                    for c in &items {
                         let on = c.action == Action::ShowFormulas && self.session.show_formulas;
                         button(ui, c, look, on, &Self::shortcut_text(&ctx, c.action), actions);
                     }

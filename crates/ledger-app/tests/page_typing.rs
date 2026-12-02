@@ -221,3 +221,19 @@ fn shift_enter_is_a_line_break_and_ctrl_shift_space_a_non_breaking_space() {
     assert_eq!(text(&h, 0), FIRST.replacen("Liquidity", "Liquidity\u{2028}\u{a0}", 1));
     settle(&mut h);
 }
+
+/// P9-S2: Tab and Shift+Tab in a list item change its level on the page.
+#[test]
+fn tab_in_a_list_item_changes_its_level() {
+    let mut h = harness();
+    let b0 = block(&h, 0);
+    h.state_mut().session.toggle_list(&[b0], ledger_model::ListKind::Bullet);
+    settle(&mut h);
+    focus_at(&mut h, DocRange::caret(DocPos::new(b0, 3)));
+    key(&mut h, egui::Key::Tab, false);
+    assert_eq!(h.state().session.list_item(b0).unwrap().level, 1);
+    key(&mut h, egui::Key::Tab, true);
+    assert_eq!(h.state().session.list_item(b0).unwrap().level, 0);
+    assert_eq!(text(&h, 0), FIRST, "no tab character typed");
+    settle(&mut h);
+}

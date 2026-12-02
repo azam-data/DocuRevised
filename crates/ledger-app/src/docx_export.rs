@@ -60,12 +60,13 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
     let text_w = twips(doc.page.text_width_mm());
     let (pw, ph) = doc.page.page_size_mm();
     let m = doc.page.margins;
-    let mut d = Docx::new()
+    let d = Docx::new()
         .page_size(twips(pw) as u32, twips(ph) as u32)
         .page_margin(
             PageMargin::new().top(twips(m.top_mm)).bottom(twips(m.bottom_mm)).left(twips(m.left_mm)).right(twips(m.right_mm)),
         );
-    d = crate::docx_styles::add_styles(d, &doc.styles);
+    let d = crate::docx_styles::add_styles(d, &doc.styles);
+    let (mut d, markers) = crate::docx_lists::add_numberings(d, doc);
     for level in 4..=6 {
         d = d.add_style(Style::new(format!("Heading{level}"), StyleType::Paragraph).name(format!("heading {level}")).bold().size(BODY_HALF_PT));
     }
@@ -76,7 +77,11 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
         match &block.kind {
             BlockKind::Paragraph { para } => {
                 let style = para.style.as_deref().filter(|s| *s != ledger_model::NORMAL).map(crate::docx_styles::style_id);
-                d = d.add_paragraph(paragraph(doc, calc, &para.runs, para.align, style.as_deref()))
+                let mut p = paragraph(doc, calc, &para.runs, para.align, style.as_deref());
+                if let Some(item) = para.list {
+                    p = crate::docx_lists::list_paragraph(p, item, markers.get(&block.id));
+                }
+                d = d.add_paragraph(p)
             }
             BlockKind::Heading { level, para } => {
                 let style = format!("Heading{}", level.clamp(&1, &6));
