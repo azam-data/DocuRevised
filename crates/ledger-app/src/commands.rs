@@ -7,7 +7,7 @@ use crate::chart_dialog::ChartAction;
 use crate::chart_edit::Side;
 use crate::session::Caret;
 use ledger_model::direct::Case;
-use ledger_model::{BlockKind, ContentsKind, DisplayUnit};
+use ledger_model::{BlockKind, ContentsKind, DisplayUnit, ShapeKind};
 use crate::format_ui::Direct as D;
 
 /// Ribbon tabs, in display order.
@@ -119,6 +119,7 @@ pub struct State {
     pub on_chart: bool,
     pub on_columns: bool,
     pub on_image: bool,
+    pub on_shape: bool,
 }
 
 impl LedgerApp {
@@ -156,6 +157,7 @@ impl LedgerApp {
             on_chart: writable && matches!(kind, Some(BlockKind::Chart { .. })),
             on_columns: writable && matches!(kind, Some(BlockKind::Columns { .. })),
             on_image: writable && matches!(kind, Some(BlockKind::Image { .. })),
+            on_shape: writable && matches!(kind, Some(BlockKind::Shape { .. })),
         }
     }
 }
@@ -263,6 +265,16 @@ pub fn all() -> Vec<Cmd> {
         cmd(More(M::InsertPicture), "Picture…", "Pic", Insert, "Pictures"),
         cmd(More(M::PastePicture), "Picture from clipboard", "Pv", Insert, "Pictures"),
         cmd(More(M::PictureProperties), "Picture properties…", "Pr", PictureFormat, "Picture"),
+        cmd(More(M::Link), "Link…", "Lk", Insert, "Links"),
+        cmd(More(M::RemoveLink), "Remove link", "xLk", Insert, "Links"),
+        cmd(More(M::OpenLink), "Open link", "Go", Insert, "Links"),
+        cmd(More(M::Symbol), "Symbol…", "Sym", Insert, "Symbols"),
+        cmd(More(M::Shape(ShapeKind::Rectangle)), "Rectangle", "[]", Insert, "Shapes"),
+        cmd(More(M::Shape(ShapeKind::Rounded)), "Rounded box", "()", Insert, "Shapes"),
+        cmd(More(M::Shape(ShapeKind::Line)), "Line", "--", Insert, "Shapes"),
+        cmd(More(M::Shape(ShapeKind::Arrow)), "Arrow", "->", Insert, "Shapes"),
+        cmd(More(M::Shape(ShapeKind::Callout)), "Callout", "[>", Insert, "Shapes"),
+        cmd(More(M::ShapeProperties), "Shape properties…", "Shp", Insert, "Shapes"),
         cmd(More(M::PictureSideBySide), "Put with the block below, side by side", "2c", PictureFormat, "Arrange"),
         cmd(Chart(ChartAction::Insert), "Chart from selected cells…", "Ch", Insert, "Chart"),
         cmd(Chart(ChartAction::Properties(Side::Only)), "Chart properties…", "Pr", ChartDesign, "Chart"),

@@ -1,6 +1,7 @@
 //! Document fonts. The editor shows the document in Libertinus Serif, the
 //! font Typst embeds and the PDF will use, with real bold and italic faces.
-//! The rest of the interface keeps egui's own font.
+//! The rest of the interface keeps egui's own font. Source Sans 3 and the Taka
+//! sign come after it, so symbols egui lacks (P9-S11) still have a glyph.
 
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily};
 use ledger_model::TextStyle;
@@ -31,6 +32,12 @@ fn libertinus() -> Vec<(&'static str, &'static [u8])> {
 /// Add the document faces to egui. Takes effect from the next frame.
 pub fn install(ctx: &egui::Context) {
     let mut defs = FontDefinitions::default();
+    for (key, data) in [("ledger-sans", ledger_layout::fonts::SANS[0]), ("ledger-taka", ledger_layout::fonts::TAKA)] {
+        defs.font_data.insert(key.into(), FontData::from_static(data).into());
+        for fam in [FontFamily::Proportional, FontFamily::Monospace] {
+            defs.families.entry(fam).or_default().push(key.into());
+        }
+    }
     let fallback = defs.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
     for (key, data) in libertinus() {
         defs.font_data.insert(key.into(), FontData::from_static(data).into());

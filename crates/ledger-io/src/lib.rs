@@ -71,9 +71,27 @@ fn uses_pictures(doc: &Document) -> bool {
         BlockKind::Paragraph { para } | BlockKind::Heading { para, .. } => {
             para.runs.iter().any(|r| matches!(r, ledger_model::Run::Ref { .. } | ledger_model::Run::Note { .. }))
         }
-        BlockKind::Contents { .. } | BlockKind::SectionBreak { .. } => true,
+        BlockKind::Contents { .. } | BlockKind::SectionBreak { .. } | BlockKind::Shape { .. } => true,
         _ => false,
     })
+}
+
+/// The hyperlink targets some text run names.
+fn used_links(doc: &Document) -> std::collections::BTreeMap<u32, ledger_model::Link> {
+    let mut used = std::collections::BTreeMap::new();
+    for b in &doc.blocks {
+        if let BlockKind::Paragraph { para } | BlockKind::Heading { para, .. } = &b.kind {
+            for r in &para.runs {
+                if let ledger_model::Run::Text { style, .. } = r
+                    && let Some(id) = style.link
+                    && let Some(l) = doc.links.get(&id)
+                {
+                    used.insert(id, l.clone());
+                }
+            }
+        }
+    }
+    used
 }
 
 /// Names of the pictures the document shows; only these are saved.
@@ -150,6 +168,9 @@ struct DocumentFile {
     ids: IdGen,
     #[serde(default, skip_serializing_if = "StyleSheet::is_default")]
     styles: StyleSheet,
+    /// Hyperlink targets (P9-S11); only those a run uses are written.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    links: std::collections::BTreeMap<u32, ledger_model::Link>,
 }
 
 pub fn backup_path(path: &Path) -> PathBuf {
@@ -328,6 +349,7 @@ fn encode(doc: &Document, extras: &Extras) -> Result<Vec<u8>, FileError> {
         blocks: doc.blocks.clone(),
         ids: doc.ids.clone(),
         styles: doc.styles.clone(),
+        links: used_links(doc),
     };
     put("document.json", &json(&document, extras.fields.get("document.json"))?)?;
     for (id, table) in &doc.tables {
@@ -462,6 +484,7 @@ pub fn open_reader<R: Read + io::Seek>(source: R) -> Result<Opened, FileError> {
         blocks: doc_file.blocks,
         ids: doc_file.ids,
         styles: doc_file.styles,
+        links: doc_file.links,
         media,
         ..Default::default()
     };

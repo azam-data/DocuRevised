@@ -188,6 +188,11 @@ pub fn plain_text(doc: &Document, calc: &Calc) -> String {
             BlockKind::PageBreak => parts.push("----- page break -----".into()),
             BlockKind::SectionBreak { .. } => parts.push("===== section break =====".into()),
             BlockKind::Image { image } => parts.push(picture_text(image)),
+            BlockKind::Shape { shape } => {
+                if !shape.text.trim().is_empty() {
+                    parts.push(shape.text.trim().to_string());
+                }
+            }
             BlockKind::Contents { contents } => {
                 let mut s = contents.title().to_string();
                 for e in ledger_model::contents::entries(doc, *contents) {

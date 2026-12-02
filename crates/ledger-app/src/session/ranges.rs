@@ -54,7 +54,7 @@ impl Session {
             .split('\n')
             .map(|line| Piece::Text { heading: None, para: Paragraph::plain(line) })
             .collect();
-        self.paste(at, &Fragment { pieces })
+        self.paste(at, &Fragment { pieces, ..Default::default() })
     }
 
     /// Turn bold, italic or underline on for the selection, or off if all of it has it.

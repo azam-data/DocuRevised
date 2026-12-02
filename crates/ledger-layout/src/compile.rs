@@ -159,8 +159,8 @@ impl Compiler {
     pub fn new() -> Self {
         let mut fonts = FontStore::new();
         fonts.extend(typst_kit::fonts::embedded());
-        fonts.extend(crate::fonts::SANS.iter().flat_map(|data| {
-            Font::iter(typst::foundations::Bytes::new(*data)).map(|f| {
+        fonts.extend(crate::fonts::all().flat_map(|data| {
+            Font::iter(typst::foundations::Bytes::new(data)).map(|f| {
                 let info = f.info().clone();
                 (f, info)
             })

@@ -220,6 +220,9 @@ pub struct TextStyle {
     pub strike: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub script: Option<Script>,
+    /// A hyperlink (P9-S11): a key of `Document::links`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<u32>,
 }
 
 /// Superscript or subscript (P9-S10).
@@ -354,6 +357,8 @@ pub enum BlockKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         restart_at: Option<u32>,
     },
+    /// A rectangle, rounded box, line, arrow or callout (P9-S11).
+    Shape { shape: crate::ShapeSpec },
 }
 
 /// One side of a two-column row: a chart (a bare chart id in the file, as
@@ -409,6 +414,9 @@ pub struct Document {
     /// never inside `document.json`.
     #[serde(skip)]
     pub media: BTreeMap<String, Media>,
+    /// Hyperlink targets by number (P9-S11), named by `TextStyle::link`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub links: BTreeMap<u32, crate::Link>,
 }
 
 impl Document {

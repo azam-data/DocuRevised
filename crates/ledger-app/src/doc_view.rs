@@ -196,6 +196,7 @@ fn blocks(ui: &mut Ui, session: &Session, ed: &mut EditorState, width: f32, ops:
             let rect = match &block.kind {
                 BlockKind::Table { .. } => missing(ui, "table", px(BODY_PT)),
                 BlockKind::Chart { .. } | BlockKind::Columns { .. } => crate::chart_view::block(ui, session, &block.kind, width),
+                BlockKind::Shape { shape } => crate::chart_view::shape(ui, session, shape, width),
                 _ => page_break(ui, px(BODY_PT - 2.0), width),
             };
             object_block(ui, session, ed, id, rect, ops);
@@ -364,6 +365,7 @@ fn object_block(ui: &mut Ui, session: &Session, ed: &mut EditorState, id: BlockI
         Some(BlockKind::Table { .. }) => "Table block",
         Some(BlockKind::Chart { .. }) => "Chart block",
         Some(BlockKind::Columns { .. }) => "Two-column row block",
+        Some(BlockKind::Shape { .. }) => "Shape block",
         _ => "Page break block",
     };
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
@@ -448,12 +450,14 @@ fn layout_job(
         style.bold |= heading;
         let (family, slant) = fonts.pick(style);
         let field = a.field.is_some() || a.reference.is_some() || a.note.is_some();
-        let color = if field { FIELD_FG } else { INK };
+        // A hyperlink (P9-S11) is blue and underlined, as on the page.
+        let link = style.link.is_some();
+        let color = if field { FIELD_FG } else if link { Color32::from_rgb(31, 78, 156) } else { INK };
         TextFormat {
             font_id: FontId::new(size, family),
             color,
             italics: slant,
-            underline: if style.underline { Stroke::new(1.0, color) } else { Stroke::NONE },
+            underline: if style.underline || link { Stroke::new(1.0, color) } else { Stroke::NONE },
             background: if field { FIELD_BG } else { Color32::TRANSPARENT },
             ..Default::default()
         }

@@ -39,6 +39,10 @@ pub(crate) enum Dialog {
     /// Font and Paragraph (P9-S10).
     Font(crate::format_ui::FontDraft),
     Para(crate::format_ui::ParaDraft),
+    /// Insert > Link, Symbol, Shape (P9-S11), shown by `insert_ui`.
+    Link(crate::insert_ui::LinkDraft),
+    Symbol(crate::insert_ui::SymbolDraft),
+    Shape(crate::insert_ui::ShapeDraft),
 }
 
 impl Dialog {
@@ -73,6 +77,12 @@ impl LedgerApp {
         };
         let mut close = false;
         match dialog {
+            Dialog::Link(_) | Dialog::Symbol(_) | Dialog::Shape(_) => {
+                if let Some(d) = self.dialog.take() {
+                    self.dialog = self.insert_dialog(ctx, d);
+                }
+                return;
+            }
             Dialog::PageSetup(draft) => {
                 let mut apply = false;
                 let title = if draft.section.is_some() { "Section setup" } else { "Page setup" };
@@ -420,7 +430,7 @@ impl LedgerApp {
 }
 
 /// OK (disabled while `problem` is shown) and Cancel; Escape cancels.
-fn ok_cancel(ui: &mut Ui, problem: Option<String>, apply: &mut bool, close: &mut bool) {
+pub(crate) fn ok_cancel(ui: &mut Ui, problem: Option<String>, apply: &mut bool, close: &mut bool) {
     if let Some(p) = &problem {
         ui.colored_label(ui.visuals().error_fg_color, p);
     }

@@ -2,7 +2,7 @@
 //! colour, highlight (as shading), strikethrough, super- and subscript; line
 //! spacing, space before and after, indents and shading.
 
-use docx_rs::{LineSpacing, LineSpacingType, Paragraph, Run, RunFonts, Shading, ShdType, SpecialIndentType, VertAlignType};
+use docx_rs::{Hyperlink, HyperlinkType, LineSpacing, LineSpacingType, Paragraph, Run, RunFonts, Shading, ShdType, SpecialIndentType, VertAlignType};
 use ledger_model::{ParaFormat, Script, TextStyle};
 
 /// Twentieths of a point per millimetre.
@@ -29,6 +29,21 @@ pub fn run(mut r: Run, style: &TextStyle) -> Run {
         r.run_property = r.run_property.vert_align(a);
     }
     r
+}
+
+/// A run inside a hyperlink (P9-S11): to a web address or file, or to a
+/// heading's bookmark. Blue and underlined unless the run has its own colour.
+pub fn hyperlink(link: &ledger_model::Link, mut r: Run, style: &TextStyle) -> Hyperlink {
+    if style.color.is_none() {
+        r = r.color("1F4E9C");
+    }
+    if !style.underline {
+        r = r.underline("single");
+    }
+    match link {
+        ledger_model::Link::Heading(b) => Hyperlink::new(crate::docx_captions::bookmark(*b), HyperlinkType::Anchor).add_run(r),
+        other => Hyperlink::new(other.url().unwrap_or_default(), HyperlinkType::External).add_run(r),
+    }
 }
 
 pub fn para(mut p: Paragraph, f: &ParaFormat) -> Paragraph {

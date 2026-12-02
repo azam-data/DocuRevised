@@ -55,6 +55,13 @@ pub enum More {
     Direct(crate::format_ui::Direct),
     FontDialog,
     ParaDialog,
+    /// Hyperlinks, symbols and shapes (P9-S11).
+    Link,
+    RemoveLink,
+    OpenLink,
+    Symbol,
+    Shape(ledger_model::ShapeKind),
+    ShapeProperties,
 }
 
 impl More {
@@ -74,6 +81,10 @@ impl More {
             More::DocUnit(_) => s.writable,
             More::NewFromTemplate | More::SaveTemplate | More::FindReplace => true,
             More::Direct(_) | More::FontDialog | More::ParaDialog => s.in_text,
+            More::Link | More::RemoveLink | More::Symbol => s.in_text,
+            More::OpenLink => s.in_text || !s.writable,
+            More::Shape(_) => s.writable,
+            More::ShapeProperties => s.on_shape,
         }
     }
 
@@ -88,8 +99,9 @@ impl More {
 }
 
 impl LedgerApp {
-    pub(crate) fn more(&mut self, _ctx: &egui::Context, m: More) {
+    pub(crate) fn more(&mut self, ctx: &egui::Context, m: More) {
         match m {
+            More::OpenLink => return self.open_link(ctx),
             More::NewFromTemplate if self.session.is_dirty() => {
                 self.session.notice = Some(crate::session::Notice::Error("Save or close this document first.".into()));
                 return;
@@ -158,6 +170,12 @@ impl LedgerApp {
             }
             More::FontDialog => self.dialog = self.font_draft().map(Dialog::Font),
             More::ParaDialog => self.dialog = self.para_draft().map(Dialog::Para),
+            More::Link => self.dialog = self.link_draft().map(Dialog::Link),
+            More::RemoveLink => self.remove_link(),
+            More::OpenLink => {}
+            More::Symbol => self.dialog = Some(Dialog::Symbol(Default::default())),
+            More::Shape(k) => self.dialog = self.shape_draft(Some(k)).map(Dialog::Shape),
+            More::ShapeProperties => self.dialog = self.shape_draft(None).map(Dialog::Shape),
             More::DocUnit(u) => {
                 self.session.set_display_unit(u);
             }

@@ -173,6 +173,46 @@
   #text(fill: ledger-faint, size: 9pt)[Picture missing: #name]
 ]
 
+// Hyperlinks (P9-S11): blue and underlined unless the run has its own
+// colour. A link to a heading only links when the heading is in this
+// compile (a page window may leave it out).
+#let ledger-link-blue = rgb("#1f4e9c")
+#let ledger-link-look(body) = underline(text(fill: ledger-link-blue, body))
+#let ledger-link(dest, body) = link(dest, ledger-link-look(body))
+#let ledger-goto(dest, body) = context {
+  if query(dest).len() > 0 { link(dest, ledger-link-look(body)) } else { ledger-link-look(body) }
+}
+
+// Shapes (P9-S11): `pct` of the text width; a box `h` high with its text in
+// the middle, or a line or arrow with its text above.
+#let ledger-shape(kind, pct, h, fill, stroke, body) = block(width: pct * 1%, breakable: false, layout(size => {
+  let w = size.width
+  let st = if stroke == none { none } else { 1pt + stroke }
+  let ink = if stroke == none { black } else { stroke }
+  let label = if body == "" { none } else { align(center, text(size: 10pt, body)) }
+  let inside = align(center + horizon, text(size: 10pt, body))
+  if kind == "line" {
+    stack(spacing: 1.5mm, label, line(length: w, stroke: 1.2pt + ink))
+  } else if kind == "arrow" {
+    let head = 3mm
+    stack(spacing: 1.5mm, label, box(width: w, height: head, {
+      place(horizon + left, line(length: w - head, stroke: 1.2pt + ink))
+      place(right, polygon(fill: ink, (0pt, 0pt), (head, head / 2), (0pt, head)))
+    }))
+  } else if kind == "callout" {
+    let t = 5mm
+    box(width: w, height: h + t, {
+      place(curve(fill: fill, stroke: st,
+        curve.move((0pt, 0pt)), curve.line((w, 0pt)), curve.line((w, h)),
+        curve.line((14mm, h)), curve.line((6mm, h + t)), curve.line((8mm, h)),
+        curve.line((0pt, h)), curve.close()))
+      box(width: w, height: h, inset: 3mm, inside)
+    })
+  } else {
+    block(width: w, height: h, fill: fill, stroke: st, radius: if kind == "rounded" { 3mm } else { 0pt }, inset: 3mm, inside)
+  }
+}))
+
 // Captions and cross-references (P9-S4). A caption's label, before its text.
 #let ledger-cap(label) = [#label: ]
 // The page the block labelled `target` is on; `missing` (a literal, so the

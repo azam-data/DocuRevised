@@ -44,6 +44,9 @@ pub enum Command {
     /// Put (`Some`) or remove (`None`) a picture file (P9-S3). Image blocks
     /// are inserted and removed separately.
     PutMedia { name: String, media: Option<Media> },
+    /// Put (`Some`) or remove (`None`) a hyperlink target (P9-S11). Runs
+    /// name it through `TextStyle::link`.
+    SetLink { id: u32, link: Option<crate::Link> },
     /// Replace the document's paragraph and character styles (P9-S1).
     SetStyles { styles: Box<StyleSheet> },
     InsertBlock { index: usize, block: Block },
@@ -104,6 +107,13 @@ impl Command {
                     None => doc.media.remove(&name),
                 };
                 PutMedia { name, media: old }
+            }
+            SetLink { id, link } => {
+                let old = match link {
+                    Some(l) => doc.links.insert(id, l),
+                    None => doc.links.remove(&id),
+                };
+                SetLink { id, link: old }
             }
             SetStyles { styles } => SetStyles { styles: Box::new(std::mem::replace(&mut doc.styles, *styles)) },
             InsertBlock { index, block } => {
