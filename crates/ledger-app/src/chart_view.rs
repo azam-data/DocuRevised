@@ -21,7 +21,7 @@ fn fontdb() -> Arc<resvg::usvg::fontdb::Database> {
         for data in typst_assets::fonts() {
             db.load_font_data(data.to_vec());
         }
-        for data in ledger_layout::fonts::SANS {
+        for data in ledger_layout::fonts::all() {
             db.load_font_data(data.to_vec());
         }
         db.set_serif_family("Libertinus Serif");
@@ -105,6 +105,26 @@ pub fn block(ui: &mut Ui, session: &Session, kind: &BlockKind, width: f32) -> Re
         if let Some((svg, pct)) = item {
             paint_svg(ui, cell, svg, *pct);
         }
+    }
+    rect
+}
+
+/// A shape block (P9-S11): the same picture Word gets, at its width share.
+pub fn shape(ui: &mut Ui, session: &Session, s: &ledger_model::ShapeSpec, width: f32) -> Rect {
+    let pct = f32::from(s.width_pct.clamp(5, 100)) / 100.0;
+    let mm = (session.doc.page.text_width_mm() * pct).max(1.0);
+    let svg = crate::shapes::svg(s, mm);
+    let w = width * pct;
+    let h = (w * crate::shapes::height_mm(s) / mm).max(4.0);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, h), Sense::hover());
+    let x = match s.align {
+        ledger_model::Alignment::Center => rect.center().x - w / 2.0,
+        ledger_model::Alignment::Right => rect.right() - w,
+        _ => rect.left(),
+    };
+    let img = Rect::from_min_size(egui::pos2(x, rect.top()), Vec2::new(w, h));
+    if let Some(t) = texture(ui.ctx(), &svg, w) {
+        ui.painter().image(t.id(), img, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
     }
     rect
 }

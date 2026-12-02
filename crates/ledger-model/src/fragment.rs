@@ -33,6 +33,8 @@ pub enum Piece {
     Contents { contents: crate::contents::ContentsKind },
     /// A section break (P9-S6).
     SectionBreak { page: Box<crate::PageSetup>, restart_at: Option<u32> },
+    /// A shape (P9-S11).
+    Shape { shape: crate::ShapeSpec },
 }
 
 /// One side of a copied two-column row.
@@ -46,6 +48,9 @@ pub enum SidePiece {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Fragment {
     pub pieces: Vec<Piece>,
+    /// The targets of the hyperlinks in the text (P9-S11).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub links: std::collections::BTreeMap<u32, crate::Link>,
 }
 
 impl Fragment {
@@ -77,6 +82,7 @@ fn piece_of(doc: &Document, b: &Block, a: usize, z: usize) -> Option<Piece> {
         BlockKind::Image { image } => Piece::Image { image: image.clone(), media: doc.media.get(&image.media).cloned() },
         BlockKind::Contents { contents } => Piece::Contents { contents: *contents },
         BlockKind::SectionBreak { page, restart_at } => Piece::SectionBreak { page: page.clone(), restart_at: *restart_at },
+        BlockKind::Shape { shape } => Piece::Shape { shape: shape.clone() },
     })
 }
 
@@ -98,7 +104,55 @@ pub fn copy_range(doc: &Document, range: DocRange) -> Option<Fragment> {
         }
         pieces.extend(piece_of(doc, b, a, z));
     }
-    (!pieces.is_empty()).then_some(Fragment { pieces })
+    let mut links = std::collections::BTreeMap::new();
+    for_links(&mut pieces, &mut |id| {
+        if let Some(l) = doc.links.get(id) {
+            links.insert(*id, l.clone());
+        }
+    });
+    (!pieces.is_empty()).then_some(Fragment { pieces, links })
+}
+
+/// Call `f` on the link number of every text run in `pieces`.
+fn for_links(pieces: &mut [Piece], f: &mut dyn FnMut(&mut u32)) {
+    for p in pieces {
+        if let Piece::Text { para, .. } = p {
+            for r in &mut para.runs {
+                if let crate::Run::Text { style: crate::TextStyle { link: Some(id), .. }, .. } = r {
+                    f(id);
+                }
+            }
+        }
+    }
+}
+
+/// The fragment with its links renumbered for `doc`, and the commands that add
+/// the targets `doc` lacks. A link whose target is unknown is dropped.
+fn adopt_links(doc: &Document, frag: &Fragment) -> (Fragment, Vec<Command>) {
+    let mut frag = frag.clone();
+    let mut cmds = Vec::new();
+    let mut map: HashMap<u32, u32> = HashMap::new();
+    let mut next = crate::links::next_id(doc);
+    let links = std::mem::take(&mut frag.links);
+    for p in &mut frag.pieces {
+        let Piece::Text { para, .. } = p else { continue };
+        for r in &mut para.runs {
+            let crate::Run::Text { style, .. } = r else { continue };
+            let Some(id) = style.link else { continue };
+            style.link = links.get(&id).map(|target| {
+                *map.entry(id).or_insert_with(|| {
+                    if let Some((k, _)) = doc.links.iter().find(|(_, l)| *l == target) {
+                        return *k;
+                    }
+                    let k = next;
+                    next += 1;
+                    cmds.push(Command::SetLink { id: k, link: Some(target.clone()) });
+                    k
+                })
+            });
+        }
+    }
+    (frag, cmds)
 }
 
 /// Old ids to new ones for the tables pasted so far.
@@ -269,6 +323,7 @@ impl Inserter<'_> {
                 self.media(&image.media, media);
                 (self.push(BlockKind::Image { image: image.clone() }), 1)
             }
+            Piece::Shape { shape } => (self.push(BlockKind::Shape { shape: shape.clone() }), 1),
         }
     }
 }
@@ -280,9 +335,10 @@ impl Inserter<'_> {
 pub fn paste(doc: &Document, ids: &mut IdGen, at: DocPos, frag: &Fragment) -> Option<(Command, DocPos)> {
     let at = crate::range::clamp(doc, at)?;
     let pi = doc.block_index(at.block)?;
+    let (frag, link_cmds) = &adopt_links(doc, frag);
     let (first, rest) = frag.pieces.split_first()?;
     let host = &doc.blocks[pi];
-    let mut ins = Inserter { doc, ids, cmds: Vec::new(), map: Remap::default(), names: Vec::new(), at: pi + 1 };
+    let mut ins = Inserter { doc, ids, cmds: link_cmds.clone(), map: Remap::default(), names: Vec::new(), at: pi + 1 };
     let caret;
     match para_of(&host.kind) {
         Some(p) => {

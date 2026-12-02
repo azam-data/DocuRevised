@@ -234,6 +234,7 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) 
         BlockKind::Contents { contents } => format!("{} {label}", contents_call(doc, *contents, &mut map)),
         // The new page rules follow in `main.typ` (P9-S6); the mark tells where the section starts.
         BlockKind::SectionBreak { .. } => format!("#metadata((ledger: \"section\", b: {})) {label}", block.id.0),
+        BlockKind::Shape { shape } => format!("{} {label}", aligned(shape.align, &shape_call(shape))),
     };
     s.push('\n');
     (s, map)
@@ -269,6 +270,20 @@ fn image_call(doc: &Document, i: &ledger_model::ImageSpec) -> String {
         return format!("#ledger-missing({})", str_lit(&i.media));
     }
     format!("#ledger-image({}, {}, pct: {}%)", str_lit(&media_path(&i.media)), str_lit(&i.alt), i.width_pct.clamp(5, 100))
+}
+
+/// `ledger-shape(...)` for a shape (P9-S11), without the leading `#`.
+fn shape_call(s: &ledger_model::ShapeSpec) -> String {
+    let colour = |c: Option<ledger_model::Rgb>| c.map_or("none".to_string(), |c| format!("rgb(\"#{}\")", c.hex()));
+    format!(
+        "ledger-shape({}, {}, {}mm, {}, {}, {})",
+        str_lit(s.kind.slug()),
+        s.width_pct.clamp(5, 100),
+        s.height_mm.clamp(5, ledger_model::ShapeSpec::MAX_HEIGHT_MM),
+        colour(s.fill),
+        colour(s.outline),
+        str_lit(&s.text)
+    )
 }
 
 /// Where a picture file is found when compiling: `media/<name>`.

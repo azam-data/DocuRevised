@@ -108,7 +108,8 @@ pub fn para_format_range(doc: &Document, range: DocRange, f: &dyn Fn(&mut ParaFo
 /// Clear formatting: the covered letters lose every direct look (bold too,
 /// as in Word) and the paragraphs their direct format, back to their style.
 pub fn clear_range(doc: &Document, range: DocRange) -> Option<Command> {
-    let text = restyle_range(doc, range, &|s| *s = TextStyle::default());
+    // Links stay: they are not a look (P9-S11).
+    let text = restyle_range(doc, range, &|s| *s = TextStyle { link: s.link, ..TextStyle::default() });
     let mut doc2;
     let doc = match &text {
         Some(cmd) => {

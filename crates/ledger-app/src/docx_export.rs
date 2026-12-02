@@ -134,6 +134,7 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
                 section = (page, *restart_at);
             }
             BlockKind::Image { image } => d = d.add_paragraph(crate::docx_images::image_paragraph(doc, image, text_w)),
+            BlockKind::Shape { shape } => d = d.add_paragraph(crate::docx_images::shape_paragraph(shape, text_w)),
             BlockKind::Contents { contents } => d = crate::docx_captions::add_contents(d, doc, *contents),
         }
         if matches!(block.kind, BlockKind::PageBreak) {
@@ -198,7 +199,10 @@ fn add_runs(
                         r = r.underline("single");
                     }
                     r = crate::docx_format::run(r, style);
-                    p = p.add_run(r);
+                    p = match ledger_model::links::target(doc, style.link) {
+                        Some(link) => p.add_hyperlink(crate::docx_format::hyperlink(link, r, style)),
+                        None => p.add_run(r),
+                    };
                 }
             }
             ModelRun::Field { table, row, col } => {

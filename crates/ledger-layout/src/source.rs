@@ -144,7 +144,7 @@ fn key(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) -> Key {
         BlockKind::Contents { contents } => {
             k.fields = ledger_model::contents::entries(doc, *contents).into_iter().map(|e| e.text).collect();
         }
-        BlockKind::PageBreak | BlockKind::Image { .. } | BlockKind::SectionBreak { .. } => {}
+        BlockKind::PageBreak | BlockKind::Image { .. } | BlockKind::SectionBreak { .. } | BlockKind::Shape { .. } => {}
     }
     k
 }

@@ -58,7 +58,7 @@ pub(crate) fn mapped_runs(
                         chars += 1;
                     }
                     if !line.is_empty() {
-                        let (piece, lit) = styled(line, style);
+                        let (piece, lit) = styled(line, style, ledger_model::links::target(doc, style.link));
                         map.push(Piece { at: out.len() + lit, target: Target::Text { start: chars, text: line.to_string() } });
                         out.push_str(&piece);
                         chars += line.chars().count();
@@ -67,7 +67,7 @@ pub(crate) fn mapped_runs(
             }
             Run::Field { table, row, col } => {
                 let value = show::field_text(doc, calc, *table, *row, *col);
-                let (piece, lit) = styled(&value, &TextStyle::default());
+                let (piece, lit) = styled(&value, &TextStyle::default(), None);
                 map.push(Piece { at: out.len() + lit, target: Target::Field { at: chars } });
                 out.push_str(&piece);
                 chars += 1;
@@ -75,7 +75,7 @@ pub(crate) fn mapped_runs(
             // A cross-reference (P9-S4): the target's label or text as a field,
             // or the page the target's block (`<b{id}>`) is on.
             Run::Ref { block, page: false } => {
-                let (piece, lit) = styled(&refs(*block), &TextStyle::default());
+                let (piece, lit) = styled(&refs(*block), &TextStyle::default(), None);
                 map.push(Piece { at: out.len() + lit, target: Target::Field { at: chars } });
                 out.push_str(&piece);
                 chars += 1;
@@ -107,7 +107,7 @@ pub(crate) fn mapped_runs(
 /// One run: `#"text"`, or `#text(weight: "bold")[#"text"]`, underlined with
 /// `#underline[...]`.
 /// Also returns where the string literal starts in the markup.
-fn styled(s: &str, style: &TextStyle) -> (String, usize) {
+fn styled(s: &str, style: &TextStyle, link: Option<&ledger_model::Link>) -> (String, usize) {
     let lit = str_lit(s);
     let mut args = vec![];
     if style.bold {
@@ -145,6 +145,12 @@ fn styled(s: &str, style: &TextStyle) -> (String, usize) {
     }
     if let Some(c) = style.highlight {
         inner = format!("highlight(fill: rgb(\"#{}\"))[#{inner}]", c.hex());
+    }
+    // A hyperlink (P9-S11): its address comes before the text's literal.
+    match link {
+        Some(ledger_model::Link::Heading(b)) => inner = format!("ledger-goto(<b{}>)[#{inner}]", b.0),
+        Some(l) => inner = format!("ledger-link({})[#{inner}]", str_lit(&l.url().unwrap_or_default())),
+        None => {}
     }
     let out = if style.underline { format!("#underline[#{inner}]") } else { format!("#{inner}") };
     // The literal is the last argument, so its last occurrence is the one.

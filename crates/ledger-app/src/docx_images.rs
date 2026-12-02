@@ -65,3 +65,16 @@ pub fn image_paragraph(doc: &Document, spec: &ImageSpec, avail_twips: i32) -> Pa
     }
 }
 
+
+/// A shape (P9-S11) as a picture, at its width share; its text as alternative text.
+pub fn shape_paragraph(spec: &ledger_model::ShapeSpec, avail_twips: i32) -> Paragraph {
+    let p = Paragraph::new().align(crate::docx_export::jc(spec.align));
+    let w = (avail_twips.max(1) as u32) * u32::from(spec.width_pct.clamp(5, 100)) / 100;
+    let w_mm = w as f32 / 56.692_9;
+    let h = (crate::shapes::height_mm(spec) * 56.692_9) as u32;
+    let px = (w as f32 * 200.0 / 1440.0).round() as u32;
+    match crate::docx_export::svg_png(&crate::shapes::svg(spec, w_mm), px.clamp(64, 2400)) {
+        Some(png) => p.add_run(Run::new().add_image(Pic::new(&png).size(w * EMU_PER_TWIP, h * EMU_PER_TWIP))),
+        None => p.add_run(Run::new().add_text(spec.text.clone())),
+    }
+}

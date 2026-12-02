@@ -11,7 +11,7 @@ use ledger_model::{BlockId, CaptionKind, ContentsKind, Document};
 
 use std::collections::HashMap;
 
-fn bookmark(id: BlockId) -> String {
+pub(crate) fn bookmark(id: BlockId) -> String {
     format!("_Ref{}", id.0)
 }
 

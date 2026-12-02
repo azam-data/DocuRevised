@@ -22,7 +22,7 @@ Saving writes a temporary file next to the target, keeps the previous file as `<
 
 - `format_version`: the version of the layout this file was written in.
 - `minimum_reader_version`: the oldest app version that can read it. An app whose own version is lower **refuses** the file ("needs a newer version"); it never opens it read-only.
-- Version 4 (P9-S3, S4): `minimum_reader_version` is 4 only when the document shows a picture or has a `ref` or `note` run, a `contents` block or a `section_break`; a file without pictures stays readable by version 3 apps.
+- Version 4 (P9-S3, S4): `minimum_reader_version` is 4 only when the document shows a picture or has a `ref` or `note` run, a `contents`, `section_break` or `shape` block; a file without pictures stays readable by version 3 apps.
 - `app`: `ledger <version>`, for support only.
 
 | Version | Change | Opening an older file |
@@ -61,6 +61,7 @@ A file with `format_version` above this build's but `minimum_reader_version` not
 | `blocks` | array of block | in document order | 1 |
 | `ids.next` | number | the next unused id | 1 |
 | `styles` | `{paragraph, character}` | named styles; omitted while they are the built-in ones (P9-S1, optional) | 3 |
+| `links` | object: number (as a string) -> `{"web": "https://…"}`, `{"file": "C:\\path"}` or `{"heading": block id}` | hyperlink targets named by text runs; only used ones are written (P9-S11, optional) | 3 |
 
 ### Block
 
@@ -77,8 +78,9 @@ Common: `id` (number). The rest depends on `type`:
 | `page_break` | none | 1 |
 | `section_break` | `page` (a page setup as `page` above, for the pages after it), optional `restart_at` (page number) | 4 (P9-S6) |
 | `contents` | `contents`: `"headings"` (table of contents, headings 1-3), `"tables"` or `"figures"` (lists of captions); the lines and pages are worked out when laid out | 4 (P9-S5) |
+| `shape` | `shape`: `{kind, width_pct, height_mm, fill, outline, text, align}`: `kind` `"rectangle"`, `"rounded"`, `"line"`, `"arrow"` or `"callout"`; `width_pct` 5 to 100 (default 100); `height_mm` of a box (default 20); `fill`, `outline` hex, omitted for none; `text` optional; `align` as for paragraphs (default `"center"`) | 4 (P9-S11) |
 
-`para`: `{runs, align, style, list, caption, placeholder}`. `placeholder` (P9-S9, optional): a template prompt, shown greyed while the paragraph has no text. `format` (P9-S10, optional): `{line_pct, before_pt, after_pt, indent_mm, first_mm, shading, border}`, each optional. A text run's `style` may also hold `font` (`"serif"`, `"sans"`), `half_pt`, `color`, `highlight` (hex), `strike`, `script` (`"super"`, `"sub"`) (P9-S10). `caption` (P9-S4, optional): `"table"` or `"figure"`; the paragraph shows "Table n: " or "Figure n: " before its text, numbered in document order (numbers are not stored). `style` (P9-S1, optional): a paragraph style name such as `"Title"`; omitted for Normal; headings ignore it. `list` (P9-S2, optional): `{kind: "bullet" | "number", level: 0-3, start: "restart" | "continue"}` (`start` omitted for automatic: count on from the item right above, else from 1). Numbers are not stored; they are worked out from the order of the items. `align`: `"left"` (default), `"center"`, `"right"`, `"justify"`. A run has `type`:
+`para`: `{runs, align, style, list, caption, placeholder}`. `placeholder` (P9-S9, optional): a template prompt, shown greyed while the paragraph has no text. `format` (P9-S10, optional): `{line_pct, before_pt, after_pt, indent_mm, first_mm, shading, border}`, each optional. A text run's `style` may also hold `font` (`"serif"`, `"sans"`), `half_pt`, `color`, `highlight` (hex), `strike`, `script` (`"super"`, `"sub"`) (P9-S10), and `link` (P9-S11): a key of `links`. `caption` (P9-S4, optional): `"table"` or `"figure"`; the paragraph shows "Table n: " or "Figure n: " before its text, numbered in document order (numbers are not stored). `style` (P9-S1, optional): a paragraph style name such as `"Title"`; omitted for Normal; headings ignore it. `list` (P9-S2, optional): `{kind: "bullet" | "number", level: 0-3, start: "restart" | "continue"}` (`start` omitted for automatic: count on from the item right above, else from 1). Numbers are not stored; they are worked out from the order of the items. `align`: `"left"` (default), `"center"`, `"right"`, `"justify"`. A run has `type`:
 
 | `type` | Fields |
 | --- | --- |

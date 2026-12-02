@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-02 · P9-S11 Hyperlinks, symbols and shapes
+
+Result: Insert > Link… (Ctrl+K) links text to a web or mail address, a file or a heading in the document (blue and underlined, live in the PDF and in Word, kept through copy and paste between documents), Remove link, Open link. Insert > Symbol…: currency (৳ ₹ € £ …), arrows, maths and other signs, search by name, recent symbols. Insert > Shapes: rectangle, rounded box, line, arrow, callout with fill, outline, text and position, drawn by Typst; Word gets them as pictures; Shape properties edits one.
+
+| Item | Result |
+| --- | --- |
+| Web, file and heading links in Typst, PDF (`/URI`), Word (`w:hyperlink`, anchor to the heading's bookmark), saved and reopened; copy to another document keeps targets (`tests/insert.rs`) | pass |
+| Every offered symbol has a glyph in a bundled font; ৳ prints with its own font | pass |
+| Five shapes compile, export to Word as pictures, round-trip, need a format 4 reader | pass |
+| Link, Symbol and Shape dialogs on the page | pass |
+
+Findings: ৳ is in neither Source Sans 3 nor Typst's fonts: a one-glyph subset of Noto Sans Bengali (OFL) is bundled for Typst, charts and egui; Source Sans 3 is now egui's fallback for the other symbols. Links are numbers into `Document::links` so `TextStyle` stays `Copy`. Recent symbols last for the session only. The page view does not follow a link on click: use Open link. `tab_in_a_list_item_changes_its_level` waited one frame too few under load; fixed.
+
 ## 2026-12-02 · P9-S10 Direct text formatting
 
 Result: Home > Font: Font… dialog (family from the document's font list, size, colour, highlight, strikethrough, super- and subscript), Grow and Shrink font in Word's size steps, Strikethrough, Superscript, Subscript, Highlight, UPPER, lower and Title Case, Clear formatting; Copy format and Paste format (the format painter, as two commands). Layout > Paragraph: Paragraph… dialog (line spacing, space before and after, left and first-line indent, shading, border), line spacing 1.0 to 2.0, indent, border. Stored on runs (`TextStyle`) and `Paragraph::format` on top of the style; Clear formatting returns both to the style in one undo step.

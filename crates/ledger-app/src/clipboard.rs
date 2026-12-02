@@ -101,6 +101,7 @@ pub fn plain_text(doc: &Document, calc: &Calc, frag: &Fragment) -> String {
             Piece::PageBreak | Piece::SectionBreak { .. } => lines.push(String::new()),
             Piece::Image { image, .. } => lines.push(format!("[Picture: {}]", image.alt)),
             Piece::Contents { contents } => lines.push(format!("[{}]", contents.title())),
+            Piece::Shape { shape } => lines.push(shape.text.clone()),
         }
     }
     lines.join("\n")
@@ -129,6 +130,7 @@ fn paragraph_html(doc: &Document, calc: &Calc, p: &Paragraph) -> String {
             Run::Note { .. } => continue,
         };
         let (b, i, u) = (style.bold, style.italic, style.underline);
+        let start = out.len();
         let _ = write!(
             out,
             "{}{}{}{text}{}{}{}",
@@ -139,6 +141,11 @@ fn paragraph_html(doc: &Document, calc: &Calc, p: &Paragraph) -> String {
             if i { "</i>" } else { "" },
             if b { "</b>" } else { "" },
         );
+        // A web or file link (P9-S11) keeps its address.
+        if let Some(url) = ledger_model::links::target(doc, style.link).and_then(|l| l.url()) {
+            out.insert_str(start, &format!("<a href=\"{}\">", escape(&url).replace('"', "&quot;")));
+            out.push_str("</a>");
+        }
     }
     out
 }
@@ -179,6 +186,9 @@ pub fn html(doc: &Document, calc: &Calc, frag: &Fragment) -> String {
             }
             Piece::Contents { contents } => {
                 let _ = writeln!(out, "<p>[{}]</p>", contents.title());
+            }
+            Piece::Shape { shape } => {
+                let _ = writeln!(out, "<p>{}</p>", escape(&shape.text));
             }
         }
     }
