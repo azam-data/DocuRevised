@@ -65,6 +65,8 @@ fn random_command(doc: &mut Document, rng: &mut Rng) -> Command {
                 unit: Some(format!("figures in {}", ["million", "crore"][rng.below(2)])),
                 total_row: rng.below(2) == 0,
                 total_col: rng.below(2) == 0,
+                footing: rng.below(2) == 0,
+                display_unit: None,
             },
         },
         11 => Command::SetMerges { id: table, merges: vec![Merge { row, col, span: rng.below(4) as u32 + 1 }] },

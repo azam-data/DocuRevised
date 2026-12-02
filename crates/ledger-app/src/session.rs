@@ -19,6 +19,7 @@ mod captions;
 mod notes;
 mod page_layout;
 mod roll;
+mod checks;
 pub use page_layout::PageChange;
 pub use roll::{Change, Issue, PREVIOUS, RollOptions, next_report_date, rolled};
 mod styles;

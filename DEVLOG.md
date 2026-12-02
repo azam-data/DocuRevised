@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-02 · P9-S8 Finance checks and display units
+
+Result: a cell marked "Check cell (must be zero)" shows green at zero and red otherwise, on screen and on the page. Table style gets a footing check: the totals row must equal the sum of the rounded numbers shown above it. Every export (PDF, Excel, Word, text) first lists failing checks, totals that do not foot, error values and blank roll-forward inputs, with Go to and Export anyway. Display unit per table (Table style) and per document (Layout > Units): absolute, thousand, million, lakh, crore; only shown numbers change, and a table with no caption of its own gets "figures in million" and the like.
+
+| Item | Result |
+| --- | --- |
+| Check cell green at zero, red when typed over, warning text, undo; PDF compiles with the green flag (`tests/checks.rs`) | pass |
+| Footing: 1.004 + 2.004 shows 1.00, 2.00, total 3.01, flagged and listed; off when the option is off | pass |
+| Units: million and lakh scale numbers and formula results, not percentages or headers; cells keep values; caption follows; table unit beats document unit | pass |
+| Marks, footing and document unit survive save and open; export shows warnings first (`tests/ribbon.rs`) | pass |
+
+Findings: the document unit lives in `Calc` (`doc_unit`), so `show::shown` needs no document; a change bumps every table's revision so cached page files rebuild. Fields in sentences show the cell as scaled. The Excel export keeps full values and formats (no unit scaling there yet).
+
 ## 2026-12-02 · P9-S7 Roll forward to next month
 
 Result: File > New period from this file makes the next month's document: the report date moves a month on (a month end stays a month end), cells marked "Clear on roll forward" (Table Design tab, blue corner in the grid) are emptied but keep their format and mark, formulas, text, styles and charts stay; optionally each column with marked cells gets a "Previous" column of last month's values. TODAY() and NOW() give the report date, so a re-exported PDF never changes by itself. A checklist follows (blank inputs, error cells, Go to); Review > Compare with last month lists changed values and paragraphs, matched by id.

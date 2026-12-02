@@ -63,7 +63,7 @@ impl Layout {
         for w in &widths {
             x.push(x.last().unwrap() + w);
         }
-        let caption_h = if t.style.unit.is_some() { size * 1.5 } else { 0.0 };
+        let caption_h = if t.style.caption_in(session.calc().doc_unit()).is_some() { size * 1.5 } else { 0.0 };
         Self { origin: Pos2::ZERO, x, rows: t.rows.len(), row_h: size * 1.7, caption_h, size, pad, spans }
     }
 
@@ -171,7 +171,7 @@ impl Layout {
                 clip.text(pos, anchor, text, font, color);
             }
         }
-        if let Some(unit) = &t.style.unit {
+        if let Some(unit) = t.style.caption_in(session.calc().doc_unit()) {
             let pos = Pos2::new(self.origin.x + self.x[ncols], self.origin.y + self.caption_h * 0.45);
             painter.text(pos, Align2::RIGHT_CENTER, unit, FontId::proportional(self.size * 0.9), FAINT);
         }
@@ -267,6 +267,7 @@ fn natural_widths(ui: &Ui, t: &Table, session: &Session, spans: &[(usize, usize,
 
 /// A cell's shown text, alignment and colour (see `ledger_calc::show::cell_align`).
 /// With Show formulas on, formulas show as typed, on the left.
+const OK_INK: Color32 = Color32::from_rgb(20, 130, 60);
 const ROLL_MARK: Color32 = Color32::from_rgb(60, 120, 220);
 
 pub(crate) fn cell_look(
@@ -282,6 +283,11 @@ pub(crate) fn cell_look(
     let text = session.cell_text(t, row, col, input);
     let as_text = session.show_formulas && matches!(input, CellInput::Formula(_));
     let align = if as_text && !merged { HAlign::Left } else { show::cell_align(calc, t, r, c, input, merged) };
-    let error = !as_text && show::is_error(calc, t.id, row, col);
-    (text, align, if error { ERROR_INK } else { INK })
+    let ink = match show::flag(calc, t, row, col) {
+        _ if as_text => INK,
+        show::Flag::Red => ERROR_INK,
+        show::Flag::Green => OK_INK,
+        show::Flag::None => INK,
+    };
+    (text, align, ink)
 }

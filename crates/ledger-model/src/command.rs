@@ -39,6 +39,8 @@ pub enum Command {
     SetPage { page: PageSetup },
     /// The report date (P9-S6), `YYYY-MM-DD`.
     SetReportDate { date: Option<String> },
+    /// The document's display unit (P9-S8).
+    SetDisplayUnit { unit: Option<crate::DisplayUnit> },
     /// Put (`Some`) or remove (`None`) a picture file (P9-S3). Image blocks
     /// are inserted and removed separately.
     PutMedia { name: String, media: Option<Media> },
@@ -95,6 +97,7 @@ impl Command {
             SetTitle { title } => SetTitle { title: std::mem::replace(&mut doc.meta.title, title) },
             SetPage { page } => SetPage { page: std::mem::replace(&mut doc.page, page) },
             SetReportDate { date } => SetReportDate { date: std::mem::replace(&mut doc.meta.report_date, date) },
+            SetDisplayUnit { unit } => SetDisplayUnit { unit: std::mem::replace(&mut doc.meta.display_unit, unit) },
             PutMedia { name, media } => {
                 let old = match media {
                     Some(m) => doc.media.insert(name.clone(), m),

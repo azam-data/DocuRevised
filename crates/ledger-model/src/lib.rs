@@ -19,6 +19,7 @@ mod range;
 pub mod restructure;
 mod styles;
 mod table;
+mod units;
 
 pub use captions::CaptionKind;
 pub use contents::ContentsKind;
@@ -36,6 +37,7 @@ pub use range::{DocPos, DocRange, StyleProp, align_range, block_len, clamp, dele
 pub use styles::{
     CharStyle, CharStyleName, FontFamily, NORMAL, PARA_STYLES, ParaStyle, Rgb, StyleSheet, heading_level, style_slug,
 };
+pub use units::DisplayUnit;
 pub use table::{Borders, Cell, CellInput, Column, HAlign, Merge, Shading, Table, TableKind, TableStyle};
 
 pub mod sample;

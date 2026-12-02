@@ -39,11 +39,19 @@ pub struct Cell {
     /// An input that roll forward to the next period clears (P9-S7).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub roll_clear: bool,
+    /// A check cell (P9-S8): its value must be zero; shown green or red.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub check: bool,
 }
 
 impl Cell {
     pub fn new(input: CellInput) -> Self {
-        Self { input, format: None, roll_clear: false }
+        Self { input, format: None, roll_clear: false, check: false }
+    }
+
+    /// Nothing typed, no own format and no marks: the same as no cell.
+    pub fn is_empty(&self) -> bool {
+        self.input == CellInput::Blank && self.format.is_none() && !self.roll_clear && !self.check
     }
 }
 
@@ -123,12 +131,30 @@ pub struct TableStyle {
     /// The last column is a totals column: shaded, bold, heavy line on its left.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub total_col: bool,
+    /// Footing check (P9-S8): the totals row must equal the sum of the
+    /// numbers shown above it, after rounding.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub footing: bool,
+    /// Shown numbers divided by a thousand, million, lakh or crore (P9-S8).
+    /// `None` uses the document's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_unit: Option<crate::DisplayUnit>,
 }
 
 impl TableStyle {
     /// Is the cell at (`r`, `c`) in a totals row or column?
     pub fn is_total(&self, nrows: usize, ncols: usize, r: usize, c: usize) -> bool {
         (self.total_row && nrows > 1 && r + 1 == nrows) || (self.total_col && ncols > 1 && c + 1 == ncols)
+    }
+
+    /// The display unit in force: the table's, else the document's.
+    pub fn unit_in(&self, doc_unit: Option<crate::DisplayUnit>) -> crate::DisplayUnit {
+        self.display_unit.or(doc_unit).unwrap_or_default()
+    }
+
+    /// The unit caption shown: the table's own text, else the display unit's.
+    pub fn caption_in(&self, doc_unit: Option<crate::DisplayUnit>) -> Option<String> {
+        self.unit.clone().or_else(|| self.unit_in(doc_unit).caption().map(String::from))
     }
 
     pub const MIN_FONT_PT: f32 = 7.0;

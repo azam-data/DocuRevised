@@ -101,8 +101,8 @@ impl Session {
                 let old = self.doc.tables[&table].cell(rid, cid).cloned();
                 let format = old.as_ref().and_then(|c| c.format.clone());
                 let cell = match input_for(&self.doc, table, kind, text) {
-                    Some(input) => Some(Cell { input, format, roll_clear: false }),
-                    None => format.map(|f| Cell { input: CellInput::Blank, format: Some(f), roll_clear: false }),
+                    Some(input) => Some(Cell { input, format, roll_clear: false, check: false }),
+                    None => format.map(|f| Cell { input: CellInput::Blank, format: Some(f), roll_clear: false, check: false }),
                 };
                 if cell != old {
                     cmds.push(Command::SetCell { table, row: rid, col: cid, cell });

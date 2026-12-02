@@ -16,16 +16,18 @@ pub struct RollDraft {
 pub struct ListDraft {
     pub compare: bool,
     pub lines: Vec<(Option<BlockId>, String)>,
+    /// Export warnings (P9-S8): the export to run if the user goes ahead.
+    pub export: Option<crate::app::Action>,
 }
 
 impl ListDraft {
     pub fn issues(issues: Vec<Issue>) -> Self {
-        Self { compare: false, lines: issues.into_iter().map(|i| (i.block, i.text)).collect() }
+        Self { compare: false, lines: issues.into_iter().map(|i| (i.block, i.text)).collect(), export: None }
     }
 
     pub fn changes(changes: Vec<Change>) -> Self {
         let line = |c: Change| (c.block, format!("{}: {} \u{2192} {}", c.place, shown(&c.before), shown(&c.after)));
-        Self { compare: true, lines: changes.into_iter().map(line).collect() }
+        Self { compare: true, lines: changes.into_iter().map(line).collect(), export: None }
     }
 }
 

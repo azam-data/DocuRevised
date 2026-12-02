@@ -57,7 +57,7 @@ pub fn next_report_date(doc: &Document) -> String {
 }
 
 /// "B4": a cell's A1 name.
-fn a1(r: usize, c: usize) -> String {
+pub(super) fn a1(r: usize, c: usize) -> String {
     let mut name = String::new();
     let mut n = c + 1;
     while n > 0 {
@@ -117,7 +117,7 @@ pub fn rolled(doc: &Document, calc: &Calc, opts: &RollOptions) -> Document {
                 };
                 let format = t.cell(row, col).and_then(|c| c.format.clone());
                 if input != CellInput::Blank || format.is_some() {
-                    t.cells.insert((row, new_col), Cell { input, format, roll_clear: false });
+                    t.cells.insert((row, new_col), Cell { input, format, roll_clear: false, check: false });
                 }
             }
         }
@@ -139,8 +139,7 @@ impl Session {
             for &col in cols {
                 let old = t.cell(row, col).cloned().unwrap_or_else(|| Cell::new(CellInput::Blank));
                 let cell = Cell { roll_clear: !all, ..old };
-                let keep = cell.roll_clear || cell.input != CellInput::Blank || cell.format.is_some();
-                cmds.push(Command::SetCell { table, row, col, cell: keep.then_some(cell) });
+                cmds.push(Command::SetCell { table, row, col, cell: (!cell.is_empty()).then_some(cell) });
             }
         }
         !cmds.is_empty() && self.apply(Command::Batch(cmds)).is_ok()
