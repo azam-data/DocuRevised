@@ -6,7 +6,9 @@ use crate::app::{ALIGNMENTS, Action, BLOCK_TYPES, LedgerApp};
 use crate::chart_dialog::ChartAction;
 use crate::chart_edit::Side;
 use crate::session::Caret;
+use ledger_model::direct::Case;
 use ledger_model::{BlockKind, ContentsKind, DisplayUnit};
+use crate::format_ui::Direct as D;
 
 /// Ribbon tabs, in display order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -201,6 +203,27 @@ pub fn all() -> Vec<Cmd> {
         cmd(More(M::NewFromTemplate), "New from template…", "Tpl", File, "Document"),
         cmd(More(M::SaveTemplate), "Save as template…", "Tpl", File, "Save"),
         cmd(More(M::FindReplace), "Find and replace…", "Fnd", Home, "Editing"),
+        cmd(More(M::FontDialog), "Font…", "Aa", Home, "Font"),
+        cmd(More(M::Direct(D::Grow)), "Grow font", "A+", Home, "Font"),
+        cmd(More(M::Direct(D::Shrink)), "Shrink font", "A-", Home, "Font"),
+        cmd(More(M::Direct(D::Strike)), "Strikethrough", "S", Home, "Font"),
+        cmd(More(M::Direct(D::Superscript)), "Superscript", "x^2", Home, "Font"),
+        cmd(More(M::Direct(D::Subscript)), "Subscript", "x_2", Home, "Font"),
+        cmd(More(M::Direct(D::Highlight)), "Highlight", "Hl", Home, "Font"),
+        cmd(More(M::Direct(D::Case(Case::Upper))), "UPPER CASE", "AB", Home, "Font"),
+        cmd(More(M::Direct(D::Case(Case::Lower))), "lower case", "ab", Home, "Font"),
+        cmd(More(M::Direct(D::Case(Case::Title))), "Title Case", "Ab", Home, "Font"),
+        cmd(More(M::Direct(D::Clear)), "Clear formatting", "Clr", Home, "Font"),
+        cmd(More(M::Direct(D::CopyFormat)), "Copy format", "Cp", Home, "Clipboard"),
+        cmd(More(M::Direct(D::PasteFormat)), "Paste format", "Pf", Home, "Clipboard"),
+        cmd(More(M::ParaDialog), "Paragraph…", "¶…", Home, "Paragraph"),
+        cmd(More(M::Direct(D::Spacing(100))), "Line spacing 1.0", "1.0", Layout, "Paragraph"),
+        cmd(More(M::Direct(D::Spacing(115))), "Line spacing 1.15", "1.15", Layout, "Paragraph"),
+        cmd(More(M::Direct(D::Spacing(150))), "Line spacing 1.5", "1.5", Layout, "Paragraph"),
+        cmd(More(M::Direct(D::Spacing(200))), "Line spacing 2.0", "2.0", Layout, "Paragraph"),
+        cmd(More(M::Direct(D::IndentMore)), "Increase indent", ">|", Layout, "Paragraph"),
+        cmd(More(M::Direct(D::IndentLess)), "Decrease indent", "|<", Layout, "Paragraph"),
+        cmd(More(M::Direct(D::Border)), "Paragraph border", "[ ]", Layout, "Paragraph"),
         cmd(Quit, "Quit", "X", File, "Exit"),
         cmd(Undo, "Undo", "<-", Home, "Undo"),
         cmd(Redo, "Redo", "->", Home, "Undo"),
@@ -231,9 +254,9 @@ pub fn all() -> Vec<Cmd> {
         cmd(More(M::ContinueNumbering), "Continue numbering", "n+", Home, "Lists"),
     ]);
     v.extend([
-        cmd(MoveBlockUp, "Move block up", "Up", Home, "Blocks"),
-        cmd(MoveBlockDown, "Move block down", "Dn", Home, "Blocks"),
-        cmd(DeleteBlock, "Delete block", "Del", Home, "Blocks"),
+        cmd(MoveBlockUp, "Move block up", "Up", Layout, "Blocks"),
+        cmd(MoveBlockDown, "Move block down", "Dn", Layout, "Blocks"),
+        cmd(DeleteBlock, "Delete block", "Del", Layout, "Blocks"),
         cmd(ParagraphBelow, "Paragraph below", "¶", Insert, "Blocks"),
         cmd(PageBreak, "Page break", "Br", Insert, "Blocks"),
         cmd(InsertTable, "Table…", "Tb", Insert, "Table"),
@@ -334,6 +357,9 @@ pub fn key_tips(cmds: &[Cmd]) -> Vec<(char, Action)> {
             .filter(|ch| ch.is_ascii_alphabetic())
             .map(|ch| ch.to_ascii_uppercase())
             .chain('1'..='9')
+            // Busy tabs (Home, P9-S10) run past letters and digits: punctuation keys next.
+            .chain(['0', '-', '=', '[', ']', ';', ',', '.', '/'])
+            .chain('A'..='Z')
             .find(|ch| !used.contains(ch));
         if let Some(ch) = pick {
             used.push(ch);
@@ -382,7 +408,7 @@ mod tests {
             let mut keys: Vec<char> = tips.iter().map(|(k, _)| *k).collect();
             keys.sort();
             keys.dedup();
-            assert_eq!(keys.len(), cmds.len(), "{t:?}");
+            assert_eq!(keys.len(), cmds.len(), "{t:?} has {} commands", cmds.len());
         }
     }
 
@@ -401,5 +427,15 @@ mod tests {
         assert!(!s.enabled(Action::Bold));
         assert!(!s.enabled(Action::Table(crate::grid::TableAction::DeleteRows)));
         assert!(s.enabled(Action::Open));
+    }
+}
+
+#[cfg(test)]
+mod key_tip_keys {
+    #[test]
+    fn every_key_tip_is_a_key() {
+        for ch in ['0', '-', '=', '[', ']', ';', ',', '.', '/'] {
+            assert!(eframe::egui::Key::from_name(&ch.to_string()).is_some(), "{ch}");
+        }
     }
 }

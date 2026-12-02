@@ -90,7 +90,7 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
                 if let (Some(k), Some(l)) = (para.caption, labels.get(&block.id)) {
                     p = crate::docx_captions::caption_head(p, block.id, k, l);
                 }
-                let mut p = add_runs(p, doc, calc, &labels, &para.runs);
+                let mut p = crate::docx_format::para(add_runs(p, doc, calc, &labels, &para.runs), &para.format);
                 if let Some(item) = para.list {
                     p = crate::docx_lists::list_paragraph(p, item, markers.get(&block.id));
                 }
@@ -197,6 +197,7 @@ fn add_runs(
                     if style.underline {
                         r = r.underline("single");
                     }
+                    r = crate::docx_format::run(r, style);
                     p = p.add_run(r);
                 }
             }

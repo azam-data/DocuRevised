@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-12-02 · P9-S10 Direct text formatting
+
+Result: Home > Font: Font… dialog (family from the document's font list, size, colour, highlight, strikethrough, super- and subscript), Grow and Shrink font in Word's size steps, Strikethrough, Superscript, Subscript, Highlight, UPPER, lower and Title Case, Clear formatting; Copy format and Paste format (the format painter, as two commands). Layout > Paragraph: Paragraph… dialog (line spacing, space before and after, left and first-line indent, shading, border), line spacing 1.0 to 2.0, indent, border. Stored on runs (`TextStyle`) and `Paragraph::format` on top of the style; Clear formatting returns both to the style in one undo step.
+
+| Item | Result |
+| --- | --- |
+| Typst output for every property, PDF compiles; Word gets font, size, colour, strike, superscript, line and space (`tests/direct.rs`) | pass |
+| Clear formatting over two paragraphs is one undo step; change case keeps the length | pass |
+| Grow twice and the format painter on the page (`tests/direct.rs`) | pass |
+
+Findings: `#set` rules in markup need a `;` before the next `#`. Word gets no paragraph shading or border yet (docx-rs has none for paragraphs); highlight goes to Word as run shading (any colour). The classic block column does not show the new looks. KeyTips now also use punctuation keys and spare letters; the Blocks group moved to Layout so Home fits.
+
 ## 2026-12-02 · P9-S9 Templates and find/replace
 
 Result: File > New from template offers the built-in "Monthly board memo" (memo header block To/From/Date/Subject, purpose, a live position table with a check row and inputs to clear on roll forward, a sentence quoting the total, recommendation; made-up figures) or a `.ldgt` file; File > Save as template writes one (same format as `.ldg`). Template paragraphs carry a prompt, shown greyed while empty and listed before an export. Home > Find and replace searches paragraph, heading, caption and footnote text and typed text cells, never values, numbers or formulas; Replace all is one undo step.

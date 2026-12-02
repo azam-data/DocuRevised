@@ -7,6 +7,7 @@
 pub mod captions;
 pub mod contents;
 pub mod dates;
+pub mod direct;
 mod chart;
 mod command;
 mod document;
@@ -27,7 +28,7 @@ pub use chart::{ChartKind, ChartRange, ChartSpec, LegendPos, LimitLine};
 pub use command::{Command, CommandError, History, valid_name as valid_table_name};
 pub use document::{
     Alignment, Block, BlockKind, ColumnItem, Document, HeaderFooter, Margins, Meta, PageNumbers, PageSetup, Paper, Paragraph,
-    Run, TextStyle,
+    ParaFormat, Run, Script, TextStyle,
 };
 pub use fragment::{Fragment, Piece, SidePiece, copy_range, paste};
 pub use media::{ImageFormat, ImageSpec, Media, media_name};

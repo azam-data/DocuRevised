@@ -21,6 +21,7 @@ mod page_layout;
 mod roll;
 mod checks;
 mod find;
+mod direct;
 pub use page_layout::PageChange;
 pub use find::FindHit;
 pub use roll::{Change, Issue, PREVIOUS, RollOptions, next_report_date, rolled};
@@ -89,6 +90,8 @@ pub struct Session {
     calc: Calc,
     /// View > Show formulas: formula cells show their text instead of their value.
     pub show_formulas: bool,
+    /// The format painter's copied look (P9-S10).
+    pub painter: Option<(ledger_model::TextStyle, ledger_model::ParaFormat)>,
 }
 
 /// Where the caret goes after an edit.
@@ -133,6 +136,8 @@ pub struct TextBlock {
     pub caption: Option<ledger_model::CaptionKind>,
     /// A template's prompt (P9-S9), kept through edits.
     pub placeholder: Option<String>,
+    /// Direct paragraph formatting (P9-S10).
+    pub format: ledger_model::ParaFormat,
 }
 
 impl TextBlock {
@@ -142,14 +147,14 @@ impl TextBlock {
             BlockKind::Heading { level, para } => (para, BlockType::Heading(*level)),
             _ => return None,
         };
-        Some(Self { text: StyledText::from_runs(&para.runs), align: para.align, kind, style: para.style.clone(), list: para.list, caption: para.caption, placeholder: para.placeholder.clone() })
+        Some(Self { text: StyledText::from_runs(&para.runs), align: para.align, kind, style: para.style.clone(), list: para.list, caption: para.caption, placeholder: para.placeholder.clone(), format: para.format })
     }
 
     pub fn to_kind(&self) -> BlockKind {
         let para_only = matches!(self.kind, BlockType::Paragraph);
         let (list, caption) = if para_only { (self.list, self.caption) } else { (None, None) };
         let placeholder = self.placeholder.clone();
-        let para = Paragraph { runs: self.text.to_runs(), align: self.align, style: self.style.clone(), list, caption, placeholder };
+        let para = Paragraph { runs: self.text.to_runs(), align: self.align, style: self.style.clone(), list, caption, placeholder, format: self.format };
         match self.kind {
             BlockType::Paragraph => BlockKind::Paragraph { para },
             BlockType::Heading(level) => BlockKind::Heading { level, para },
@@ -172,7 +177,7 @@ impl TextBlock {
         };
         // The next item of a list keeps its kind and level, counting on.
         let list = self.list.map(|l| ledger_model::ListItem { start: ledger_model::ListStart::Auto, ..l });
-        Self { text, align: self.align, kind, style, list, caption: None, placeholder: None }
+        Self { text, align: self.align, kind, style, list, caption: None, placeholder: None, format: self.format }
     }
 }
 
@@ -187,6 +192,7 @@ impl Session {
     pub fn with_document(doc: Document) -> Self {
         Self {
             calc: Calc::new(&doc),
+            painter: None,
             saved: doc.clone(),
             doc,
             history: History::default(),

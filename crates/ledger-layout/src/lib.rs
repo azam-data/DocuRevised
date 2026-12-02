@@ -187,8 +187,8 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) 
                 Alignment::Justify => format!("par(justify: true)[{cap}\0]"),
                 _ => format!("par[{cap}\0]"),
             };
-            let par = par.as_str();
-            let mut s = text_block(aligned(para.align, par), &para.runs, &mut map);
+            let par = para_format(&para.format, &aligned(para.align, &par));
+            let mut s = text_block(par, &para.runs, &mut map);
             // A list item: its marker in a hanging column, indented by level (P9-S2).
             if let (Some(item), Some(marker)) = (para.list, ctx.of(block.id)) {
                 let pre = format!("#ledger-li({}, {}, [", item.level.min(ledger_model::lists::MAX_LEVEL), str_lit(&marker));
@@ -277,6 +277,44 @@ pub fn media_path(name: &str) -> String {
 }
 
 /// `#expr`, wrapped in `align` when centred or right-aligned.
+/// Direct paragraph formatting (P9-S10) around a paragraph's markup: line
+/// spacing and first-line indent as `par` rules, space, indent, shading and
+/// border as a block.
+fn para_format(f: &ledger_model::ParaFormat, markup: &str) -> String {
+    if f.is_default() {
+        return markup.to_string();
+    }
+    let mut rules = String::new();
+    if let Some(pct) = f.line_pct {
+        // Typst's single spacing is a 0.65em gap between lines of about 1em.
+        rules.push_str(&format!("#set par(leading: {}em);", num(0.65 + (f32::from(pct) / 100.0 - 1.0) * 1.15)));
+    }
+    if let Some(m) = f.first_mm {
+        rules.push_str(&format!("#set par(first-line-indent: (amount: {}mm, all: true));", m));
+    }
+    let mut args = vec!["width: 100%".to_string()];
+    if let Some(b) = f.before_pt {
+        args.push(format!("above: {b}pt"));
+    }
+    if let Some(a) = f.after_pt {
+        args.push(format!("below: {a}pt"));
+    }
+    if let Some(c) = f.shading {
+        args.push(format!("fill: rgb(\"#{}\")", c.hex()));
+    }
+    if f.border {
+        args.push("stroke: 0.5pt + luma(90)".into());
+    }
+    if f.shading.is_some() || f.border {
+        args.push("inset: 4pt".into());
+    }
+    let body = match f.indent_mm {
+        Some(m) => format!("#pad(left: {m}mm)[{rules}{markup}]"),
+        None => format!("{rules}{markup}"),
+    };
+    format!("#block({})[{body}]", args.join(", "))
+}
+
 fn aligned(align: Alignment, expr: &str) -> String {
     match align {
         Alignment::Center => format!("#align(center, {expr})"),

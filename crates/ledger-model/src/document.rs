@@ -205,6 +205,65 @@ pub struct TextStyle {
     /// A named character style (P9-S1); its look comes from the style sheet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub char_style: Option<CharStyleName>,
+    /// Direct formatting on top of the style (P9-S10). `None` and false keep
+    /// what the paragraph style says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font: Option<crate::FontFamily>,
+    /// Size in half points (Word's unit): 21 is 10.5 pt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub half_pt: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<crate::Rgb>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub highlight: Option<crate::Rgb>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub strike: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub script: Option<Script>,
+}
+
+/// Superscript or subscript (P9-S10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Script {
+    Super,
+    Sub,
+}
+
+impl TextStyle {
+    /// Only the bold, italic, underline and character style: what Clear
+    /// formatting keeps is none of it, so this is for comparisons.
+    pub fn is_direct(&self) -> bool {
+        self.font.is_some() || self.half_pt.is_some() || self.color.is_some() || self.highlight.is_some() || self.strike || self.script.is_some()
+    }
+}
+
+/// Direct paragraph formatting on top of the paragraph style (P9-S10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ParaFormat {
+    /// Line spacing in percent of single (115, 150, 200).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_pct: Option<u16>,
+    /// Space before and after, in points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_pt: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_pt: Option<u16>,
+    /// Left indent and first-line indent, in millimetres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub indent_mm: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_mm: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shading: Option<crate::Rgb>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub border: bool,
+}
+
+impl ParaFormat {
+    pub fn is_default(&self) -> bool {
+        *self == ParaFormat::default()
+    }
 }
 
 fn is_false(b: &bool) -> bool {
@@ -251,6 +310,9 @@ pub struct Paragraph {
     /// A template's prompt (P9-S9), shown greyed while the paragraph is empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<String>,
+    /// Direct paragraph formatting (P9-S10).
+    #[serde(default, skip_serializing_if = "ParaFormat::is_default")]
+    pub format: ParaFormat,
 }
 
 impl Paragraph {
