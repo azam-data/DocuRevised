@@ -43,6 +43,9 @@ pub(crate) enum Dialog {
     Link(crate::insert_ui::LinkDraft),
     Symbol(crate::insert_ui::SymbolDraft),
     Shape(crate::insert_ui::ShapeDraft),
+    /// Table Design > Borders…, Fill colour… (P9-S12), shown by `cells_ui`.
+    Borders(crate::cells_ui::BordersDraft),
+    Fill(crate::cells_ui::FillDraft),
 }
 
 impl Dialog {
@@ -80,6 +83,12 @@ impl LedgerApp {
             Dialog::Link(_) | Dialog::Symbol(_) | Dialog::Shape(_) => {
                 if let Some(d) = self.dialog.take() {
                     self.dialog = self.insert_dialog(ctx, d);
+                }
+                return;
+            }
+            Dialog::Borders(_) | Dialog::Fill(_) => {
+                if let Some(d) = self.dialog.take() {
+                    self.dialog = self.cells_dialog(ctx, d);
                 }
                 return;
             }

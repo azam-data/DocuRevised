@@ -49,7 +49,7 @@ fn set(doc: &mut Document, t: TableId, a1: &str, text: &str, format: Option<&str
     } else {
         text.parse().map(CellInput::Number).unwrap_or_else(|_| CellInput::Text(text.into()))
     };
-    let cell = Some(Cell { input, format: format.map(String::from), roll_clear: false, check: false });
+    let cell = Some(Cell { format: format.map(String::from), ..Cell::new(input) });
     Command::SetCell { table: t, row, col, cell }.apply(doc).unwrap();
 }
 

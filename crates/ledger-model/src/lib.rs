@@ -43,7 +43,7 @@ pub use styles::{
     CharStyle, CharStyleName, FontFamily, NORMAL, PARA_STYLES, ParaStyle, Rgb, StyleSheet, heading_level, style_slug,
 };
 pub use units::DisplayUnit;
-pub use table::{Borders, Cell, CellInput, Column, HAlign, Merge, Shading, Table, TableKind, TableStyle};
+pub use table::{Borders, Cell, CellBorders, CellInput, Edge, LineStyle, Column, HAlign, Merge, Shading, Table, TableKind, TableStyle};
 
 pub mod sample;
 pub mod templates;

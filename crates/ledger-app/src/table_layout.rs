@@ -5,7 +5,7 @@
 
 use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2};
 use ledger_calc::show;
-use ledger_model::{Borders, CellInput, ColId, HAlign, RowId, Shading, Table};
+use ledger_model::{Borders, CellInput, ColId, HAlign, LineStyle, RowId, Shading, Table};
 
 use crate::col_width::{column_widths, drag, fit_scale};
 use crate::doc_view::{FAINT, INK};
@@ -139,6 +139,7 @@ impl Layout {
         }
         self.paint_lines(painter, t);
         self.paint_totals(painter, t);
+        self.paint_cell_looks(painter, t);
         for (r, &row) in t.rows.iter().enumerate() {
             for (c, col) in t.columns.iter().enumerate() {
                 if self.anchor(r, c) != (r, c) || editing == Some((row, col.id)) {
@@ -174,6 +175,41 @@ impl Layout {
         if let Some(unit) = t.style.caption_in(session.calc().doc_unit()) {
             let pos = Pos2::new(self.origin.x + self.x[ncols], self.origin.y + self.caption_h * 0.45);
             painter.text(pos, Align2::RIGHT_CENTER, unit, FontId::proportional(self.size * 0.9), FAINT);
+        }
+    }
+
+    /// Each cell's own fill and edge lines (P9-S12), over the table's.
+    fn paint_cell_looks(&self, painter: &Painter, t: &Table) {
+        for (r, &row) in t.rows.iter().enumerate() {
+            for (c, col) in t.columns.iter().enumerate() {
+                let Some(cell) = t.cell(row, col.id).filter(|_| self.anchor(r, c) == (r, c)) else { continue };
+                let rect = self.shown_rect(r, c);
+                if let Some(f) = cell.fill {
+                    painter.rect_filled(rect, 0.0, Color32::from_rgb(f.0, f.1, f.2));
+                }
+                let b = &cell.borders;
+                let sides = [
+                    (b.top, rect.left_top(), rect.right_top(), Vec2::new(0.0, 2.5)),
+                    (b.bottom, rect.left_bottom(), rect.right_bottom(), Vec2::new(0.0, -2.5)),
+                    (b.left, rect.left_top(), rect.left_bottom(), Vec2::new(2.5, 0.0)),
+                    (b.right, rect.right_top(), rect.right_bottom(), Vec2::new(-2.5, 0.0)),
+                ];
+                for (edge, a, z, inward) in sides {
+                    let Some(e) = edge else { continue };
+                    let stroke = Stroke::new((e.points() * self.size / 7.5).max(1.0), Color32::from_rgb(e.color.0, e.color.1, e.color.2));
+                    match e.style {
+                        LineStyle::Dashed => painter.extend(eframe::egui::Shape::dashed_line(&[a, z], stroke, 4.0, 3.0)),
+                        LineStyle::Dotted => painter.extend(eframe::egui::Shape::dotted_line(&[a, z], stroke.color, 3.0, stroke.width / 2.0 + 0.3)),
+                        LineStyle::Double => {
+                            painter.line_segment([a, z], stroke);
+                            painter.line_segment([a + inward, z + inward], stroke);
+                        }
+                        LineStyle::Solid => {
+                            painter.line_segment([a, z], stroke);
+                        }
+                    }
+                }
+            }
         }
     }
 

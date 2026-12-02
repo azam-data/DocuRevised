@@ -42,16 +42,90 @@ pub struct Cell {
     /// A check cell (P9-S8): its value must be zero; shown green or red.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub check: bool,
+    /// Fill colour (P9-S12), over the table's shading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<crate::Rgb>,
+    /// Lines on the cell's edges (P9-S12), over the table's borders.
+    #[serde(default, skip_serializing_if = "CellBorders::is_empty")]
+    pub borders: CellBorders,
 }
 
 impl Cell {
     pub fn new(input: CellInput) -> Self {
-        Self { input, format: None, roll_clear: false, check: false }
+        Self { input, format: None, roll_clear: false, check: false, fill: None, borders: CellBorders::default() }
     }
 
-    /// Nothing typed, no own format and no marks: the same as no cell.
+    /// Nothing typed, no own format, look or marks: the same as no cell.
     pub fn is_empty(&self) -> bool {
-        self.input == CellInput::Blank && self.format.is_none() && !self.roll_clear && !self.check
+        self.input == CellInput::Blank
+            && self.format.is_none()
+            && !self.roll_clear
+            && !self.check
+            && self.fill.is_none()
+            && self.borders.is_empty()
+    }
+}
+
+/// How a cell edge is drawn (P9-S12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineStyle {
+    #[default]
+    Solid,
+    Dashed,
+    Dotted,
+    /// Two thin lines, as under a total.
+    Double,
+}
+
+impl LineStyle {
+    pub const ALL: [LineStyle; 4] = [LineStyle::Solid, LineStyle::Dashed, LineStyle::Dotted, LineStyle::Double];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            LineStyle::Solid => "Solid",
+            LineStyle::Dashed => "Dashed",
+            LineStyle::Dotted => "Dotted",
+            LineStyle::Double => "Double",
+        }
+    }
+}
+
+/// One edge line: style, width in eighths of a point (Word's unit: 4 is
+/// half a point) and colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Edge {
+    #[serde(default)]
+    pub style: LineStyle,
+    pub eighths: u8,
+    pub color: crate::Rgb,
+}
+
+impl Edge {
+    /// A thin black line.
+    pub const THIN: Edge = Edge { style: LineStyle::Solid, eighths: 4, color: crate::Rgb(0, 0, 0) };
+
+    pub fn points(self) -> f32 {
+        f32::from(self.eighths) / 8.0
+    }
+}
+
+/// A cell's own edge lines; `None` leaves the table's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct CellBorders {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top: Option<Edge>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bottom: Option<Edge>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<Edge>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub right: Option<Edge>,
+}
+
+impl CellBorders {
+    pub fn is_empty(&self) -> bool {
+        *self == CellBorders::default()
     }
 }
 

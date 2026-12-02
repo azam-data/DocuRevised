@@ -93,6 +93,9 @@ pub struct Session {
     pub show_formulas: bool,
     /// The format painter's copied look (P9-S10).
     pub painter: Option<(ledger_model::TextStyle, ledger_model::ParaFormat)>,
+    /// The cell format painter's copied look, and the line the border buttons draw (P9-S12).
+    pub cell_painter: Option<crate::cell_format::CellLook>,
+    pub pen: ledger_model::Edge,
 }
 
 /// Where the caret goes after an edit.
@@ -194,6 +197,8 @@ impl Session {
         Self {
             calc: Calc::new(&doc),
             painter: None,
+            cell_painter: None,
+            pen: ledger_model::Edge::THIN,
             saved: doc.clone(),
             doc,
             history: History::default(),
