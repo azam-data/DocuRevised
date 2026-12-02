@@ -220,3 +220,30 @@ fn export_lists_failing_checks_first() {
     click(&mut h, "Cancel");
     assert!(h.query_by_label("Export anyway").is_none());
 }
+
+#[test]
+fn new_from_template_and_find_dialogs() {
+    let mut h = harness(1400.0);
+    click(&mut h, "File");
+    click(&mut h, "New from template…");
+    h.step();
+    click(&mut h, "OK");
+    assert_eq!(h.state().session.doc.meta.title, "Monthly board memo");
+    click(&mut h, "Home");
+    click(&mut h, "Find and replace…");
+    h.step();
+    h.get_by_label("Find").click();
+    h.step();
+    h.get_by_label("Find").type_text("Board");
+    h.step();
+    h.step();
+    assert!(h.query_by_label("Replace all").is_some());
+    h.get_by_label("Replace with").focus();
+    h.step();
+    h.get_by_label("Replace with").type_text("Council");
+    h.step();
+    h.step();
+    click(&mut h, "Replace all");
+    assert!(h.state().session.find("Board", true).is_empty());
+    assert!(!h.state().session.find("Council", true).is_empty(), "replaced, not deleted");
+}

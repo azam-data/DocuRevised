@@ -175,10 +175,14 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) 
     let mut s = match &block.kind {
         BlockKind::Paragraph { para } => {
             // A caption's label goes before its text (P9-S4).
-            let cap = match (para.caption, ctx.labels.get(&block.id)) {
+            let mut cap = match (para.caption, ctx.labels.get(&block.id)) {
                 (Some(_), Some(l)) => format!("#ledger-cap({})", str_lit(l)),
                 _ => String::new(),
             };
+            // A template's prompt while the paragraph is empty (P9-S9).
+            if let Some(p) = para.prompt() {
+                cap.push_str(&format!("#ledger-prompt({})", str_lit(p)));
+            }
             let par = match para.align {
                 Alignment::Justify => format!("par(justify: true)[{cap}\0]"),
                 _ => format!("par[{cap}\0]"),

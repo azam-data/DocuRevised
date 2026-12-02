@@ -23,9 +23,8 @@ pub struct RollOptions {
 /// Something to fix after a roll forward.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Issue {
-    pub table: TableId,
-    pub row: RowId,
-    pub col: ColId,
+    /// The cell, when the issue is in a table.
+    pub cell: Option<(TableId, RowId, ColId)>,
     /// The table block, to go to.
     pub block: Option<BlockId>,
     /// "Deposits B4: input is blank" and the like.
@@ -178,7 +177,7 @@ impl Session {
                     } else {
                         continue;
                     };
-                    out.push(Issue { table, row, col: col.id, block: Some(b.id), text });
+                    out.push(Issue { cell: Some((table, row, col.id)), block: Some(b.id), text });
                 }
             }
         }

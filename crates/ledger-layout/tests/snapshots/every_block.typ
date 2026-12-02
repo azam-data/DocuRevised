@@ -11,6 +11,8 @@
 #let ledger-faint = luma(140)
 #let ledger-error = rgb(190, 30, 30)
 #let ledger-ok = rgb(20, 130, 60)
+// A template's prompt in an empty paragraph (P9-S9).
+#let ledger-prompt(t) = text(fill: ledger-faint, style: "italic", t)
 #let ledger-line = 0.5pt + luma(150)
 #let ledger-heavy = 0.9pt + luma(90)
 

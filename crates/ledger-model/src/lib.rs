@@ -41,3 +41,4 @@ pub use units::DisplayUnit;
 pub use table::{Borders, Cell, CellInput, Column, HAlign, Merge, Shading, Table, TableKind, TableStyle};
 
 pub mod sample;
+pub mod templates;

@@ -20,7 +20,9 @@ mod notes;
 mod page_layout;
 mod roll;
 mod checks;
+mod find;
 pub use page_layout::PageChange;
+pub use find::FindHit;
 pub use roll::{Change, Issue, PREVIOUS, RollOptions, next_report_date, rolled};
 mod styles;
 
@@ -129,6 +131,8 @@ pub struct TextBlock {
     pub list: Option<ledger_model::ListItem>,
     /// A numbered caption (P9-S4).
     pub caption: Option<ledger_model::CaptionKind>,
+    /// A template's prompt (P9-S9), kept through edits.
+    pub placeholder: Option<String>,
 }
 
 impl TextBlock {
@@ -138,13 +142,14 @@ impl TextBlock {
             BlockKind::Heading { level, para } => (para, BlockType::Heading(*level)),
             _ => return None,
         };
-        Some(Self { text: StyledText::from_runs(&para.runs), align: para.align, kind, style: para.style.clone(), list: para.list, caption: para.caption })
+        Some(Self { text: StyledText::from_runs(&para.runs), align: para.align, kind, style: para.style.clone(), list: para.list, caption: para.caption, placeholder: para.placeholder.clone() })
     }
 
     pub fn to_kind(&self) -> BlockKind {
         let para_only = matches!(self.kind, BlockType::Paragraph);
         let (list, caption) = if para_only { (self.list, self.caption) } else { (None, None) };
-        let para = Paragraph { runs: self.text.to_runs(), align: self.align, style: self.style.clone(), list, caption };
+        let placeholder = self.placeholder.clone();
+        let para = Paragraph { runs: self.text.to_runs(), align: self.align, style: self.style.clone(), list, caption, placeholder };
         match self.kind {
             BlockType::Paragraph => BlockKind::Paragraph { para },
             BlockType::Heading(level) => BlockKind::Heading { level, para },
@@ -167,7 +172,7 @@ impl TextBlock {
         };
         // The next item of a list keeps its kind and level, counting on.
         let list = self.list.map(|l| ledger_model::ListItem { start: ledger_model::ListStart::Auto, ..l });
-        Self { text, align: self.align, kind, style, list, caption: None }
+        Self { text, align: self.align, kind, style, list, caption: None, placeholder: None }
     }
 }
 

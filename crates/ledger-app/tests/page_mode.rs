@@ -203,7 +203,7 @@ fn zoom_fits_the_width_or_shows_two_pages_side_by_side() {
     let (a, b) = (h.get_by_label("Preview page 1").rect(), h.get_by_label("Preview page 2").rect());
     assert!((a.top() - b.top()).abs() < 1.0 && b.left() > a.right(), "pages 1 and 2 share a row: {a:?} {b:?}");
     // A click on the right-hand page lands on its text, not the left one's.
-    let t = h.get_all_by_label_contains("Paragraph").map(|n| n.rect()).find(|r| r.left() > a.right()).expect("text on the second page");
+    let t = h.get_all_by_label_contains("Paragraph").map(|n| n.rect()).find(|r| r.left() > a.right() && r.top() > a.top()).expect("text on the second page");
     click_at(&mut h, t.left_center() + egui::vec2(6.0, 0.0));
     let sel = h.state().preview.selection().expect("caret");
     let first_on_left = h.state().session.doc.blocks[0].id;
