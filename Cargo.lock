@@ -2738,6 +2738,7 @@ dependencies = [
 name = "ledger-app"
 version = "0.1.0"
 dependencies = [
+ "arboard",
  "chrono",
  "docx-rs",
  "eframe",

@@ -33,6 +33,14 @@ impl Session {
         from != to && self.apply(Command::MoveBlock { id, to }).is_ok()
     }
 
+    /// Set a chart's or picture's width, a percentage of the text width (P9-S3).
+    pub fn set_object_width(&mut self, block: BlockId, pct: u8) -> bool {
+        match self.image_of_block(block).cloned() {
+            Some(spec) => self.set_image(block, ledger_model::ImageSpec { width_pct: pct.max(ChartSpec::MIN_WIDTH_PCT), ..spec }),
+            None => self.set_chart_width(block, pct),
+        }
+    }
+
     /// Set a chart block's width, a percentage of the text width.
     pub fn set_chart_width(&mut self, block: BlockId, pct: u8) -> bool {
         let Some(id) = self.chart_of_block(block, Side::Only) else { return false };

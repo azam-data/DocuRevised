@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::formula::{self, Ref};
 use crate::range::{Item, items, para_of, runs, with_para};
 use crate::{
-    Block, BlockId, BlockKind, ChartId, ChartSpec, Command, DocPos, DocRange, Document, IdGen, Paragraph, Table, TableId,
+    Block, BlockId, BlockKind, ChartId, ChartSpec, ColumnItem, Command, DocPos, DocRange, Document, IdGen, ImageSpec, Media, Paragraph, Table, TableId,
     valid_table_name,
 };
 
@@ -25,8 +25,18 @@ pub enum Piece {
     Text { heading: Option<u8>, para: Paragraph },
     Table { table: Box<Table> },
     Chart { chart: Box<ChartSpec> },
-    Columns { left: Option<Box<ChartSpec>>, right: Option<Box<ChartSpec>> },
+    Columns { left: Option<SidePiece>, right: Option<SidePiece> },
     PageBreak,
+    /// A picture with its file, so it pastes into another document too (P9-S3).
+    Image { image: ImageSpec, media: Option<Media> },
+}
+
+/// One side of a copied two-column row.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum SidePiece {
+    Chart { chart: Box<ChartSpec> },
+    Image { image: ImageSpec, media: Option<Media> },
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -51,11 +61,16 @@ fn piece_of(doc: &Document, b: &Block, a: usize, z: usize) -> Option<Piece> {
         BlockKind::Heading { level, para } => Piece::Text { heading: Some(*level), para: para.slice(a, z) },
         BlockKind::Table { table } => Piece::Table { table: Box::new(doc.tables.get(table)?.clone()) },
         BlockKind::Chart { chart } => Piece::Chart { chart: Box::new(doc.charts.get(chart)?.clone()) },
-        BlockKind::Columns { left, right } => Piece::Columns {
-            left: left.and_then(|c| doc.charts.get(&c)).cloned().map(Box::new),
-            right: right.and_then(|c| doc.charts.get(&c)).cloned().map(Box::new),
-        },
+        BlockKind::Columns { left, right } => {
+            let side = |c: &Option<ColumnItem>| match c {
+                Some(ColumnItem::Chart(c)) => doc.charts.get(c).cloned().map(|c| SidePiece::Chart { chart: Box::new(c) }),
+                Some(ColumnItem::Image(i)) => Some(SidePiece::Image { image: i.clone(), media: doc.media.get(&i.media).cloned() }),
+                None => None,
+            };
+            Piece::Columns { left: side(left), right: side(right) }
+        }
         BlockKind::PageBreak => Piece::PageBreak,
+        BlockKind::Image { image } => Piece::Image { image: image.clone(), media: doc.media.get(&image.media).cloned() },
     })
 }
 
@@ -194,6 +209,25 @@ impl Inserter<'_> {
         id
     }
 
+    /// The picture file a pasted image needs, unless the document has it.
+    fn media(&mut self, name: &str, media: &Option<Media>) {
+        if let Some(m) = media
+            && !self.doc.media.contains_key(name)
+        {
+            self.cmds.push(Command::PutMedia { name: name.to_string(), media: Some(m.clone()) });
+        }
+    }
+
+    fn side(&mut self, s: &SidePiece) -> ColumnItem {
+        match s {
+            SidePiece::Chart { chart } => ColumnItem::Chart(self.chart(chart)),
+            SidePiece::Image { image, media } => {
+                self.media(&image.media, media);
+                ColumnItem::Image(image.clone())
+            }
+        }
+    }
+
     /// Insert one piece; returns the block and its length in positions.
     fn piece(&mut self, p: &Piece) -> (BlockId, usize) {
         match p {
@@ -216,11 +250,15 @@ impl Inserter<'_> {
                 (self.push(BlockKind::Chart { chart: id }), 1)
             }
             Piece::Columns { left, right } => {
-                let l = left.as_ref().map(|c| self.chart(c));
-                let r = right.as_ref().map(|c| self.chart(c));
+                let l = left.as_ref().map(|c| self.side(c));
+                let r = right.as_ref().map(|c| self.side(c));
                 (self.push(BlockKind::Columns { left: l, right: r }), 1)
             }
             Piece::PageBreak => (self.push(BlockKind::PageBreak), 1),
+            Piece::Image { image, media } => {
+                self.media(&image.media, media);
+                (self.push(BlockKind::Image { image: image.clone() }), 1)
+            }
         }
     }
 }

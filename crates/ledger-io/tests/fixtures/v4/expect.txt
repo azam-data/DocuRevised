@@ -1,0 +1,23 @@
+title: Monthly liquidity report (sample)
+blocks: 8
+table Deposits: 4 rows x 3 columns, 11 cells
+  B4 =SUM(B2:B3)
+table Rates: 6 rows x 6 columns, 33 cells
+  F2 =D2-E2
+  F3 =D3-E3
+  F4 =D4-E4
+  F5 =D5-E5
+  B6 =SUM(B2:B5)
+  C6 =SUM(C2:C5)
+table Maturity: 7 rows x 9 columns, 56 cells
+  E3 =SUM(B3:D3)
+  I3 =SUM(F3:H3)
+  E4 =SUM(B4:D4)
+  I4 =SUM(F4:H4)
+  E5 =SUM(B5:D5)
+  I5 =SUM(F5:H5)
+  E6 =SUM(B6:D6)
+  I6 =SUM(F6:H6)
+  E7 =SUM(B7:D7)
+  I7 =SUM(F7:H7)
+chart: Deposits by branch (Column)

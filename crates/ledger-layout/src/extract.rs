@@ -169,16 +169,27 @@ pub fn plain_text(doc: &Document, calc: &Calc) -> String {
                 }
             }
             BlockKind::Columns { left, right } => {
-                for id in [left, right].into_iter().flatten() {
-                    if let Some(c) = doc.charts.get(id) {
-                        parts.push(format!("[Chart: {}]", c.title));
+                for side in [left, right].into_iter().flatten() {
+                    match side {
+                        ledger_model::ColumnItem::Chart(id) => {
+                            if let Some(c) = doc.charts.get(id) {
+                                parts.push(format!("[Chart: {}]", c.title));
+                            }
+                        }
+                        ledger_model::ColumnItem::Image(i) => parts.push(picture_text(i)),
                     }
                 }
             }
             BlockKind::PageBreak => parts.push("----- page break -----".into()),
+            BlockKind::Image { image } => parts.push(picture_text(image)),
         }
     }
     let mut s = parts.join("\n\n");
     s.push('\n');
     s
+}
+
+/// A picture in plain text: its alternative text.
+fn picture_text(i: &ledger_model::ImageSpec) -> String {
+    if i.alt.trim().is_empty() { "[Picture]".to_string() } else { format!("[Picture: {}]", i.alt.trim()) }
 }

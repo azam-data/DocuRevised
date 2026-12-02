@@ -2,7 +2,7 @@
 //! change a chart, put two charts side by side. No egui; every change is a
 //! command, so it can be undone.
 
-use ledger_model::{
+use ledger_model::{ColumnItem, 
     Block, BlockId, BlockKind, ChartId, ChartKind, ChartRange, ChartSpec, ColId, Command, RowId, TableId,
 };
 
@@ -21,8 +21,8 @@ impl Session {
     pub fn chart_of_block(&self, block: BlockId, side: Side) -> Option<ChartId> {
         match (&self.doc.blocks.get(self.doc.block_index(block)?)?.kind, side) {
             (BlockKind::Chart { chart }, Side::Only) => Some(*chart),
-            (BlockKind::Columns { left, .. }, Side::Left) => *left,
-            (BlockKind::Columns { right, .. }, Side::Right) => *right,
+            (BlockKind::Columns { left, .. }, Side::Left) => left.as_ref()?.chart(),
+            (BlockKind::Columns { right, .. }, Side::Right) => right.as_ref()?.chart(),
             _ => None,
         }
     }
@@ -58,15 +58,16 @@ impl Session {
         self.apply(Command::SetChart { id, chart: Some(Box::new(spec)) }).is_ok()
     }
 
-    /// Join chart block `block` and the chart block after it into one two-column row.
+    /// Join chart or picture block `block` and the chart or picture block after
+    /// it into one two-column row.
     pub fn charts_side_by_side(&mut self, block: BlockId) -> Option<Caret> {
         let i = self.doc.block_index(block)?;
-        let pair = match (&self.doc.blocks[i].kind, self.doc.blocks.get(i + 1)) {
-            (BlockKind::Chart { chart: l }, Some(Block { id, kind: BlockKind::Chart { chart: r } })) => Some((*l, *r, *id)),
+        let pair = match (column_item(&self.doc.blocks[i].kind), self.doc.blocks.get(i + 1)) {
+            (Some(l), Some(next)) => column_item(&next.kind).map(|r| (l, r, next.id)),
             _ => None,
         };
         let Some((left, right, next_id)) = pair else {
-            self.notice = Some(Notice::Error("Select a chart that has another chart right below it.".into()));
+            self.notice = Some(Notice::Error("Select a chart or picture that has another one right below it.".into()));
             return None;
         };
         let cmds = vec![
@@ -77,25 +78,42 @@ impl Session {
         Some(Caret::Block(block))
     }
 
-    /// Split a two-column row back into separate chart blocks.
+    /// Split a two-column row back into separate blocks.
     pub fn split_columns(&mut self, block: BlockId) -> Option<Caret> {
         let i = self.doc.block_index(block)?;
-        let BlockKind::Columns { left, right } = self.doc.blocks[i].kind else {
+        let BlockKind::Columns { left, right } = self.doc.blocks[i].kind.clone() else {
             return None;
         };
         let mut cmds = vec![];
         match (left, right) {
             (Some(l), Some(r)) => {
-                let second = Block { id: self.doc.ids.block(), kind: BlockKind::Chart { chart: r } };
-                cmds.push(Command::SetBlock { id: block, kind: BlockKind::Chart { chart: l } });
+                let second = Block { id: self.doc.ids.block(), kind: block_of(r) };
+                cmds.push(Command::SetBlock { id: block, kind: block_of(l) });
                 cmds.push(Command::InsertBlock { index: i + 1, block: second });
             }
             (Some(c), None) | (None, Some(c)) => {
-                cmds.push(Command::SetBlock { id: block, kind: BlockKind::Chart { chart: c } });
+                cmds.push(Command::SetBlock { id: block, kind: block_of(c) });
             }
             (None, None) => cmds.push(Command::RemoveBlock { id: block }),
         }
         self.apply(Command::Batch(cmds)).ok()?;
         self.doc.block_index(block).map(|_| Caret::Block(block))
+    }
+}
+
+/// A chart or picture block as one side of a two-column row.
+fn column_item(kind: &BlockKind) -> Option<ColumnItem> {
+    match kind {
+        BlockKind::Chart { chart } => Some(ColumnItem::Chart(*chart)),
+        BlockKind::Image { image } => Some(ColumnItem::Image(image.clone())),
+        _ => None,
+    }
+}
+
+/// One side of a two-column row as a block of its own.
+fn block_of(item: ColumnItem) -> BlockKind {
+    match item {
+        ColumnItem::Chart(chart) => BlockKind::Chart { chart },
+        ColumnItem::Image(image) => BlockKind::Image { image },
     }
 }

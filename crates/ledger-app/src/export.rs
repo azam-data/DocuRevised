@@ -12,7 +12,7 @@ pub fn export_pdf(session: &Session, path: &Path) -> Result<usize, String> {
     let mut source = ledger_layout::typst_source(&session.doc, session.calc());
     source.push_str(&ledger_layout::pdf_attachments(&session.doc, session.calc()));
     let bytes = ledger_layout::Compiler::new()
-        .pdf(&source)
+        .pdf_with(&source, &ledger_layout::Assets::of_media(&session.doc))
         .map_err(|errs| format!("Could not lay out the document: {}", errs.first().cloned().unwrap_or_default()))?;
     let mut tmp = path.as_os_str().to_os_string();
     tmp.push(".tmp");

@@ -472,7 +472,7 @@ impl Preview {
         self.trim();
         if let Some((block, pct)) = resized {
             session.end_typing();
-            session.set_chart_width(block, pct);
+            session.set_object_width(block, pct);
         }
         page_table::run(session, ops);
         self.visible = visible;

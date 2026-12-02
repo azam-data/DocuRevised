@@ -160,3 +160,9 @@
   marker,
   body,
 )))
+
+// A picture (P9-S3), `pct` of the width it is given.
+#let ledger-image(path, alt, pct: 100%) = image(path, width: pct, alt: if alt == "" { none } else { alt })
+#let ledger-missing(name) = block(width: 100%, height: 2cm, fill: luma(240), stroke: ledger-line, inset: 6pt)[
+  #text(fill: ledger-faint, size: 9pt)[Picture missing: #name]
+]

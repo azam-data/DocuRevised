@@ -10,7 +10,7 @@
 use std::fmt::Write as _;
 
 use ledger_calc::{Calc, show};
-use ledger_model::{Alignment, ChartSpec, DocPos, DocRange, Document, Fragment, Paragraph, Piece, Run, Table};
+use ledger_model::{Alignment, DocPos, DocRange, Document, Fragment, Paragraph, Piece, Run, Table};
 
 use crate::session::Session;
 
@@ -89,10 +89,10 @@ pub fn plain_text(doc: &Document, calc: &Calc, frag: &Fragment) -> String {
             }
             Piece::Chart { chart } => lines.push(format!("[Chart: {}]", chart.title)),
             Piece::Columns { left, right } => {
-                let title = |c: &Option<Box<ChartSpec>>| c.as_ref().map(|c| c.title.clone()).unwrap_or_default();
-                lines.push(format!("[Charts: {} | {}]", title(left), title(right)));
+                lines.push(format!("[Charts: {} | {}]", side_title(left), side_title(right)));
             }
             Piece::PageBreak => lines.push(String::new()),
+            Piece::Image { image, .. } => lines.push(format!("[Picture: {}]", image.alt)),
         }
     }
     lines.join("\n")
@@ -161,11 +161,22 @@ pub fn html(doc: &Document, calc: &Calc, frag: &Fragment) -> String {
                 let _ = writeln!(out, "<p>[Chart: {}]</p>", escape(&chart.title));
             }
             Piece::Columns { left, right } => {
-                let title = |c: &Option<Box<ChartSpec>>| c.as_ref().map(|c| escape(&c.title)).unwrap_or_default();
-                let _ = writeln!(out, "<p>[Charts: {} | {}]</p>", title(left), title(right));
+                let _ = writeln!(out, "<p>[Charts: {} | {}]</p>", escape(&side_title(left)), escape(&side_title(right)));
             }
             Piece::PageBreak => out.push_str("<hr>\n"),
+            Piece::Image { image, .. } => {
+                let _ = writeln!(out, "<p>[Picture: {}]</p>", escape(&image.alt));
+            }
         }
     }
     out
+}
+
+/// A copied two-column side as text: the chart's title or the picture's description.
+fn side_title(s: &Option<ledger_model::SidePiece>) -> String {
+    match s {
+        Some(ledger_model::SidePiece::Chart { chart }) => chart.title.clone(),
+        Some(ledger_model::SidePiece::Image { image, .. }) => format!("Picture {}", image.alt).trim().to_string(),
+        None => String::new(),
+    }
 }

@@ -24,6 +24,8 @@ pub(crate) enum Dialog {
     InUse(std::path::PathBuf, String),
     /// Format > Styles (P9-S1).
     Styles(crate::styles_ui::StylesDraft),
+    /// Picture properties (P9-S3).
+    Picture(crate::images_ui::PictureDraft),
 }
 
 impl Dialog {
@@ -94,6 +96,18 @@ impl LedgerApp {
                 if apply {
                     let sheet = draft.sheet.clone();
                     self.session.set_styles(sheet);
+                }
+            }
+            Dialog::Picture(draft) => {
+                let mut apply = false;
+                crate::modal::show(ctx, "picture", "Picture properties", |ui| {
+                    crate::images_ui::form(ui, &mut draft.spec);
+                    ok_cancel(ui, None, &mut apply, &mut close);
+                });
+                if apply {
+                    let (block, spec) = (draft.block, draft.spec.clone());
+                    self.session.set_image(block, spec);
+                    self.editor.focus = Some(Caret::Block(block));
                 }
             }
             Dialog::InsertTable(spec) => {

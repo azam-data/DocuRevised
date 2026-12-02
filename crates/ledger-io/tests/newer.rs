@@ -65,7 +65,7 @@ fn newer_file(path: &Path) -> Document {
             }
             (name, serde_json::to_vec_pretty(&v).unwrap())
         })
-        .chain([("media/logo.png".to_string(), vec![137, 80, 78, 71, 1, 2, 3])])
+        .chain([("attachments/logo.png".to_string(), vec![137, 80, 78, 71, 1, 2, 3])])
         .collect();
     write_entries(path, &out);
     doc
@@ -81,7 +81,7 @@ fn unknown_fields_and_files_survive_open_and_save() {
     let opened = open(&path).unwrap();
     assert!(opened.from_newer && !opened.extras.is_empty());
     assert_eq!(opened.doc, original, "this version reads what it knows");
-    assert_eq!(opened.extras.file_names().collect::<Vec<_>>(), ["media/logo.png"]);
+    assert_eq!(opened.extras.file_names().collect::<Vec<_>>(), ["attachments/logo.png"]);
 
     // Edit: change the title, move a block, add a row (cells keep their ids).
     let mut doc = opened.doc.clone();
@@ -105,7 +105,7 @@ fn unknown_fields_and_files_survive_open_and_save() {
     assert_eq!(t["accessible_name"], "Deposits table");
     assert_eq!(t["columns"][0]["tint"], "#ccddee");
     assert_eq!(t["cells"][0]["comment"], "checked");
-    assert!(entries(&path).iter().any(|(n, b)| n == "media/logo.png" && b == &[137, 80, 78, 71, 1, 2, 3]));
+    assert!(entries(&path).iter().any(|(n, b)| n == "attachments/logo.png" && b == &[137, 80, 78, 71, 1, 2, 3]));
 
     // And it still opens, with the edit, and keeps the extras on the next save.
     let again = open(&path).unwrap();

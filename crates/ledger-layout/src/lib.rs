@@ -176,14 +176,16 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) 
         },
         BlockKind::Chart { chart } => format!("{} {label}", chart_call(doc, calc, *chart)),
         BlockKind::Columns { left, right } => {
-            let side = |c: &Option<ledger_model::ChartId>| match c {
-                Some(c) => format!("[{}]", chart_call(doc, calc, *c)),
+            let side = |c: &Option<ledger_model::ColumnItem>| match c {
+                Some(ledger_model::ColumnItem::Chart(c)) => format!("[{}]", chart_call(doc, calc, *c)),
+                Some(ledger_model::ColumnItem::Image(i)) => format!("[{}]", image_call(doc, i)),
                 None => "[]".to_string(),
             };
             format!("#grid(columns: (1fr, 1fr), column-gutter: 5mm, {}, {}) {label}", side(left), side(right))
         }
         // The mark before the break tells the page view where the page ends (P8-S8).
         BlockKind::PageBreak => format!("#metadata((ledger: \"break\", b: {}))#pagebreak()", block.id.0),
+        BlockKind::Image { image } => format!("{} {label}", aligned(image.align, &image_call(doc, image)[1..])),
     };
     s.push('\n');
     (s, map)
@@ -197,6 +199,19 @@ fn chart_call(doc: &Document, calc: &Calc, chart: ledger_model::ChartId) -> Stri
     };
     let width = if pct < 100 { format!(", pct: {pct}%") } else { String::new() };
     format!("#ledger-chart({}, {}{width})", str_lit(&svg), str_lit(title))
+}
+
+/// `#ledger-image(path, alt, pct)` for a picture (P9-S3); a missing file shows a grey box.
+fn image_call(doc: &Document, i: &ledger_model::ImageSpec) -> String {
+    if !doc.media.contains_key(&i.media) {
+        return format!("#ledger-missing({})", str_lit(&i.media));
+    }
+    format!("#ledger-image({}, {}, pct: {}%)", str_lit(&media_path(&i.media)), str_lit(&i.alt), i.width_pct.clamp(5, 100))
+}
+
+/// Where a picture file is found when compiling: `media/<name>`.
+pub fn media_path(name: &str) -> String {
+    format!("media/{name}")
 }
 
 /// `#expr`, wrapped in `align` when centred or right-aligned.

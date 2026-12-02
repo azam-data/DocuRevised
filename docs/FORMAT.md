@@ -1,6 +1,6 @@
 # The `.ldg` file format
 
-Current format version: **3** (`ledger_io::FORMAT_VERSION`). Written by `crates/ledger-io`, types in `crates/ledger-model`. The code is the truth; when this file and the code differ, fix this file. A test (`tests/fixtures.rs`) opens a file of every format version, so an old file never stops opening unnoticed.
+Current format version: **4** (`ledger_io::FORMAT_VERSION`). Written by `crates/ledger-io`, types in `crates/ledger-model`. The code is the truth; when this file and the code differ, fix this file. A test (`tests/fixtures.rs`) opens a file of every format version, so an old file never stops opening unnoticed.
 
 ## Container
 
@@ -12,8 +12,9 @@ A `.ldg` is a zip (deflate) of JSON files, all UTF-8:
 | `document.json` | title, page setup, blocks, id generator | 1 |
 | `tables/<id>.json` | one table each (`<id>` is the number inside `TableId`) | 1 |
 | `charts/<id>.json` | one chart each | 2 |
+| `media/<name>` | a picture file (PNG, JPEG or SVG) as is; `<name>` is a hash of its bytes plus its extension, so equal pictures are stored once. Only pictures a block shows are saved | 4 |
 
-Other entries (for example `media/...` in a later version) are kept byte for byte on save (see "Newer minor versions"). Ids are plain numbers in the JSON (`"id": 12`), unique within one document, never reused.
+Other entries are kept byte for byte on save (see "Newer minor versions"). Ids are plain numbers in the JSON (`"id": 12`), unique within one document, never reused.
 
 Saving writes a temporary file next to the target, keeps the previous file as `<name>.ldg.bak`, then renames the new file into place. A save killed at any point leaves an openable file.
 
@@ -21,6 +22,7 @@ Saving writes a temporary file next to the target, keeps the previous file as `<
 
 - `format_version`: the version of the layout this file was written in.
 - `minimum_reader_version`: the oldest app version that can read it. An app whose own version is lower **refuses** the file ("needs a newer version"); it never opens it read-only.
+- Version 4 (P9-S3): `minimum_reader_version` is 4 only when the document shows a picture; a file without pictures stays readable by version 3 apps.
 - `app`: `ledger <version>`, for support only.
 
 | Version | Change | Opening an older file |
@@ -66,7 +68,8 @@ Common: `id` (number). The rest depends on `type`:
 | `heading` | `level` (1 to 3), `para` | 1 |
 | `table` | `table` (table id; the table is in `tables/`) | 1 |
 | `chart` | `chart` (chart id) | 2 |
-| `columns` | `left`, `right`: chart id or `null` (two charts side by side) | 3 (P5-S2) |
+| `columns` | `left`, `right`: chart id, picture (an `image` object, below) or `null`, side by side | 3 (P5-S2); pictures 4 |
+| `image` | `image`: `{media, width_pct, align, alt}`: `media` names the file in `media/`, `width_pct` 5 to 100 (default 100) of the text width, `align` as for paragraphs (default `"center"`), `alt` description for screen readers | 4 (P9-S3) |
 | `page_break` | none | 1 |
 
 `para`: `{runs, align, style, list}`. `style` (P9-S1, optional): a paragraph style name such as `"Title"`; omitted for Normal; headings ignore it. `list` (P9-S2, optional): `{kind: "bullet" | "number", level: 0-3, start: "restart" | "continue"}` (`start` omitted for automatic: count on from the item right above, else from 1). Numbers are not stored; they are worked out from the order of the items. `align`: `"left"` (default), `"center"`, `"right"`, `"justify"`. A run has `type`:
