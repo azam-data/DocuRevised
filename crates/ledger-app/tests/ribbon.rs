@@ -202,3 +202,21 @@ fn new_period_rolls_forward_and_shows_the_checklist() {
     click(&mut h, "Close");
     assert!(h.query_by_label("Close").is_none());
 }
+
+#[test]
+fn export_lists_failing_checks_first() {
+    let mut doc = sample::document();
+    let t = doc.tables.values_mut().find(|t| t.kind == ledger_model::TableKind::Computational).unwrap();
+    let cell = t.cells.values_mut().find(|c| matches!(c.input, ledger_model::CellInput::Number(n) if n != 0.0)).unwrap();
+    cell.check = true;
+    let mut app = LedgerApp::new(Session::with_document(doc), Box::new(NoPicker));
+    app.set_page_mode(true);
+    let mut h = Harness::builder().with_size([1400.0, 700.0]).build_ui_state(|ui, app: &mut LedgerApp| app.show(ui), app);
+    h.step();
+    click(&mut h, "File");
+    click(&mut h, "Export PDF…");
+    h.step();
+    assert!(h.query_by_label("Export anyway").is_some(), "warnings first");
+    click(&mut h, "Cancel");
+    assert!(h.query_by_label("Export anyway").is_none());
+}

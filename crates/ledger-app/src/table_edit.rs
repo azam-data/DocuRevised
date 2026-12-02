@@ -148,15 +148,11 @@ impl Session {
         if old_input == input.as_ref() {
             return false;
         }
-        // A cell keeps its own number format and roll-forward mark when its content changes.
-        let format = old.and_then(|c| c.format.clone());
-        let roll_clear = old.is_some_and(|c| c.roll_clear);
-        // Clearing a cell keeps its own format and mark as a blank cell.
-        let cell = match input {
-            Some(input) => Some(Cell { input, format, roll_clear }),
-            None if format.is_some() || roll_clear => Some(Cell { input: CellInput::Blank, format, roll_clear }),
-            None => None,
-        };
+        // A cell keeps its own number format and marks (roll forward, check)
+        // when its content changes; clearing it keeps them as a blank cell.
+        let keep = old.cloned().unwrap_or_else(|| Cell::new(CellInput::Blank));
+        let cell = Cell { input: input.unwrap_or(CellInput::Blank), ..keep };
+        let cell = (!cell.is_empty()).then_some(cell);
         self.apply(Command::SetCell { table, row, col, cell }).is_ok()
     }
 
@@ -297,7 +293,7 @@ impl Session {
                     },
                 };
                 if input.as_ref() != Some(&cell.input) {
-                    let cell = input.map(|input| Cell { input, format: cell.format.clone(), roll_clear: cell.roll_clear });
+                    let cell = input.map(|input| Cell { input, ..cell.clone() });
                     cmds.push(Command::SetCell { table, row, col, cell });
                 }
             }

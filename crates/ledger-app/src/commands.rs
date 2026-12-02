@@ -6,7 +6,7 @@ use crate::app::{ALIGNMENTS, Action, BLOCK_TYPES, LedgerApp};
 use crate::chart_dialog::ChartAction;
 use crate::chart_edit::Side;
 use crate::session::Caret;
-use ledger_model::{BlockKind, ContentsKind};
+use ledger_model::{BlockKind, ContentsKind, DisplayUnit};
 
 /// Ribbon tabs, in display order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -265,6 +265,12 @@ pub fn all() -> Vec<Cmd> {
         cmd(More(M::Contents(ContentsKind::Figures)), "List of figures", "LoF", References, "Contents"),
         cmd(ShowFormulas, "Show formulas", "fx", References, "Formulas"),
         cmd(More(M::RollClear), "Clear on roll forward", "Clr", TableDesign, "Format"),
+        cmd(More(M::CheckCell), "Check cell (must be zero)", "=0", TableDesign, "Checks"),
+        cmd(More(M::DocUnit(DisplayUnit::Absolute)), "Show absolute figures", "1", Layout, "Units"),
+        cmd(More(M::DocUnit(DisplayUnit::Thousand)), "Show figures in thousand", "K", Layout, "Units"),
+        cmd(More(M::DocUnit(DisplayUnit::Million)), "Show figures in million", "M", Layout, "Units"),
+        cmd(More(M::DocUnit(DisplayUnit::Lakh)), "Show figures in lakh", "L", Layout, "Units"),
+        cmd(More(M::DocUnit(DisplayUnit::Crore)), "Show figures in crore", "Cr", Layout, "Units"),
         cmd(More(M::RollIssues), "Roll-forward checklist…", "Chk", Review, "Monthly"),
         cmd(More(M::Compare), "Compare with last month…", "Cmp", Review, "Monthly"),
         cmd(ZoomIn, "Zoom in", "+", View, "Zoom"),

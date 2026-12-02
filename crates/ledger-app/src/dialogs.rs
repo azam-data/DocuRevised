@@ -149,14 +149,31 @@ impl LedgerApp {
             }
             Dialog::List(draft) => {
                 let mut go = None;
-                let title = if draft.compare { "Changes since last month" } else { "Roll-forward checklist" };
+                let mut export = None;
+                let title = match (draft.compare, draft.export) {
+                    (true, _) => "Changes since last month",
+                    (false, Some(_)) => "Before you export",
+                    (false, None) => "Roll-forward checklist",
+                };
                 crate::modal::show(ctx, "roll_list", title, |ui| {
                     go = crate::roll_ui::list_form(ui, draft);
                     ui.separator();
-                    if ui.button("Close").clicked() {
-                        close = true;
-                    }
+                    ui.horizontal(|ui| {
+                        if let Some(a) = draft.export
+                            && ui.button("Export anyway").clicked()
+                        {
+                            export = Some(a);
+                        }
+                        if ui.button(if draft.export.is_some() { "Cancel" } else { "Close" }).clicked() {
+                            close = true;
+                        }
+                    });
                 });
+                if let Some(a) = export {
+                    self.dialog = None;
+                    self.export_now(a);
+                    return;
+                }
                 if let Some(b) = go {
                     self.go_to_listed(b);
                     close = true;
@@ -421,7 +438,11 @@ fn table_style_form(ui: &mut Ui, style: &mut TableStyle) {
         ui.vertical(|ui| {
             ui.checkbox(&mut style.total_row, "Last row is a totals row (shaded, bold)");
             ui.checkbox(&mut style.total_col, "Last column is a totals column (shaded, bold)");
+            ui.checkbox(&mut style.footing, "Footing check: the totals row must equal the rounded numbers above it");
         });
+        ui.end_row();
+        let label = ui.label("Display unit");
+        crate::checks_ui::unit_pick(ui, "table_unit", &mut style.display_unit, "As the document").labelled_by(label.id);
         ui.end_row();
         let label = ui.label("Unit caption");
         let mut unit = style.unit.clone().unwrap_or_default();

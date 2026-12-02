@@ -429,7 +429,7 @@ impl LedgerApp {
 
     /// Carry out an action. Public so tests can drive the app without clicking menus.
     pub fn run(&mut self, ctx: &egui::Context, action: Action) {
-        if self.page_action(action) {
+        if self.page_action(action) || self.export_guard(action) {
             return;
         }
         let dirty = self.session.is_dirty();
@@ -676,7 +676,7 @@ impl LedgerApp {
     }
 
     /// File > Export text: ask for a file name and write the document as plain text.
-    fn export_text(&mut self) {
+    pub(crate) fn export_text(&mut self) {
         let suggested = format!("{}.txt", file_stem_for(&self.session.doc.meta.title));
         let Some(path) = self.picker.pick_text_save(&suggested) else { return };
         self.session.notice = Some(match crate::export::export_text(&self.session, &path) {

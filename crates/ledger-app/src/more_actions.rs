@@ -44,6 +44,9 @@ pub enum More {
     RollIssues,
     Compare,
     RollClear,
+    /// Finance checks (P9-S8): mark check cells; the document's display unit.
+    CheckCell,
+    DocUnit(ledger_model::DisplayUnit),
 }
 
 impl More {
@@ -59,7 +62,8 @@ impl More {
             More::CrossReference | More::Footnote => s.in_text,
             More::Contents(_) | More::SectionBreak => s.writable,
             More::NewPeriod | More::RollIssues | More::Compare => s.writable,
-            More::RollClear => s.in_grid,
+            More::RollClear | More::CheckCell => s.in_grid,
+            More::DocUnit(_) => s.writable,
         }
     }
 
@@ -126,6 +130,10 @@ impl LedgerApp {
             More::RollIssues => self.dialog = Some(Dialog::List(crate::roll_ui::ListDraft::issues(self.session.roll_issues()))),
             More::Compare => self.dialog = self.compare_draft().map(Dialog::List),
             More::RollClear => self.toggle_roll_clear(),
+            More::CheckCell => self.toggle_check(),
+            More::DocUnit(u) => {
+                self.session.set_display_unit(u);
+            }
             More::Styles => {
                 let current = self.editor.current.and_then(|c| self.session.para_style(c.block()));
                 self.dialog = Some(Dialog::Styles(crate::styles_ui::StylesDraft::new(&self.session.doc.styles, current)));

@@ -103,8 +103,8 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
             }
             BlockKind::Table { table } => {
                 if let Some(t) = doc.tables.get(table).filter(|t| !t.rows.is_empty() && !t.columns.is_empty()) {
-                    if let Some(unit) = &t.style.unit {
-                        let run = Run::new().add_text(unit.clone()).italic().size(18);
+                    if let Some(unit) = t.style.caption_in(calc.doc_unit()) {
+                        let run = Run::new().add_text(unit).italic().size(18);
                         d = d.add_paragraph(Paragraph::new().align(AlignmentType::Right).add_run(run));
                     }
                     d = d.add_table(word_table(calc, t, text_w));

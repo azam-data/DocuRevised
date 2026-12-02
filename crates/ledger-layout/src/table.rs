@@ -39,8 +39,8 @@ pub(crate) fn mapped_table(calc: &Calc, t: &Table, block: u64, map: &mut Vec<Pie
     if t.style.total_col && t.columns.len() > 1 {
         s.push_str("  total-col: true,\n");
     }
-    if let Some(unit) = &t.style.unit {
-        s.push_str(&format!("  unit: {},\n", str_lit(unit)));
+    if let Some(unit) = t.style.caption_in(calc.doc_unit()) {
+        s.push_str(&format!("  unit: {},\n", str_lit(&unit)));
     }
     // Ids for the marks that let the editor find cells on the page (P8-S6).
     let ids = |v: Vec<u64>| v.iter().map(u64::to_string).collect::<Vec<_>>().join(", ");
@@ -61,9 +61,9 @@ pub(crate) fn mapped_table(calc: &Calc, t: &Table, block: u64, map: &mut Vec<Pie
                 Some(cell) => (
                     show::shown(calc, t, row, col.id, &cell.input),
                     show::cell_align(calc, t, r, c, &cell.input, span > 1),
-                    show::is_error(calc, t.id, row, col.id),
+                    show::flag(calc, t, row, col.id),
                 ),
-                None => (String::new(), HAlign::Left, false),
+                None => (String::new(), HAlign::Left, show::Flag::None),
             };
             let align = match align {
                 HAlign::Left => "l",
@@ -74,9 +74,10 @@ pub(crate) fn mapped_table(calc: &Calc, t: &Table, block: u64, map: &mut Vec<Pie
             let before: usize = cells.iter().map(|c| c.len() + 2).sum();
             map.push(Piece { at: s.len() + 5 + before + 1, target: Target::Cell { row, col: col.id, text } });
             cells.push(match (span, error) {
-                (1, false) => format!("({lit}, \"{align}\")"),
-                (n, false) => format!("({lit}, \"{align}\", {n})"),
-                (n, true) => format!("({lit}, \"{align}\", {n}, true)"),
+                (1, show::Flag::None) => format!("({lit}, \"{align}\")"),
+                (n, show::Flag::None) => format!("({lit}, \"{align}\", {n})"),
+                (n, show::Flag::Red) => format!("({lit}, \"{align}\", {n}, true)"),
+                (n, show::Flag::Green) => format!("({lit}, \"{align}\", {n}, \"ok\")"),
             });
         }
         s.push_str(&format!("    ({},),\n", cells.join(", ")));

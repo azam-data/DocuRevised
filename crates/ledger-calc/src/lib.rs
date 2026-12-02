@@ -92,12 +92,15 @@ pub struct Calc {
     /// lets the page source keep tables whose shown values did not move.
     table_rev: HashMap<TableId, u64>,
     rev: u64,
+    /// The document's display unit as last synced (P9-S8).
+    unit: Option<ledger_model::DisplayUnit>,
 }
 
 impl Calc {
     /// Load every computational table of `doc` and calculate.
     pub fn new(doc: &Document) -> Self {
-        let mut calc = Self { engine: engine::Engine::new(), values: HashMap::new(), table_rev: HashMap::new(), rev: 0 };
+        let mut calc =
+            Self { engine: engine::Engine::new(), values: HashMap::new(), table_rev: HashMap::new(), rev: 0, unit: None };
         calc.sync(doc);
         calc
     }
@@ -108,8 +111,17 @@ impl Calc {
     /// table; cell edits go to the engine one by one. Returns true if anything
     /// was sent.
     pub fn sync(&mut self, doc: &Document) -> bool {
+        // A new document display unit changes what every table shows.
+        let unit_moved = self.unit != doc.meta.display_unit;
+        if unit_moved {
+            self.unit = doc.meta.display_unit;
+            for t in doc.tables.keys() {
+                self.rev += 1;
+                self.table_rev.insert(*t, self.rev);
+            }
+        }
         if !self.engine.sync(doc) {
-            return false;
+            return unit_moved;
         }
         let values = self.engine.formula_values();
         let mut moved: Vec<TableId> = values
@@ -126,6 +138,11 @@ impl Calc {
         }
         self.values = values;
         true
+    }
+
+    /// The document's display unit (P9-S8), as last synced.
+    pub fn doc_unit(&self) -> Option<ledger_model::DisplayUnit> {
+        self.unit
     }
 
     /// A number that changes whenever a formula value of `table` changes.

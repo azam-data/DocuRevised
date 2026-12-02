@@ -10,6 +10,7 @@
 #let ledger-ink = luma(0)
 #let ledger-faint = luma(140)
 #let ledger-error = rgb(190, 30, 30)
+#let ledger-ok = rgb(20, 130, 60)
 #let ledger-line = 0.5pt + luma(150)
 #let ledger-heavy = 0.9pt + luma(90)
 
@@ -37,7 +38,9 @@
 
 // A table that fills the text width. `rows` holds every display row; a cell is
 // (text, align) with align "l", "c" or "r", optionally (text, align, span) for
-// a merged header cell, and (text, align, 1, true) for an error value. Cells
+// a merged header cell, (text, align, 1, true) for an error value, a failing
+// check or a total that does not foot, and (text, align, 1, "ok") for a check
+// cell that is zero (P9-S8). Cells
 // covered by a merge are `none`. `widths`: `auto` (fit to content) or a weight
 // per column. Content-fitted tables shrink their font, down to 7pt, to fit.
 #let ledger-table(
@@ -93,7 +96,8 @@
     align: aligns.at(c.at(1)) + top,
     {
       if x == 0 { marks(y) }
-      let body = if c.at(3, default: false) { text(fill: ledger-error, c.at(0)) } else { c.at(0) }
+      let flag = c.at(3, default: false)
+      let body = if flag == true { text(fill: ledger-error, c.at(0)) } else if flag == "ok" { text(fill: ledger-ok, c.at(0)) } else { c.at(0) }
       let body = if c.at(1) == "r" { box(body) } else { body }
       if bold { strong(body) } else { body }
     },

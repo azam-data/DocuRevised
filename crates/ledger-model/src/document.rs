@@ -17,6 +17,9 @@ pub struct Meta {
     /// of headers and footers; roll forward (P9-S7) moves it on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report_date: Option<String>,
+    /// Display unit of every table that has none of its own (P9-S8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_unit: Option<crate::DisplayUnit>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -337,7 +340,7 @@ pub struct Document {
 
 impl Document {
     pub fn new(title: impl Into<String>) -> Self {
-        Self { meta: Meta { title: title.into(), report_date: None }, ..Default::default() }
+        Self { meta: Meta { title: title.into(), report_date: None, display_unit: None }, ..Default::default() }
     }
 
     pub fn block_index(&self, id: BlockId) -> Option<usize> {

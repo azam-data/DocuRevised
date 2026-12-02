@@ -11,10 +11,93 @@ use crate::{Calc, Value};
 /// format, or for a formula its computed value (an error shows its code).
 pub fn shown(calc: &Calc, t: &Table, row: RowId, col: ColId, input: &CellInput) -> String {
     let format = effective_format(t, row, col);
+    let factor = unit_factor(calc, t, row, format.as_deref());
     match (input, calc.value(t.id, row, col)) {
+        (CellInput::Formula(_), Some(Value::Number(n))) if factor != 1.0 => value_text(&Value::Number(n / factor), format.as_deref()),
         (CellInput::Formula(_), Some(v)) => value_text(v, format.as_deref()),
+        (CellInput::Number(n), _) if factor != 1.0 => display(&CellInput::Number(n / factor), format.as_deref()),
         _ => display(input, format.as_deref()),
     }
+}
+
+/// What a body cell's numbers are divided by for the table's display unit
+/// (P9-S8). Header rows, percentages and dates are never scaled.
+pub fn unit_factor(calc: &Calc, t: &Table, row: RowId, format: Option<&str>) -> f64 {
+    let unit = t.style.unit_in(calc.doc_unit());
+    let body = t.row_index(row).is_some_and(|r| r >= t.header_rows as usize);
+    if !body || format.is_some_and(|f| f.contains('%') || is_date_code(f)) {
+        return 1.0;
+    }
+    unit.factor()
+}
+
+/// The number a cell shows, after its display unit and its format's fixed
+/// decimal places: what a reader adds up (footing check, P9-S8).
+pub fn shown_number(calc: &Calc, t: &Table, row: RowId, col: ColId) -> Option<f64> {
+    let cell = t.cell(row, col)?;
+    let n = match (&cell.input, calc.value(t.id, row, col)) {
+        (CellInput::Formula(_), Some(Value::Number(n))) => *n,
+        (CellInput::Number(n), _) => *n,
+        _ => return None,
+    };
+    let format = effective_format(t, row, col);
+    let n = n / unit_factor(calc, t, row, format.as_deref());
+    Some(match format.as_deref().and_then(ledger_numfmt::fixed_places) {
+        Some(p) => round_half_away(n, p),
+        None => crate::snap15(n),
+    })
+}
+
+fn round_half_away(n: f64, places: i32) -> f64 {
+    let m = 10f64.powi(places);
+    let x = crate::snap15(n * m);
+    x.signum() * (x.abs() + 0.5).floor() / m
+}
+
+/// How a cell is flagged (P9-S8): red for an error value, a check cell that is
+/// not zero or a total that does not foot; green for a check cell at zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flag {
+    None,
+    Red,
+    Green,
+}
+
+pub fn flag(calc: &Calc, t: &Table, row: RowId, col: ColId) -> Flag {
+    if is_error(calc, t.id, row, col) {
+        return Flag::Red;
+    }
+    if let Some(ok) = check_ok(calc, t, row, col) {
+        return if ok { Flag::Green } else { Flag::Red };
+    }
+    if footing(calc, t, row, col).is_some() {
+        return Flag::Red;
+    }
+    Flag::None
+}
+
+/// For a check cell: whether it shows zero. A blank or text check fails.
+pub fn check_ok(calc: &Calc, t: &Table, row: RowId, col: ColId) -> Option<bool> {
+    t.cell(row, col).filter(|c| c.check)?;
+    Some(shown_number(calc, t, row, col).is_some_and(|n| n == 0.0))
+}
+
+/// For a total of a table with the footing check on: `(sum of the shown
+/// numbers above, shown total)` when they differ.
+pub fn footing(calc: &Calc, t: &Table, row: RowId, col: ColId) -> Option<(f64, f64)> {
+    let header = t.header_rows as usize;
+    let last = t.rows.len().checked_sub(1)?;
+    if !(t.style.footing && t.style.total_row) || last <= header || t.rows[last] != row {
+        return None;
+    }
+    let total = shown_number(calc, t, row, col)?;
+    let sum: f64 = t.rows[header..last].iter().filter_map(|&r| shown_number(calc, t, r, col)).sum();
+    let format = effective_format(t, row, col);
+    let sum = match format.as_deref().and_then(ledger_numfmt::fixed_places) {
+        Some(p) => round_half_away(sum, p),
+        None => crate::snap15(sum),
+    };
+    ((sum - total).abs() > 1e-9 * total.abs().max(1.0)).then_some((sum, total))
 }
 
 /// A computed value under a format code.
