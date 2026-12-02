@@ -153,6 +153,14 @@
   align(center, image(bytes(svg), format: "svg", width: pct, alt: alt)),
 )
 
+// A list item (P9-S2): the marker in a hanging column 7mm wide, the whole
+// item indented 7mm per level. Items sit closer together than paragraphs.
+#let ledger-li(level, marker, body) = block(above: 0.6em, below: 0.6em, pad(left: level * 7mm, grid(
+  columns: (7mm, 1fr),
+  marker,
+  body,
+)))
+
 #set page(paper: "us-letter", flipped: true, margin: (top: 20mm, right: 20mm, bottom: 20mm, left: 12.5mm))
 // Styles (P9-S1)
 #set text(font: "Libertinus Serif", size: 11pt, weight: "regular", style: "normal", fill: rgb("#000000"))
@@ -188,6 +196,14 @@
 
 #block[#align(center, par[#"Quarterly"#linebreak()#"review "#strong[#"strong"]#emph[#" emphasis"]]) <b15>] <s-title>
 
+#ledger-li(0, "•", [#par[#"Bullet"] <b16>])
+
+#ledger-li(0, "1.", [#par[#"First"] <b17>])
+
+#ledger-li(1, "a)", [#par[#"Inner"] <b18>])
+
+#ledger-li(0, "2.", [#par[#"Second"] <b19>])
+
 #ledger-table(
   widths: (2, auto, auto,),
   header: 2,
@@ -195,7 +211,7 @@
   borders: "outline",
   shading: "none",
   unit: "in \"USD\"",
-  key: 16,
+  key: 20,
   row-ids: (2, 3, 4, 5, 6,),
   col-ids: (7, 8, 9,),
   (
@@ -205,10 +221,10 @@
     (("Half", "l"), ("617,283.95", "r"), ("", "l"),),
     (("Broken", "l"), ("#DIV/0!", "r", 1, true), ("", "l"),),
   ),
-) <b16>
+) <b20>
 
-#metadata((ledger: "break", b: 17))#pagebreak()
+#metadata((ledger: "break", b: 21))#pagebreak()
 
-#ledger-chart("<svg xmlns='http://www.w3.org/2000/svg' width='480pt' height='270pt' viewBox='0 0 480 270' font-family='Source Sans 3'><rect x='0.5' y='0.5' width='479' height='269' fill='#f8f8f8' stroke='#cccccc'/><text x='240' y='139' font-size='11' text-anchor='middle' fill='#666666'>Chart missing</text></svg>", "missing") <b18>
+#ledger-chart("<svg xmlns='http://www.w3.org/2000/svg' width='480pt' height='270pt' viewBox='0 0 480 270' font-family='Source Sans 3'><rect x='0.5' y='0.5' width='479' height='269' fill='#f8f8f8' stroke='#cccccc'/><text x='240' y='139' font-size='11' text-anchor='middle' fill='#666666'>Chart missing</text></svg>", "missing") <b22>
 
 // table 404 is missing or empty

@@ -3,7 +3,7 @@
 //! and search treat them like any other action.
 
 use eframe::egui;
-use ledger_model::{PARA_STYLES, StyleProp};
+use ledger_model::{BlockId, ListKind, ListStart, PARA_STYLES, StyleProp};
 
 use crate::app::LedgerApp;
 use crate::commands::State;
@@ -18,12 +18,21 @@ pub enum More {
     Style(u8),
     /// Format > Styles: change how a style looks.
     Styles,
+    /// Lists (P9-S2).
+    Bullets,
+    Numbering,
+    ListDeeper,
+    ListShallower,
+    RestartNumbering,
+    ContinueNumbering,
 }
 
 impl More {
     pub fn enabled(self, s: &State) -> bool {
         match self {
             More::Strong | More::Emphasis | More::Style(_) => s.in_text,
+            More::Bullets | More::Numbering | More::ListDeeper | More::ListShallower => s.in_text,
+            More::RestartNumbering | More::ContinueNumbering => s.in_text,
             More::Styles => s.writable,
         }
     }
@@ -52,10 +61,47 @@ impl LedgerApp {
                 }
                 self.editor.focus = Some(cur);
             }
+            More::Bullets | More::Numbering | More::ListDeeper | More::ListShallower => {
+                let ids = self.selected_paragraphs();
+                match m {
+                    More::Bullets => self.session.toggle_list(&ids, ListKind::Bullet),
+                    More::Numbering => self.session.toggle_list(&ids, ListKind::Number),
+                    More::ListDeeper => self.session.list_level(&ids, true),
+                    _ => self.session.list_level(&ids, false),
+                };
+                self.keep_caret();
+            }
+            More::RestartNumbering | More::ContinueNumbering => {
+                if let Some(cur) = self.editor.current {
+                    let start = if m == More::RestartNumbering { ListStart::Restart } else { ListStart::Continue };
+                    self.session.list_start(cur.block(), start);
+                }
+                self.keep_caret();
+            }
             More::Styles => {
                 let current = self.editor.current.and_then(|c| self.session.para_style(c.block()));
                 self.dialog = Some(Dialog::Styles(crate::styles_ui::StylesDraft::new(&self.session.doc.styles, current)));
             }
+        }
+    }
+
+    /// The blocks a paragraph command applies to: every block the page selection
+    /// touches, or the block column's current block.
+    pub(crate) fn selected_paragraphs(&self) -> Vec<BlockId> {
+        let doc = &self.session.doc;
+        if self.preview.page_active(&self.editor)
+            && let Some((a, b)) = self.preview.selection().and_then(|r| r.ordered(doc))
+            && let (Some(i), Some(j)) = (doc.block_index(a.block), doc.block_index(b.block))
+        {
+            return doc.blocks[i..=j].iter().map(|b| b.id).collect();
+        }
+        self.editor.current.map(|c| vec![c.block()]).unwrap_or_default()
+    }
+
+    /// Give the caret back after a ribbon click.
+    fn keep_caret(&mut self) {
+        if let Some(c) = self.editor.current {
+            self.editor.focus = Some(c);
         }
     }
 

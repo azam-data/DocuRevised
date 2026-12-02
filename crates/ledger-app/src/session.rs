@@ -13,6 +13,7 @@ use crate::rich::{StyleProp, StyledText, diff};
 
 mod files;
 mod ranges;
+mod lists;
 mod styles;
 
 /// See [`Session::save_hook`].
@@ -116,6 +117,8 @@ pub struct TextBlock {
     pub kind: BlockType,
     /// The paragraph style's name (P9-S1); `None` is Normal.
     pub style: Option<String>,
+    /// A list item (P9-S2).
+    pub list: Option<ledger_model::ListItem>,
 }
 
 impl TextBlock {
@@ -125,11 +128,12 @@ impl TextBlock {
             BlockKind::Heading { level, para } => (para, BlockType::Heading(*level)),
             _ => return None,
         };
-        Some(Self { text: StyledText::from_runs(&para.runs), align: para.align, kind, style: para.style.clone() })
+        Some(Self { text: StyledText::from_runs(&para.runs), align: para.align, kind, style: para.style.clone(), list: para.list })
     }
 
     pub fn to_kind(&self) -> BlockKind {
-        let para = Paragraph { runs: self.text.to_runs(), align: self.align, style: self.style.clone() };
+        let list = if matches!(self.kind, BlockType::Paragraph) { self.list } else { None };
+        let para = Paragraph { runs: self.text.to_runs(), align: self.align, style: self.style.clone(), list };
         match self.kind {
             BlockType::Paragraph => BlockKind::Paragraph { para },
             BlockType::Heading(level) => BlockKind::Heading { level, para },
@@ -148,7 +152,9 @@ impl TextBlock {
             Some("Title" | "Subtitle") if text.is_empty() => None,
             _ => self.style.clone(),
         };
-        Self { text, align: self.align, kind, style }
+        // The next item of a list keeps its kind and level, counting on.
+        let list = self.list.map(|l| ledger_model::ListItem { start: ledger_model::ListStart::Auto, ..l });
+        Self { text, align: self.align, kind, style, list }
     }
 }
 

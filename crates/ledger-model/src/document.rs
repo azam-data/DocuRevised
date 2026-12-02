@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::chart::ChartSpec;
 use crate::ids::{BlockId, ChartId, ColId, IdGen, RowId, TableId};
+use crate::lists::ListItem;
 use crate::styles::{CharStyleName, StyleSheet};
 use crate::table::Table;
 
@@ -152,6 +153,9 @@ pub struct Paragraph {
     /// "Heading N" from their level and ignore this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,
+    /// A bulleted or numbered list item (P9-S2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list: Option<ListItem>,
 }
 
 impl Paragraph {

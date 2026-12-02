@@ -52,6 +52,7 @@ pub fn read(ui: &Ui) -> Vec<Input> {
                             // Shift+Enter is a line break inside the paragraph (P9-S1).
                             egui::Key::Enter if modifiers.shift => return key(Key::Insert("\u{2028}".into())),
                             egui::Key::Enter => Key::Insert("\n".into()),
+                            egui::Key::Tab => Key::ListLevel(!modifiers.shift),
                             // Ctrl+Shift+Space: a non-breaking space.
                             egui::Key::Space if modifiers.command && modifiers.shift => return key(Key::Insert("\u{a0}".into())),
                             egui::Key::Backspace if word => Key::WordBackspace,

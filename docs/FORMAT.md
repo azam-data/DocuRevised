@@ -69,7 +69,7 @@ Common: `id` (number). The rest depends on `type`:
 | `columns` | `left`, `right`: chart id or `null` (two charts side by side) | 3 (P5-S2) |
 | `page_break` | none | 1 |
 
-`para`: `{runs, align, style}`. `style` (P9-S1, optional): a paragraph style name such as `"Title"`; omitted for Normal; headings ignore it. `align`: `"left"` (default), `"center"`, `"right"`, `"justify"`. A run has `type`:
+`para`: `{runs, align, style, list}`. `style` (P9-S1, optional): a paragraph style name such as `"Title"`; omitted for Normal; headings ignore it. `list` (P9-S2, optional): `{kind: "bullet" | "number", level: 0-3, start: "restart" | "continue"}` (`start` omitted for automatic: count on from the item right above, else from 1). Numbers are not stored; they are worked out from the order of the items. `align`: `"left"` (default), `"center"`, `"right"`, `"justify"`. A run has `type`:
 
 | `type` | Fields |
 | --- | --- |

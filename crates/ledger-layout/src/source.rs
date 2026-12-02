@@ -17,7 +17,7 @@ use std::sync::Arc;
 use ledger_calc::{Calc, show};
 use ledger_model::{Block, BlockKind, ChartId, ChartSpec, ColId, Document, PageSetup, RowId, Run, Table, TableId};
 
-use crate::{PRELUDE, block_part, page_setup};
+use crate::{Ctx, PRELUDE, block_part, page_setup};
 
 /// What a string literal in a block's file holds.
 #[derive(Debug, Clone, PartialEq)]
@@ -89,10 +89,12 @@ struct Key {
     /// Tables shown (a table block, or a chart's source), with their value revisions.
     tables: Vec<(TableId, Option<Table>, u64)>,
     charts: Vec<Option<ChartSpec>>,
+    /// The list marker (P9-S2), which depends on the blocks before.
+    marker: Option<String>,
 }
 
-fn key(doc: &Document, calc: &Calc, block: &Block) -> Key {
-    let mut k = Key { kind: block.kind.clone(), fields: vec![], tables: vec![], charts: vec![] };
+fn key(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) -> Key {
+    let mut k = Key { kind: block.kind.clone(), fields: vec![], tables: vec![], charts: vec![], marker: ctx.of(block.id) };
     let table = |k: &mut Key, t: TableId| k.tables.push((t, doc.tables.get(&t).cloned(), calc.table_revision(t)));
     let chart = |k: &mut Key, c: ChartId| {
         let spec = doc.charts.get(&c).cloned();
@@ -122,8 +124,8 @@ fn key(doc: &Document, calc: &Calc, block: &Block) -> Key {
 }
 
 /// True when `k` still describes `block`; compares without copying tables.
-fn same(k: &Key, doc: &Document, calc: &Calc, block: &Block) -> bool {
-    if k.kind != block.kind {
+fn same(k: &Key, doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) -> bool {
+    if k.kind != block.kind || k.marker != ctx.of(block.id) {
         return false;
     }
     let tables_same = k.tables.iter().all(|(id, t, rev)| doc.tables.get(id) == t.as_ref() && calc.table_revision(*id) == *rev);
@@ -173,15 +175,16 @@ impl SourceCache {
         main.push_str(&styles);
         let mut parts = Vec::with_capacity(doc.blocks.len());
         let mut old = std::mem::take(&mut self.parts);
+        let ctx = Ctx::new(doc);
         self.rebuilt = 0;
         for block in &doc.blocks {
             let (k, part) = match old.remove(&block.id.0) {
-                Some((k, part)) if same(&k, doc, calc, block) => (k, part),
+                Some((k, part)) if same(&k, doc, calc, &ctx, block) => (k, part),
                 _ => {
                     self.rebuilt += 1;
-                    let (text, map) = block_part(doc, calc, block);
+                    let (text, map) = block_part(doc, calc, &ctx, block);
                     let map = map.into_iter().map(|p| Piece { at: p.at + PART_HEADER.len(), ..p }).collect();
-                    (key(doc, calc, block), Arc::new(Part { block: block.id.0, text: format!("{PART_HEADER}{text}"), map }))
+                    (key(doc, calc, &ctx, block), Arc::new(Part { block: block.id.0, text: format!("{PART_HEADER}{text}"), map }))
                 }
             };
             main.push_str(&format!("\n#include \"{}\"\n", part.file_name()));

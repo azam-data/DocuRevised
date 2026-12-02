@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-12-02 · P9-S2 Lists
+
+Result: paragraphs can be bulleted or numbered, four levels (1. a) i. 1)), with restart at 1 and continue-after-a-gap. Home > Lists: Bullets, Numbering, Increase/Decrease list level, Restart numbering, Continue numbering, on every paragraph the page selection touches. On the page Tab and Shift+Tab change the level, Enter continues the list and ends it on an empty item, Backspace at the start removes the marker. Numbers are computed once (`lists::markers`) for the page and Word; Word gets real numbering (bullets, and one numbering instance per restarted sequence).
+
+| Item | Result |
+| --- | --- |
+| Markers, levels, restart/continue rules (`lists.rs` unit tests) | pass |
+| Page: numbers shown, 7 mm per level, an inserted item renumbers the rest (`ledger-layout/tests/lists.rs`) | pass |
+| Toggle on a selection, levels, undo; Enter and Backspace end the list (`tests/lists.rs`) | pass |
+| Tab/Shift+Tab on the page change the level, no tab typed (`tests/page_typing.rs`) | pass |
+| Word numbering with a restart after a gap (`tests/lists.rs`) | pass |
+
+Findings: a block file now depends on document context (its list number), so `SourceCache` keys include it (`Ctx`); captions and footnote numbers (S4, S5) go the same way. The classic block column shows no markers. Tab outside a list still moves keyboard focus, as before.
+
 ## 2026-12-02 · P9-S1 Named styles and fonts
 
 Result: a style sheet per document (Normal, Title, Subtitle, Heading 1-3, Caption, Note, Quote; Strong and Emphasis) with font (Libertinus Serif or the newly bundled Source Sans 3), size, colour, bold, italic, space before/after, indents, keep with next, alignment. Home > Styles applies a style; Format > Styles ("Styles…") changes one and every use follows (one undo step). The rules live in `main.typ` only, so a style change rebuilds no block file (it forces a full layout). Word gets real paragraph and character styles. Shift+Enter is a soft line break, Ctrl+Shift+Space a non-breaking space. Charts now use Source Sans 3.

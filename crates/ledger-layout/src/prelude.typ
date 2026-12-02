@@ -152,3 +152,11 @@
   breakable: false,
   align(center, image(bytes(svg), format: "svg", width: pct, alt: alt)),
 )
+
+// A list item (P9-S2): the marker in a hanging column 7mm wide, the whole
+// item indented 7mm per level. Items sit closer together than paragraphs.
+#let ledger-li(level, marker, body) = block(above: 0.6em, below: 0.6em, pad(left: level * 7mm, grid(
+  columns: (7mm, 1fr),
+  marker,
+  body,
+)))

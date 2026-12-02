@@ -9,7 +9,7 @@ use chrono::NaiveDate;
 use ledger_calc::Calc;
 use ledger_layout::{PRELUDE, block_source, str_lit, typst_source};
 use ledger_model::{
-    Alignment, Block, BlockKind, Borders, Cell, CellInput, Column, Document, HAlign, Merge, Paper, Paragraph, Run,
+    Alignment, Block, BlockKind, ListKind, Borders, Cell, CellInput, Column, Document, HAlign, Merge, Paper, Paragraph, Run,
     Shading, Table, TableKind, TableStyle, TextStyle, sample,
 };
 
@@ -61,7 +61,7 @@ fn every_block() -> Document {
     doc.tables.insert(tid, t);
     let style = |bold, italic, underline| TextStyle { bold, italic, underline, char_style: None };
     let mut blocks = vec![
-        BlockKind::Heading { level: 1, para: Paragraph { runs: plain("Title with *stars* and #hash"), align: Alignment::Center, style: None } },
+        BlockKind::Heading { level: 1, para: Paragraph { runs: plain("Title with *stars* and #hash"), align: Alignment::Center, style: None, list: None } },
         BlockKind::Heading { level: 3, para: Paragraph::plain("Third level") },
         BlockKind::Paragraph {
             para: Paragraph {
@@ -77,10 +77,11 @@ fn every_block() -> Document {
                 ],
                 align: Alignment::Justify,
                 style: None,
+                list: None,
             },
         },
-        BlockKind::Paragraph { para: Paragraph { runs: plain("Markup stays text: $x$ _a_ `b` <c> @d \\e \"f\" // g = h [i]\nsecond line"), align: Alignment::Right, style: None } },
-        BlockKind::Paragraph { para: Paragraph { runs: vec![], align: Alignment::Left, style: None } },
+        BlockKind::Paragraph { para: Paragraph { runs: plain("Markup stays text: $x$ _a_ `b` <c> @d \\e \"f\" // g = h [i]\nsecond line"), align: Alignment::Right, style: None, list: None } },
+        BlockKind::Paragraph { para: Paragraph { runs: vec![], align: Alignment::Left, style: None, list: None } },
         // P9-S1: a named paragraph style, character styles and a soft line break.
         BlockKind::Paragraph {
             para: Paragraph {
@@ -97,8 +98,14 @@ fn every_block() -> Document {
                 ],
                 align: Alignment::Center,
                 style: Some("Title".into()),
+                list: None,
             },
         },
+        // P9-S2: a bullet, then a numbered list with a second level.
+        item("Bullet", ListKind::Bullet, 0),
+        item("First", ListKind::Number, 0),
+        item("Inner", ListKind::Number, 1),
+        item("Second", ListKind::Number, 0),
         BlockKind::Table { table: tid },
         BlockKind::PageBreak,
         BlockKind::Chart { chart: ledger_model::ChartId(404) },
@@ -109,6 +116,11 @@ fn every_block() -> Document {
         doc.blocks.push(Block { id, kind });
     }
     doc
+}
+
+fn item(text: &str, kind: ListKind, level: u8) -> BlockKind {
+    let list = Some(ledger_model::ListItem { level, ..ledger_model::ListItem::new(kind) });
+    BlockKind::Paragraph { para: Paragraph { list, ..Paragraph::plain(text) } }
 }
 
 fn plain(s: &str) -> Vec<Run> {

@@ -42,6 +42,8 @@ pub enum Key {
     ParaDown,
     PageUp,
     PageDown,
+    /// Tab and Shift+Tab in a list item: one level deeper or shallower (P9-S2).
+    ListLevel(bool),
 }
 
 impl PageCaret {
@@ -73,6 +75,15 @@ pub fn apply_range(session: &mut Session, at: PageCaret, key: &Key) -> Option<Do
     let len = tb.text.len();
     let offset = at.offset.min(len);
     match key {
+        // Enter in an empty list item, or Backspace at its start, ends the list there (P9-S2).
+        Key::Insert(t) if t == "\n" && len == 0 && tb.list.is_some() => {
+            session.end_list(at.block);
+            Some(caret(at))
+        }
+        Key::Backspace if offset == 0 && tb.list.is_some() => {
+            session.end_list(at.block);
+            Some(caret(at))
+        }
         Key::Insert(_) | Key::InsertStyled(..) => {
             let (s, style) = match key {
                 Key::InsertStyled(s, style) => (s, *style),

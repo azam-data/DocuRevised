@@ -15,6 +15,7 @@ pub mod crash;
 pub mod crash_win;
 mod dialogs;
 pub mod docx_export;
+mod docx_lists;
 mod docx_styles;
 pub mod more_actions;
 mod styles_ui;

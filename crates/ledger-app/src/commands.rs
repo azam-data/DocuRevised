@@ -210,6 +210,14 @@ pub fn all() -> Vec<Cmd> {
     }
     v.push(cmd(More(M::Styles), "Styles…", "Aa", Home, "Styles"));
     v.extend([
+        cmd(More(M::Bullets), "Bullets", "*", Home, "Lists"),
+        cmd(More(M::Numbering), "Numbering", "1.", Home, "Lists"),
+        cmd(More(M::ListShallower), "Decrease list level", "<", Home, "Lists"),
+        cmd(More(M::ListDeeper), "Increase list level", ">", Home, "Lists"),
+        cmd(More(M::RestartNumbering), "Restart numbering at 1", "1", Home, "Lists"),
+        cmd(More(M::ContinueNumbering), "Continue numbering", "n+", Home, "Lists"),
+    ]);
+    v.extend([
         cmd(MoveBlockUp, "Move block up", "Up", Home, "Blocks"),
         cmd(MoveBlockDown, "Move block down", "Dn", Home, "Blocks"),
         cmd(DeleteBlock, "Delete block", "Del", Home, "Blocks"),

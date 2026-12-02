@@ -86,6 +86,13 @@ pub fn press(
                 _ => Some(DocRange::new(DocPos::new(at.block, 0), DocPos::new(at.block, 1))),
             }
         }
+        Key::ListLevel(deeper) => {
+            let (a, b) = sel.ordered(&session.doc)?;
+            let (i, j) = (session.doc.block_index(a.block)?, session.doc.block_index(b.block)?);
+            let ids: Vec<_> = session.doc.blocks[i..=j].iter().map(|b| b.id).collect();
+            session.list_level(&ids, *deeper);
+            Some(sel)
+        }
         Key::Left | Key::Right => {
             let forward = *key == Key::Right;
             session.end_typing();
