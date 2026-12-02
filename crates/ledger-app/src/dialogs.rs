@@ -28,6 +28,8 @@ pub(crate) enum Dialog {
     Picture(crate::images_ui::PictureDraft),
     /// Insert > Cross-reference (P9-S4).
     CrossRef(crate::captions_ui::CrossRefDraft),
+    /// Insert or edit a footnote (P9-S5).
+    Footnote(crate::captions_ui::NoteDraft),
 }
 
 impl Dialog {
@@ -122,6 +124,19 @@ impl LedgerApp {
                 if apply && let Some(i) = draft.chosen {
                     let (target, page) = (draft.targets[i].0, draft.page);
                     self.insert_cross_ref(target, page);
+                }
+            }
+            Dialog::Footnote(draft) => {
+                let mut apply = false;
+                let title = if draft.at.is_some() { "Edit footnote" } else { "Insert footnote" };
+                crate::modal::show(ctx, "footnote", title, |ui| {
+                    let l = ui.label("Footnote text");
+                    ui.add(egui::TextEdit::multiline(&mut draft.text).desired_rows(3).desired_width(360.0)).labelled_by(l.id);
+                    ok_cancel(ui, None, &mut apply, &mut close);
+                });
+                if apply {
+                    let d = std::mem::take(draft);
+                    self.apply_footnote(d);
                 }
             }
             Dialog::InsertTable(spec) => {

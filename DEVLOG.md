@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-02 · P9-S5 Footnotes, table of contents, lists of tables and figures
+
+Result: References > Footnote… inserts a footnote at the caret (or edits the one beside it); Typst numbers it and sets it at the page foot, Word gets real footnotes. References > Table of contents, List of tables, List of figures insert a contents block: one line per heading (levels 1-3) or caption, dot leaders and the page; a click on a line on the page goes there, and the PDF links each line. Word gets TOC fields (`\o "1-3"`, `\c "Table"`, `\c "Figure"`) with the lines filled in.
+
+| Item | Result |
+| --- | --- |
+| Contents lines with pages, click leads to the heading, PDF links, notes at the foot (`ledger-layout/tests/notes.rs`) | pass |
+| Window compile counts footnotes on and keeps earlier notes on its first page; pages equal the full layout | pass |
+| Footnote insert, edit, undo; contents first; Word TOC and footnotes (`tests/notes.rs`) | pass |
+| Speed check (P8-S1 report + contents, list of tables, captions, a footnote per section, "+st"): 187 pages, keystroke to screen 36 ms mean, 44 ms worst (plain report 27 ms), window pages equal the full layout | pass |
+
+Findings: a footnote whose words Typst moves to the next page would break the window compile; footnote bodies carry a label so the layout knows each one's page, and the window sets those that land on its first page. Contents page numbers are filled by Typst (`context`), so in a window compile a contents block's pages update with the full layout that follows. The classic block column shows a footnote as `*` and no contents block.
+
 ## 2026-12-02 · P9-S4 Captions and cross-references
 
 Result: captions on tables (above) and charts, pictures and two-column rows (below): References > Insert caption adds a Caption-style paragraph that shows "Table n: " or "Figure n: ", counted in document order. References > Cross-reference puts a reference at the caret to any heading or caption, showing its label, the heading text, or its page; a deleted target shows "[reference missing]". Word: `SEQ` fields inside `_Ref<id>` bookmarks (headings bookmarked too) and `REF`/`PAGEREF` fields with Ledger's value as the result.

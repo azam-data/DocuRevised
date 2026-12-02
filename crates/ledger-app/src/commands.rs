@@ -6,7 +6,7 @@ use crate::app::{ALIGNMENTS, Action, BLOCK_TYPES, LedgerApp};
 use crate::chart_dialog::ChartAction;
 use crate::chart_edit::Side;
 use crate::session::Caret;
-use ledger_model::BlockKind;
+use ledger_model::{BlockKind, ContentsKind};
 
 /// Ribbon tabs, in display order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -257,6 +257,10 @@ pub fn all() -> Vec<Cmd> {
         cmd(InsertField, "Field from selected cell", "[]", References, "Fields"),
         cmd(More(M::InsertCaption), "Insert caption", "Cap", References, "Captions"),
         cmd(More(M::CrossReference), "Cross-reference…", "Ref", References, "Captions"),
+        cmd(More(M::Footnote), "Footnote…", "Fn", References, "Footnotes"),
+        cmd(More(M::Contents(ContentsKind::Headings)), "Table of contents", "TOC", References, "Contents"),
+        cmd(More(M::Contents(ContentsKind::Tables)), "List of tables", "LoT", References, "Contents"),
+        cmd(More(M::Contents(ContentsKind::Figures)), "List of figures", "LoF", References, "Contents"),
         cmd(ShowFormulas, "Show formulas", "fx", References, "Formulas"),
         cmd(ZoomIn, "Zoom in", "+", View, "Zoom"),
         cmd(ZoomOut, "Zoom out", "-", View, "Zoom"),

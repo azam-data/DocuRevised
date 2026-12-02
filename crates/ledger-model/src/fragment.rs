@@ -29,6 +29,8 @@ pub enum Piece {
     PageBreak,
     /// A picture with its file, so it pastes into another document too (P9-S3).
     Image { image: ImageSpec, media: Option<Media> },
+    /// A contents block (P9-S5).
+    Contents { contents: crate::contents::ContentsKind },
 }
 
 /// One side of a copied two-column row.
@@ -71,6 +73,7 @@ fn piece_of(doc: &Document, b: &Block, a: usize, z: usize) -> Option<Piece> {
         }
         BlockKind::PageBreak => Piece::PageBreak,
         BlockKind::Image { image } => Piece::Image { image: image.clone(), media: doc.media.get(&image.media).cloned() },
+        BlockKind::Contents { contents } => Piece::Contents { contents: *contents },
     })
 }
 
@@ -255,6 +258,7 @@ impl Inserter<'_> {
                 (self.push(BlockKind::Columns { left: l, right: r }), 1)
             }
             Piece::PageBreak => (self.push(BlockKind::PageBreak), 1),
+            Piece::Contents { contents } => (self.push(BlockKind::Contents { contents: *contents }), 1),
             Piece::Image { image, media } => {
                 self.media(&image.media, media);
                 (self.push(BlockKind::Image { image: image.clone() }), 1)

@@ -142,7 +142,7 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) 
     // `wrap` holds `\0` where the body goes; the map is shifted by what comes before it.
     let text_block = |wrap: String, runs: &[ledger_model::Run], map: &mut Vec<Piece>| {
         let mut body_map = Vec::new();
-        let body = text::mapped_runs(doc, calc, &|t| ctx.ref_text(doc, t), runs, &mut body_map);
+        let body = text::mapped_runs(doc, calc, &|t| ctx.ref_text(doc, t), block.id.0, runs, &mut body_map);
         let (pre, post) = wrap.split_once('\0').expect("placeholder");
         map.extend(body_map.into_iter().map(|p| Piece { at: p.at + pre.len(), ..p }));
         format!("{pre}{body}{post} {label}")
@@ -202,6 +202,7 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) 
         // The mark before the break tells the page view where the page ends (P8-S8).
         BlockKind::PageBreak => format!("#metadata((ledger: \"break\", b: {}))#pagebreak()", block.id.0),
         BlockKind::Image { image } => format!("{} {label}", aligned(image.align, &image_call(doc, image)[1..])),
+        BlockKind::Contents { contents } => format!("{} {label}", contents_call(doc, *contents, &mut map)),
     };
     s.push('\n');
     (s, map)
@@ -215,6 +216,20 @@ fn chart_call(doc: &Document, calc: &Calc, chart: ledger_model::ChartId) -> Stri
     };
     let width = if pct < 100 { format!(", pct: {pct}%") } else { String::new() };
     format!("#ledger-chart({}, {}{width})", str_lit(&svg), str_lit(title))
+}
+
+/// `#ledger-toc(title, ((level, [text], <target>), ...))` for a contents block
+/// (P9-S5); each line's text is mapped so a click leads to its block.
+fn contents_call(doc: &Document, kind: ledger_model::ContentsKind, map: &mut Vec<Piece>) -> String {
+    let mut s = format!("#ledger-toc({}, (", str_lit(kind.title()));
+    for e in ledger_model::contents::entries(doc, kind) {
+        let lit = str_lit(if e.text.is_empty() { " " } else { &e.text });
+        s.push_str(&format!("({}, [#", e.level));
+        map.push(Piece { at: s.len(), target: source::Target::Link { to: e.block.0 } });
+        s.push_str(&format!("{lit}], <b{}>), ", e.block.0));
+    }
+    s.push_str("))");
+    s
 }
 
 /// `#ledger-image(path, alt, pct)` for a picture (P9-S3); a missing file shows a grey box.

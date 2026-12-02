@@ -5,6 +5,7 @@
 //! Calculated values are not stored here; they are derived by the calc engine.
 
 pub mod captions;
+pub mod contents;
 mod chart;
 mod command;
 mod document;
@@ -19,6 +20,7 @@ mod styles;
 mod table;
 
 pub use captions::CaptionKind;
+pub use contents::ContentsKind;
 pub use chart::{ChartKind, ChartRange, ChartSpec, LegendPos, LimitLine};
 pub use command::{Command, CommandError, History, valid_name as valid_table_name};
 pub use document::{

@@ -4,9 +4,10 @@
 //! bookmark, with the value Ledger shows as the field's result, so the file
 //! reads right before Word updates its fields.
 
-use docx_rs::{FieldCharType, InstrText, Paragraph, Run};
+use docx_rs::{Docx, FieldCharType, Footnote, InstrText, Paragraph, Run, TableOfContents, TableOfContentsItem};
 use ledger_model::captions::{MISSING_REF, ref_text};
-use ledger_model::{BlockId, CaptionKind, Document};
+use ledger_model::contents::entries;
+use ledger_model::{BlockId, CaptionKind, ContentsKind, Document};
 
 use std::collections::HashMap;
 
@@ -50,4 +51,27 @@ pub fn ref_runs(doc: &Document, labels: &HashMap<BlockId, String>, target: Block
     } else {
         field(format!(" REF {} \\h ", bookmark(target)), &text)
     }
+}
+
+/// A footnote (P9-S5): Word numbers it and puts its words at the page foot.
+pub fn footnote_run(text: &str) -> Run {
+    let note = Footnote::new().add_content(Paragraph::new().add_run(Run::new().add_text(text)));
+    Run::new().add_footnote_reference(note)
+}
+
+/// A contents block as a Word table-of-contents field (P9-S5): headings 1-3,
+/// or the captions of one kind. The lines are written out with their links so
+/// the file reads right at once; Word fills in the pages when it updates fields.
+pub fn add_contents(d: Docx, doc: &Document, kind: ContentsKind) -> Docx {
+    let toc = match kind {
+        ContentsKind::Headings => TableOfContents::new().heading_styles_range(1, 3),
+        ContentsKind::Tables => TableOfContents::with_instr_text("TOC \\h \\z \\c \"Table\""),
+        ContentsKind::Figures => TableOfContents::with_instr_text("TOC \\h \\z \\c \"Figure\""),
+    };
+    let mut toc = toc.hyperlink().alias(kind.title()).dirty();
+    for e in entries(doc, kind) {
+        toc = toc.add_item(TableOfContentsItem::new().text(e.text).toc_key(bookmark(e.block)).level(e.level as usize).page_ref(""));
+    }
+    let title = Paragraph::new().add_run(Run::new().add_text(kind.title()).bold());
+    d.add_paragraph(title).add_table_of_contents(toc)
 }

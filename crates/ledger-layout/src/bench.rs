@@ -104,6 +104,39 @@ pub fn report(scale: f64) -> Document {
     doc
 }
 
+/// The report with the structure of a real one (P9-S5): a table of contents
+/// and a list of tables at the start, a caption above every table and a
+/// footnote in the second paragraph of every section.
+pub fn with_structure(doc: &mut Document) {
+    use ledger_model::{CaptionKind, ContentsKind};
+    let mut blocks = Vec::with_capacity(doc.blocks.len() * 2);
+    for kind in [ContentsKind::Headings, ContentsKind::Tables] {
+        let id = doc.ids.block();
+        blocks.push(Block { id, kind: BlockKind::Contents { contents: kind } });
+    }
+    let mut para_in_section = 0;
+    for b in std::mem::take(&mut doc.blocks) {
+        match &b.kind {
+            BlockKind::Heading { .. } => para_in_section = 0,
+            BlockKind::Table { .. } => {
+                let id = doc.ids.block();
+                let para = Paragraph { caption: Some(CaptionKind::Table), style: Some("Caption".into()), ..Paragraph::plain("Balances by quarter") };
+                blocks.push(Block { id, kind: BlockKind::Paragraph { para } });
+            }
+            _ => {}
+        }
+        let mut b = b;
+        if let BlockKind::Paragraph { para } = &mut b.kind {
+            para_in_section += 1;
+            if para_in_section == 2 {
+                para.runs.push(Run::Note { text: "Figures are unaudited and rounded to the nearest thousand.".into() });
+            }
+        }
+        blocks.push(b);
+    }
+    doc.blocks = blocks;
+}
+
 /// 50 rows x 10 columns: a text column, eight numbers, a row total (formula); a column total row.
 fn table(doc: &mut Document, rng: &mut Lcg, n: usize) -> Table {
     let rows: Vec<_> = (0..ROWS).map(|_| doc.ids.row()).collect();

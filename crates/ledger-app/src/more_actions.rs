@@ -3,7 +3,7 @@
 //! and search treat them like any other action.
 
 use eframe::egui;
-use ledger_model::{BlockId, ListKind, ListStart, PARA_STYLES, StyleProp};
+use ledger_model::{BlockId, ContentsKind, ListKind, ListStart, PARA_STYLES, StyleProp};
 
 use crate::app::LedgerApp;
 use crate::commands::State;
@@ -33,6 +33,9 @@ pub enum More {
     /// Captions and cross-references (P9-S4).
     InsertCaption,
     CrossReference,
+    /// Footnotes and contents (P9-S5).
+    Footnote,
+    Contents(ContentsKind),
 }
 
 impl More {
@@ -45,7 +48,8 @@ impl More {
             More::PictureProperties | More::PictureSideBySide => s.on_image,
             More::Styles => s.writable,
             More::InsertCaption => s.on_table || s.on_chart || s.on_image || s.on_columns,
-            More::CrossReference => s.in_text,
+            More::CrossReference | More::Footnote => s.in_text,
+            More::Contents(_) => s.writable,
         }
     }
 
@@ -105,6 +109,8 @@ impl LedgerApp {
             }
             More::InsertCaption => self.insert_caption(),
             More::CrossReference => self.dialog = Some(Dialog::CrossRef(self.cross_ref_draft())),
+            More::Footnote => self.dialog = self.footnote_draft().map(Dialog::Footnote),
+            More::Contents(kind) => self.insert_contents(kind),
             More::Styles => {
                 let current = self.editor.current.and_then(|c| self.session.para_style(c.block()));
                 self.dialog = Some(Dialog::Styles(crate::styles_ui::StylesDraft::new(&self.session.doc.styles, current)));

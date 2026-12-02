@@ -151,6 +151,9 @@ pub enum Run {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         page: bool,
     },
+    /// A footnote (P9-S5): its number in the text, its words at the page foot.
+    /// Counts as one character.
+    Note { text: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -192,6 +195,8 @@ pub enum BlockKind {
     PageBreak,
     /// A picture (P9-S3).
     Image { image: ImageSpec },
+    /// A table of contents, or a list of tables or figures (P9-S5).
+    Contents { contents: crate::contents::ContentsKind },
 }
 
 /// One side of a two-column row: a chart (a bare chart id in the file, as

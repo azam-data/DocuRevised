@@ -186,6 +186,7 @@ fn kinds(s: &Session) -> Vec<&'static str> {
             BlockKind::Columns { .. } => "columns",
             BlockKind::PageBreak => "break",
             BlockKind::Image { .. } => "image",
+            BlockKind::Contents { .. } => "contents",
         })
         .collect()
 }

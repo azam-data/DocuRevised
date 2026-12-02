@@ -142,6 +142,7 @@ fn runs_text(doc: &Document, calc: &Calc, runs: &[Run]) -> String {
         .map(|r| match r {
             Run::Text { text, .. } => text.clone(),
             Run::Field { table, row, col } => show::field_text(doc, calc, *table, *row, *col),
+            Run::Note { text } => format!(" [Note: {text}]"),
             // Plain text has no pages.
             Run::Ref { page: true, .. } => "#".into(),
             Run::Ref { block, .. } => ledger_model::captions::ref_text(doc, &labels, *block).unwrap_or_else(|| ledger_model::captions::MISSING_REF.into()),
@@ -186,6 +187,13 @@ pub fn plain_text(doc: &Document, calc: &Calc) -> String {
             }
             BlockKind::PageBreak => parts.push("----- page break -----".into()),
             BlockKind::Image { image } => parts.push(picture_text(image)),
+            BlockKind::Contents { contents } => {
+                let mut s = contents.title().to_string();
+                for e in ledger_model::contents::entries(doc, *contents) {
+                    s.push_str(&format!("\n{}{}", "  ".repeat(e.level.saturating_sub(1) as usize), e.text));
+                }
+                parts.push(s);
+            }
         }
     }
     let mut s = parts.join("\n\n");

@@ -230,6 +230,8 @@ fn tab_in_a_list_item_changes_its_level() {
     h.state_mut().session.toggle_list(&[b0], ledger_model::ListKind::Bullet);
     settle(&mut h);
     focus_at(&mut h, DocRange::caret(DocPos::new(b0, 3)));
+    // Tab is taken from keyboard focus only once the caret's block is known to be a list item.
+    settle(&mut h);
     key(&mut h, egui::Key::Tab, false);
     assert_eq!(h.state().session.list_item(b0).unwrap().level, 1);
     key(&mut h, egui::Key::Tab, true);

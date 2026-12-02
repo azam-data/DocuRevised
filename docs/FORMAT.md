@@ -22,7 +22,7 @@ Saving writes a temporary file next to the target, keeps the previous file as `<
 
 - `format_version`: the version of the layout this file was written in.
 - `minimum_reader_version`: the oldest app version that can read it. An app whose own version is lower **refuses** the file ("needs a newer version"); it never opens it read-only.
-- Version 4 (P9-S3, S4): `minimum_reader_version` is 4 only when the document shows a picture or has a `ref` run; a file without pictures stays readable by version 3 apps.
+- Version 4 (P9-S3, S4): `minimum_reader_version` is 4 only when the document shows a picture or has a `ref` or `note` run or a `contents` block; a file without pictures stays readable by version 3 apps.
 - `app`: `ledger <version>`, for support only.
 
 | Version | Change | Opening an older file |
@@ -71,6 +71,7 @@ Common: `id` (number). The rest depends on `type`:
 | `columns` | `left`, `right`: chart id, picture (an `image` object, below) or `null`, side by side | 3 (P5-S2); pictures 4 |
 | `image` | `image`: `{media, width_pct, align, alt}`: `media` names the file in `media/`, `width_pct` 5 to 100 (default 100) of the text width, `align` as for paragraphs (default `"center"`), `alt` description for screen readers | 4 (P9-S3) |
 | `page_break` | none | 1 |
+| `contents` | `contents`: `"headings"` (table of contents, headings 1-3), `"tables"` or `"figures"` (lists of captions); the lines and pages are worked out when laid out | 4 (P9-S5) |
 
 `para`: `{runs, align, style, list, caption}`. `caption` (P9-S4, optional): `"table"` or `"figure"`; the paragraph shows "Table n: " or "Figure n: " before its text, numbered in document order (numbers are not stored). `style` (P9-S1, optional): a paragraph style name such as `"Title"`; omitted for Normal; headings ignore it. `list` (P9-S2, optional): `{kind: "bullet" | "number", level: 0-3, start: "restart" | "continue"}` (`start` omitted for automatic: count on from the item right above, else from 1). Numbers are not stored; they are worked out from the order of the items. `align`: `"left"` (default), `"center"`, `"right"`, `"justify"`. A run has `type`:
 
@@ -78,6 +79,7 @@ Common: `id` (number). The rest depends on `type`:
 | --- | --- |
 | `text` | `text`; optional `bold`, `italic`, `underline` (bool, omitted when false); optional `char_style`: `"Strong"` or `"Emphasis"` (P9-S1). U+2028 in `text` is a soft line break (Shift+Enter) |
 | `field` | `table`, `row`, `col`: a live value from a cell (added P3-S4) |
+| `note` | `text`: a footnote; its number shows in the text, its words at the page foot. Format 4 (P9-S5) |
 | `ref` | `block`: a heading or caption paragraph; optional `page` (true: the page it is on, else its label such as "Table 2" or the heading's text). A deleted target shows "[reference missing]". Format 4 (P9-S4) |
 
 ### `styles`

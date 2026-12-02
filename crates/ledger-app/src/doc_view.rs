@@ -447,7 +447,7 @@ fn layout_job(
         let mut style = a.style;
         style.bold |= heading;
         let (family, slant) = fonts.pick(style);
-        let field = a.field.is_some() || a.reference.is_some();
+        let field = a.field.is_some() || a.reference.is_some() || a.note.is_some();
         let color = if field { FIELD_FG } else { INK };
         TextFormat {
             font_id: FontId::new(size, family),
@@ -461,16 +461,18 @@ fn layout_job(
     let mut run = String::new();
     let mut run_attr: Option<Attr> = None;
     for (ch, attr) in st.text.chars().zip(&st.attrs) {
-        if run_attr != Some(*attr) {
-            if let Some(a) = run_attr {
-                job.append(&std::mem::take(&mut run), 0.0, format(&a));
+        if run_attr.as_ref() != Some(attr) {
+            if let Some(a) = &run_attr {
+                job.append(&std::mem::take(&mut run), 0.0, format(a));
             }
-            run_attr = Some(*attr);
+            run_attr = Some(attr.clone());
         }
         match (attr.field, values) {
             (Some(f), Some(session)) => run.push_str(&crate::field::field_text(session, f)),
             (Some(_), None) => run.push('#'),
             _ if attr.reference.is_some() => run.push_str(&values.map(|s| s.ref_shown(attr.reference.unwrap())).unwrap_or_else(|| "#".into())),
+            // A footnote (P9-S5) shows as a star; its words are on the page view.
+            _ if attr.note.is_some() => run.push('*'),
             // A soft line break (P9-S1) shows as a new line; one character either way.
             _ if ch == '\u{2028}' => run.push('\n'),
             _ => run.push(ch),
