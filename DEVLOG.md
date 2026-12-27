@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-27 · P11-S7 Conditional formatting
+
+Result: done. Table Design > Conditional format: negative, above, below, between; limits are numbers or cells; text or fill colour on screen, PDF, .docx and .xlsx (native rules). File format 6.
+
+| Acceptance | Result |
+| --- | --- |
+| Rules follow values, limit cells and inserted rows | pass (`ledger-app/tests/rules.rs`) |
+| Saved and exported | pass |
+
+Findings: P11-S6 did not write named ranges to the file; fixed here with a save and reopen test.
+
 ## 2026-12-27 · P11-S6 Spreadsheet editing
 
 Result: done. Fill down and right (Ctrl+D, Ctrl+R), cell copy and paste with moving formulas, sort rows, named ranges (References > Names), whole columns, `$`. File format 5.

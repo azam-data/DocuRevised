@@ -11,6 +11,7 @@ mod extras;
 pub mod lock;
 mod resilient;
 pub mod xlsx_export;
+mod xlsx_rules;
 pub mod xlsx_import;
 
 use std::collections::BTreeMap;
@@ -32,7 +33,8 @@ use zip::write::SimpleFileOptions;
 /// 3: charts read a range by corner ids, with kind, titles, legend (P5-S1).
 /// 4: picture blocks and pictures in two-column rows, files in `media/` (P9-S3).
 /// 5: named ranges, `$` and whole-column references (P11-S6).
-pub const FORMAT_VERSION: u32 = 5;
+/// 6: conditional formatting rules (P11-S7); older apps keep them unread.
+pub const FORMAT_VERSION: u32 = 6;
 /// Oldest app format that can still read what this build writes.
 pub const MINIMUM_READER_VERSION: u32 = 3;
 /// Oldest format this build can migrate from.
@@ -197,6 +199,12 @@ struct DocumentFile {
     /// Hyperlink targets (P9-S11); only those a run uses are written.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     links: std::collections::BTreeMap<u32, ledger_model::Link>,
+    /// Named ranges (P11-S6).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    names: std::collections::BTreeMap<String, String>,
+    /// Conditional formatting (P11-S7).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    rules: Vec<ledger_model::Rule>,
 }
 
 pub fn backup_path(path: &Path) -> PathBuf {
@@ -376,6 +384,8 @@ fn encode(doc: &Document, extras: &Extras) -> Result<Vec<u8>, FileError> {
         ids: doc.ids.clone(),
         styles: doc.styles.clone(),
         links: used_links(doc),
+        names: doc.names.clone(),
+        rules: doc.rules.clone(),
     };
     put("document.json", &json(&document, extras.fields.get("document.json"))?)?;
     for (id, table) in &doc.tables {
@@ -511,6 +521,8 @@ pub fn open_reader<R: Read + io::Seek>(source: R) -> Result<Opened, FileError> {
         ids: doc_file.ids,
         styles: doc_file.styles,
         links: doc_file.links,
+        names: doc_file.names,
+        rules: doc_file.rules,
         media,
         ..Default::default()
     };

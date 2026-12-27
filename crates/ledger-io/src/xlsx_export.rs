@@ -208,6 +208,7 @@ fn write_table(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table, sheet
     if t.header_rows > 0 {
         ws.set_freeze_panes(t.header_rows, 0)?;
     }
+    crate::xlsx_rules::write(ws, doc, t, sheets)?;
     ws.autofit();
     Ok(())
 }

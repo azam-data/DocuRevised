@@ -293,6 +293,7 @@ pub fn all() -> Vec<Cmd> {
     }
     v.extend([
         cmd(NumberFormat, "Number format…", "0.0", TableDesign, "Format"),
+        cmd(More(M::Rules), "Conditional format…", "Cf", TableDesign, "Format"),
         cmd(TableStyle, "Table style…", "St", TableDesign, "Format"),
         cmd(TableProperties, "Table properties…", "Tp", TableDesign, "Format"),
         cmd(More(M::Names), "Names…", "Nm", References, "Formulas"),

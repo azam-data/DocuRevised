@@ -67,6 +67,8 @@ pub enum More {
     Trace,
     /// Named ranges (P11-S6).
     Names,
+    /// Conditional formatting (P11-S7).
+    Rules,
     /// Cell formatting buttons (P9-S12).
     Cell(crate::cells_ui::CellCmd),
 }
@@ -95,6 +97,7 @@ impl More {
             More::Cell(_) => s.in_grid,
             More::Problems => true,
             More::Names => s.writable,
+            More::Rules => s.in_grid,
             More::Trace => s.in_grid,
         }
     }
@@ -178,6 +181,7 @@ impl LedgerApp {
             More::RollClear => self.toggle_roll_clear(),
             More::CheckCell => self.toggle_check(),
             More::Names => self.dialog = Some(Dialog::Names(self.names_draft())),
+            More::Rules => self.dialog = Some(Dialog::Rules(self.rules_draft())),
             More::NewFromTemplate | More::SaveTemplate | More::FindReplace | More::Problems | More::Trace => {}
             More::Direct(d) => {
                 self.direct(d);

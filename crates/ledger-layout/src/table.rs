@@ -57,7 +57,8 @@ pub(crate) fn mapped_table(calc: &Calc, t: &Table, block: u64, map: &mut Vec<Pie
                 continue;
             }
             let span = span.map_or(1, |&(_, a, b)| b - a + 1);
-            let look = t.cell(row, col.id).and_then(cell_look);
+            let rule = calc.look(t.id, row, col.id);
+            let look = cell_look(t.cell(row, col.id), rule.fill);
             let text = show::cell_shown(calc, t, row, col.id);
             let align = match show::input_of(t, row, col.id) {
                 // Nothing to align: written as before, so a page does not change.
@@ -78,6 +79,11 @@ pub(crate) fn mapped_table(calc: &Calc, t: &Table, block: u64, map: &mut Vec<Pie
                 show::Flag::Red => "true",
                 show::Flag::Green => "\"ok\"",
             };
+            // An error or check colour says more than a rule's.
+            let flag = match rule.text {
+                Some(c) if flag == "false" => format!("\"#{}\"", c.hex()),
+                _ => flag.to_string(),
+            };
             cells.push(match (span, error, look) {
                 (n, _, Some(look)) => format!("({lit}, \"{align}\", {n}, {flag}, {look})"),
                 (1, show::Flag::None, None) => format!("({lit}, \"{align}\")"),
@@ -93,17 +99,19 @@ pub(crate) fn mapped_table(calc: &Calc, t: &Table, block: u64, map: &mut Vec<Pie
 
 /// A cell's own fill and edge lines (P9-S12) as two dictionaries: the
 /// arguments for `table.cell`, and the second lines of double edges.
-fn cell_look(cell: &ledger_model::Cell) -> Option<String> {
+fn cell_look(cell: Option<&ledger_model::Cell>, rule_fill: Option<ledger_model::Rgb>) -> Option<String> {
     use ledger_model::LineStyle;
-    if cell.fill.is_none() && cell.borders.is_empty() {
+    let own_fill = cell.and_then(|c| c.fill);
+    let borders = cell.map(|c| c.borders).unwrap_or_default();
+    if rule_fill.or(own_fill).is_none() && borders.is_empty() {
         return None;
     }
     let mut args = vec![];
-    if let Some(f) = cell.fill {
+    if let Some(f) = rule_fill.or(own_fill) {
         args.push(format!("fill: rgb(\"#{}\")", f.hex()));
     }
     let (mut sides, mut doubles) = (vec![], vec![]);
-    let b = &cell.borders;
+    let b = &borders;
     for (name, edge) in [("top", b.top), ("bottom", b.bottom), ("left", b.left), ("right", b.right)] {
         let Some(e) = edge else { continue };
         let dash = match e.style {

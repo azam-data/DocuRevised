@@ -139,7 +139,7 @@ impl Layout {
         }
         self.paint_lines(painter, t);
         self.paint_totals(painter, t);
-        self.paint_cell_looks(painter, t);
+        self.paint_cell_looks(painter, t, session.calc());
         for (r, &row) in t.rows.iter().enumerate() {
             for (c, col) in t.columns.iter().enumerate() {
                 if self.anchor(r, c) != (r, c) || editing == Some((row, col.id)) {
@@ -180,14 +180,18 @@ impl Layout {
     }
 
     /// Each cell's own fill and edge lines (P9-S12), over the table's.
-    fn paint_cell_looks(&self, painter: &Painter, t: &Table) {
+    fn paint_cell_looks(&self, painter: &Painter, t: &Table, calc: &ledger_calc::Calc) {
         for (r, &row) in t.rows.iter().enumerate() {
             for (c, col) in t.columns.iter().enumerate() {
-                let Some(cell) = t.cell(row, col.id).filter(|_| self.anchor(r, c) == (r, c)) else { continue };
+                if self.anchor(r, c) != (r, c) {
+                    continue;
+                }
+                let cell = t.cell(row, col.id);
                 let rect = self.shown_rect(r, c);
-                if let Some(f) = cell.fill {
+                if let Some(f) = calc.look(t.id, row, col.id).fill.or(cell.and_then(|c| c.fill)) {
                     painter.rect_filled(rect, 0.0, Color32::from_rgb(f.0, f.1, f.2));
                 }
+                let Some(cell) = cell else { continue };
                 let b = &cell.borders;
                 let sides = [
                     (b.top, rect.left_top(), rect.right_top(), Vec2::new(0.0, 2.5)),
@@ -323,7 +327,7 @@ pub(crate) fn cell_look(
         _ if as_text => INK,
         show::Flag::Red => ERROR_INK,
         show::Flag::Green => OK_INK,
-        show::Flag::None => INK,
+        show::Flag::None => calc.look(t.id, row, col).text.map_or(INK, |c| Color32::from_rgb(c.0, c.1, c.2)),
     };
     (text, align, ink)
 }

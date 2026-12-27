@@ -13,6 +13,7 @@
 //!   a line that the move carries out past the range's end leaves it, and a line
 //!   carried in does not join it. A range that moves whole follows its lines.
 
+use crate::rules::Test;
 use crate::formula::{map_refs, stored_ref, Ref};
 use crate::chart::ChartRange;
 use crate::{Cell, CellInput, ColId, Command, Document, RowId, TableId};
@@ -77,6 +78,19 @@ fn rewrite(
         if &new != text {
             out.push(Command::SetName { name: name.clone(), target: Some(new) });
         }
+    }
+    // So do the ranges and limit cells of conditional formatting.
+    let mut rules = doc.rules.clone();
+    for r in &mut rules {
+        r.range = moved(table, &r.range);
+        match &mut r.test {
+            Test::Negative => {}
+            Test::Above(a) | Test::Below(a) => *a = moved(table, a),
+            Test::Between(a, b) => (*a, *b) = (moved(table, a), moved(table, b)),
+        }
+    }
+    if rules != doc.rules {
+        out.push(Command::SetRules { rules });
     }
     for t in doc.tables.values() {
         for (&(row, col), cell) in &t.cells {

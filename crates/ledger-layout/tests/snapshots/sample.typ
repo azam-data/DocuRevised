@@ -106,7 +106,7 @@
         place(if side == "top" { top + left } else { bottom + left }, dx: -ix, dy: dy, line(length: 100% + 2 * ix, stroke: s))
       }
       let flag = c.at(3, default: false)
-      let body = if flag == true { text(fill: ledger-error, c.at(0)) } else if flag == "ok" { text(fill: ledger-ok, c.at(0)) } else { c.at(0) }
+      let body = if flag == true { text(fill: ledger-error, c.at(0)) } else if flag == "ok" { text(fill: ledger-ok, c.at(0)) } else if type(flag) == str { text(fill: rgb(flag), c.at(0)) } else { c.at(0) }
       let body = if c.at(1) == "r" { box(body) } else { body }
       if bold { strong(body) } else { body }
     },

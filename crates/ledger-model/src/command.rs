@@ -51,6 +51,8 @@ pub enum Command {
     SetStyles { styles: Box<StyleSheet> },
     /// Add, change or (`None`) remove a named range (P11-S6).
     SetName { name: String, target: Option<String> },
+    /// Replace the conditional formatting rules (P11-S7).
+    SetRules { rules: Vec<crate::Rule> },
     InsertBlock { index: usize, block: Block },
     RemoveBlock { id: BlockId },
     MoveBlock { id: BlockId, to: usize },
@@ -130,6 +132,7 @@ impl Command {
                 };
                 SetName { name, target: old }
             }
+            SetRules { rules } => SetRules { rules: std::mem::replace(&mut doc.rules, rules) },
             InsertBlock { index, block } => {
                 if matches!(block.kind, BlockKind::Table { .. }) {
                     return Err(CommandError::TableBlock);
