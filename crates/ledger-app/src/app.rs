@@ -74,7 +74,7 @@ pub(crate) enum Next {
 
 const CTRL_ALT: Modifiers = Modifiers::COMMAND.plus(Modifiers::ALT);
 
-const SHORTCUTS: [(Action, Modifiers, Key); 26] = [
+const SHORTCUTS: [(Action, Modifiers, Key); 27] = [
     // Most specific first: Ctrl+Shift+S before Ctrl+S, Ctrl+Shift+Z before Ctrl+Z,
     // Ctrl+Alt+0 before Ctrl+0.
     (Action::Paragraph, CTRL_ALT, Key::Num0),
@@ -103,6 +103,7 @@ const SHORTCUTS: [(Action, Modifiers, Key); 26] = [
     (Action::Justify, Modifiers::COMMAND, Key::J),
     (Action::PageBreak, Modifiers::COMMAND, Key::Enter),
     (Action::More(crate::more_actions::More::Link), Modifiers::COMMAND, Key::K),
+    (Action::More(crate::more_actions::More::DataView), Modifiers::COMMAND, Key::Tab),
 ];
 
 pub struct LedgerApp {

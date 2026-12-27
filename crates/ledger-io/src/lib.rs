@@ -36,7 +36,8 @@ use zip::write::SimpleFileOptions;
 /// 6: conditional formatting rules (P11-S7); older apps keep them unread.
 /// 7: row filters (P11-S8).
 /// 8: tables that are not printed (P11-S9).
-pub const FORMAT_VERSION: u32 = 8;
+/// 9: data tables without a place on the page, and their tabs (P11-S10).
+pub const FORMAT_VERSION: u32 = 9;
 /// Oldest app format that can still read what this build writes.
 pub const MINIMUM_READER_VERSION: u32 = 3;
 /// Oldest format this build can migrate from.
@@ -213,6 +214,11 @@ struct DocumentFile {
     /// Tables that are not printed (P11-S9).
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     unprinted: std::collections::BTreeSet<ledger_model::TableId>,
+    /// The data view's tabs (P11-S10).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tab_order: Vec<ledger_model::TableId>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    tab_colors: std::collections::BTreeMap<ledger_model::TableId, ledger_model::Rgb>,
 }
 
 pub fn backup_path(path: &Path) -> PathBuf {
@@ -396,6 +402,8 @@ fn encode(doc: &Document, extras: &Extras) -> Result<Vec<u8>, FileError> {
         rules: doc.rules.clone(),
         filters: doc.filters.clone(),
         unprinted: doc.unprinted.clone(),
+        tab_order: doc.tab_order.clone(),
+        tab_colors: doc.tab_colors.clone(),
     };
     put("document.json", &json(&document, extras.fields.get("document.json"))?)?;
     for (id, table) in &doc.tables {
@@ -535,6 +543,8 @@ pub fn open_reader<R: Read + io::Seek>(source: R) -> Result<Opened, FileError> {
         rules: doc_file.rules,
         filters: doc_file.filters,
         unprinted: doc_file.unprinted,
+        tab_order: doc_file.tab_order,
+        tab_colors: doc_file.tab_colors,
         media,
         ..Default::default()
     };

@@ -65,6 +65,12 @@ pub enum Command {
     /// Add a table and the block that shows it.
     AddTable { index: usize, block: BlockId, table: Table },
     RemoveTable { id: TableId },
+    /// Add a table that is not on the page (P11-S10).
+    AddDataTable { table: Table },
+    /// Put an existing table on the page, or take its block away again.
+    PlaceTable { index: usize, block: BlockId, id: TableId },
+    UnplaceTable { id: TableId },
+    SetTabs { order: Vec<TableId>, colors: std::collections::BTreeMap<TableId, crate::Rgb> },
     RenameTable { id: TableId, name: String },
     SetTableProps { id: TableId, kind: TableKind, header_rows: u32 },
     InsertRow { table: TableId, at: usize, row: RowId, cells: Vec<(ColId, Cell)> },
@@ -213,15 +219,55 @@ impl Command {
                 RemoveTable { id }
             }
             RemoveTable { id } => {
+                let table = doc.tables.remove(&id).ok_or(CommandError::NoTable(id))?;
+                match doc.blocks.iter().position(|b| b.kind == BlockKind::Table { table: id }) {
+                    Some(index) => {
+                        let block = doc.blocks.remove(index).id;
+                        AddTable { index, block, table }
+                    }
+                    None => AddDataTable { table },
+                }
+            }
+            AddDataTable { table } => {
+                if !valid_name(&table.name) {
+                    return Err(CommandError::InvalidName(table.name));
+                }
+                if doc.table_by_name(&table.name).is_some() {
+                    return Err(CommandError::DuplicateName(table.name));
+                }
+                if doc.tables.contains_key(&table.id) {
+                    return Err(CommandError::DuplicateId(table.id.0));
+                }
+                let id = table.id;
+                doc.tables.insert(id, table);
+                RemoveTable { id }
+            }
+            PlaceTable { index, block, id } => {
+                if index > doc.blocks.len() {
+                    return Err(CommandError::OutOfRange(index));
+                }
+                if !doc.tables.contains_key(&id) || doc.blocks.iter().any(|b| b.kind == BlockKind::Table { table: id }) {
+                    return Err(CommandError::NoTable(id));
+                }
+                if doc.block_index(block).is_some() {
+                    return Err(CommandError::DuplicateId(block.0));
+                }
+                doc.blocks.insert(index, Block { id: block, kind: BlockKind::Table { table: id } });
+                UnplaceTable { id }
+            }
+            UnplaceTable { id } => {
                 let index = doc
                     .blocks
                     .iter()
                     .position(|b| b.kind == BlockKind::Table { table: id })
                     .ok_or(CommandError::NoTable(id))?;
-                let table = doc.tables.remove(&id).ok_or(CommandError::NoTable(id))?;
                 let block = doc.blocks.remove(index).id;
-                AddTable { index, block, table }
+                PlaceTable { index, block, id }
             }
+            SetTabs { order, colors } => SetTabs {
+                order: std::mem::replace(&mut doc.tab_order, order),
+                colors: std::mem::replace(&mut doc.tab_colors, colors),
+            },
             RenameTable { id, name } => {
                 if !valid_name(&name) {
                     return Err(CommandError::InvalidName(name));
@@ -415,7 +461,7 @@ impl Command {
             SetTitle { title } => title.len(),
             InsertBlock { block, .. } => kind_bytes(&block.kind),
             SetBlock { kind, .. } => kind_bytes(kind),
-            AddTable { table, .. } => table_bytes(table),
+            AddTable { table, .. } | AddDataTable { table } => table_bytes(table),
             RenameTable { name, .. } => name.len(),
             InsertRow { cells, .. } => cells.iter().map(|(_, c)| 24 + cell_bytes(c)).sum(),
             InsertColumn { cells, .. } => cells.iter().map(|(_, c)| 24 + cell_bytes(c)).sum(),
