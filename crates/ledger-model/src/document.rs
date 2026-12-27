@@ -421,6 +421,9 @@ pub struct Document {
     /// stands for, `[t3!r1c2:r4c2]`, always with its table.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub names: BTreeMap<String, String>,
+    /// Conditional formatting (P11-S7); a later rule wins over an earlier one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<crate::Rule>,
 }
 
 impl Document {

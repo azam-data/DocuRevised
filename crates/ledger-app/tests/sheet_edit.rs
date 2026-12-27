@@ -141,5 +141,11 @@ fn a_name_and_a_whole_column_work_in_formulas() {
     s.insert_row(t, 4).unwrap();
     set(&mut s, t, "B5", "5");
     assert_eq!(number(&s, rates, "B3"), 65.0);
+    // Names are saved with the document.
+    let path = std::env::temp_dir().join(format!("ledger-names-{}.ldg", std::process::id()));
+    ledger_io::save(&s.doc, &path).unwrap();
+    assert_eq!(ledger_io::open(&path).unwrap().doc.names, s.doc.names);
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(ledger_io::backup_path(&path));
     assert!(s.remove_name("Deposits"));
 }

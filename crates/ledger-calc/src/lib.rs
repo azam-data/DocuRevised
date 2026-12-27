@@ -13,8 +13,10 @@ mod engine;
 pub mod excel;
 pub mod partial;
 mod rewrite;
+mod rules;
 mod sheets;
 pub mod show;
+pub use rules::Look;
 mod spill;
 
 use std::collections::{BTreeMap, HashMap};
@@ -94,6 +96,8 @@ pub struct Calc {
     values: HashMap<CellAt, Value>,
     /// The formula cell that fills each cell a result spills into (D8).
     filled: HashMap<CellAt, CellAt>,
+    /// Cells coloured by conditional formatting (P11-S7).
+    looks: HashMap<CellAt, Look>,
     /// Bumped for a table whenever one of its formula values changes (P8-S2):
     /// lets the page source keep tables whose shown values did not move.
     table_rev: HashMap<TableId, u64>,
@@ -109,6 +113,7 @@ impl Calc {
             engine: engine::Engine::new(),
             values: HashMap::new(),
             filled: HashMap::new(),
+            looks: HashMap::new(),
             table_rev: HashMap::new(),
             rev: 0,
             unit: None,
@@ -132,25 +137,44 @@ impl Calc {
                 self.table_rev.insert(*t, self.rev);
             }
         }
-        if !self.engine.sync(doc) {
-            return unit_moved;
+        let changed = self.engine.sync(doc);
+        if changed {
+            let (values, filled) = self.engine.formula_values();
+            let moved: Vec<TableId> = values
+                .iter()
+                .filter(|(at, v)| self.values.get(at) != Some(v))
+                .map(|(at, _)| at.table)
+                .chain(self.values.keys().filter(|at| !values.contains_key(at)).map(|at| at.table))
+                .collect();
+            self.bump(moved);
+            self.values = values;
+            self.filled = filled;
         }
-        let (values, filled) = self.engine.formula_values();
-        let mut moved: Vec<TableId> = values
+        let looks = rules::evaluate(doc, &self.values);
+        let moved: Vec<TableId> = looks
             .iter()
-            .filter(|(at, v)| self.values.get(at) != Some(v))
+            .filter(|(at, l)| self.looks.get(at) != Some(l))
             .map(|(at, _)| at.table)
-            .chain(self.values.keys().filter(|at| !values.contains_key(at)).map(|at| at.table))
+            .chain(self.looks.keys().filter(|at| !looks.contains_key(at)).map(|at| at.table))
             .collect();
-        moved.sort();
-        moved.dedup();
-        for t in moved {
+        let recoloured = !moved.is_empty();
+        self.bump(moved);
+        self.looks = looks;
+        unit_moved || changed || recoloured
+    }
+
+    fn bump(&mut self, mut tables: Vec<TableId>) {
+        tables.sort();
+        tables.dedup();
+        for t in tables {
             self.rev += 1;
             self.table_rev.insert(t, self.rev);
         }
-        self.values = values;
-        self.filled = filled;
-        true
+    }
+
+    /// The colours conditional formatting gives a cell (P11-S7).
+    pub fn look(&self, table: TableId, row: RowId, col: ColId) -> Look {
+        self.looks.get(&CellAt { table, row, col }).copied().unwrap_or_default()
     }
 
     /// The document's display unit (P9-S8), as last synced.

@@ -319,8 +319,11 @@ fn word_table(calc: &Calc, t: &ModelTable, text_w: i32) -> Table {
             if r < header || total {
                 run = run.bold();
             }
+            let rule = calc.look(t.id, row, col.id);
             if error {
                 run = run.color(ERROR_COLOR);
+            } else if let Some(c) = rule.text {
+                run = run.color(c.hex());
             }
             let width: usize = grid[c..c + n].iter().sum();
             let mut cell = TableCell::new()
@@ -338,7 +341,7 @@ fn word_table(calc: &Calc, t: &ModelTable, text_w: i32) -> Table {
             if let Some(f) = fill {
                 cell = cell.shading(docx_rs::Shading::new().shd_type(docx_rs::ShdType::Clear).fill(f));
             }
-            cells.push(crate::docx_cells::look(cell, t.cell(row, col.id)));
+            cells.push(crate::docx_cells::look(cell, t.cell(row, col.id), rule.fill));
             c += n;
         }
         rows.push(TableRow::new(cells));

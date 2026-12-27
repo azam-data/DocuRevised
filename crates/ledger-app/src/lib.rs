@@ -21,6 +21,7 @@ mod docx_lists;
 mod docx_styles;
 pub mod more_actions;
 mod names_ui;
+mod rules_ui;
 mod images_ui;
 mod captions_ui;
 mod page_setup_ui;
@@ -76,6 +77,6 @@ pub mod table_style;
 
 pub use app::{Action, FilePicker, LedgerApp, NativePicker};
 pub use doc_view::EditorState;
-pub use session::{BlockType, Caret, Session};
+pub use session::{BlockType, Caret, Session, TestKind};
 pub use grid::{GridSel, TableAction};
 pub use table_edit::{NewTable, TableProps};

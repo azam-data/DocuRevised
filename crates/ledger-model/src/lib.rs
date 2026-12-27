@@ -20,6 +20,7 @@ mod media;
 mod range;
 pub mod shapes;
 pub mod restructure;
+pub mod rules;
 mod styles;
 mod table;
 mod units;
@@ -47,3 +48,5 @@ pub use table::{Borders, Cell, CellBorders, CellInput, Edge, LineStyle, Column, 
 
 pub mod sample;
 pub mod templates;
+
+pub use rules::{Rule, Test};
