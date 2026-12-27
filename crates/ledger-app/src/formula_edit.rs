@@ -4,7 +4,6 @@
 
 use std::ops::Range;
 
-use ledger_calc::Value;
 use ledger_model::{CellInput, ColId, Document, RowId, Table, TableId, TableKind, formula};
 
 use crate::number_format::shown;
@@ -109,48 +108,6 @@ impl Session {
             Some(format!("Filled by the formula in {at}"))
         })
     }
-
-    /// For a cell whose value is an error: the code, the reason and the cell it
-    /// started in, e.g. `#DIV/0! from Rates!B2: Divide by 0`.
-    pub fn error_note(&self, table: TableId, row: RowId, col: ColId) -> Option<String> {
-        let Some(Value::Error(e)) = self.calc().value(table, row, col) else {
-            return None;
-        };
-        let code = e.kind.code();
-        let reason = if e.message.is_empty() {
-            default_reason(code)
-        } else {
-            e.message.clone()
-        };
-        let place = e.origin.and_then(|o| {
-            if (o.table, o.row, o.col) == (table, row, col) {
-                return Some("in this cell".to_string());
-            }
-            let t = self.doc.tables.get(&o.table)?;
-            let at = formula::cell_name(t.row_index(o.row)?, t.col_index(o.col)?);
-            Some(if o.table == table {
-                format!("from {at}")
-            } else {
-                format!("from {}!{at}", formula::sheet_name(&t.name))
-            })
-        });
-        Some(match place {
-            Some(p) => format!("{code} {p}: {reason}"),
-            None => format!("{code}: {reason}"),
-        })
-    }
-}
-
-fn default_reason(code: &str) -> String {
-    match code {
-        "#DIV/0!" => "division by zero",
-        "#REF!" => "a referenced row, column or table was deleted",
-        "#CYCLE!" => "the formula depends on its own result",
-        "#VALUE!" => "a value has the wrong type",
-        "#NAME?" => "unknown function or name",
-        _ => "the formula could not be calculated",
-    }
-    .into()
 }
 
 /// Whether `doc` has a computational table `id` (only those can be referenced).

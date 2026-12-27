@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-12-27 · P11-S5 Errors and Trace Calculation
+
+Result: each error note says what happened, where it started and how to fix it. Review > Problems lists every error; Trace calculation shows what a cell uses or what uses it, across tables.
+
+| Item | Result |
+| --- | --- |
+| Plain note per error kind; circular loop shown as a path | pass (`ledger-app/tests/problems.rs`) |
+| Problems panel, errors that start in the cell first | pass |
+| Trace tree with values, error source marked, go to cell | pass |
+
+Findings: cells reached only through OFFSET or INDIRECT are not in the trace or the loop path.
+
 ## 2026-12-27 · P11-S4 Spills, `A1#`, OFFSET and INDIRECT
 
 Result: a formula with several results fills the blank cells beside it, on screen, page, charts, Word, Excel and copied text. The rules are decision D8 in `docs/SPEC.md`.
