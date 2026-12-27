@@ -23,6 +23,7 @@ pub mod more_actions;
 mod names_ui;
 mod rules_ui;
 mod sheet_view;
+mod data_view;
 mod print_ui;
 mod images_ui;
 mod captions_ui;

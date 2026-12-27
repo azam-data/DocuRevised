@@ -23,6 +23,7 @@ mod checks;
 mod problems;
 mod rules;
 mod filters;
+mod data_tables;
 mod sheet_ops;
 mod find;
 mod direct;

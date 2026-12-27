@@ -43,8 +43,16 @@ impl LedgerApp {
 
     /// Select a cell and scroll to its table.
     pub(crate) fn go_to_cell(&mut self, at: CellAt) {
-        let Some(block) = self.session.block_of_table(at.table) else { return };
-        self.go_to_listed(block);
+        // A data table is reached in the data view.
+        let block = self.session.block_of_table(at.table);
+        match block {
+            Some(block) => {
+                self.sheet = None;
+                self.go_to_listed(block);
+            }
+            None => self.open_data_view(at.table, None),
+        }
+        let block = block.unwrap_or(ledger_model::BlockId(0));
         let Some(t) = self.session.doc.tables.get(&at.table) else { return };
         let (Some(r), Some(c)) = (t.row_index(at.row), t.col_index(at.col)) else { return };
         self.editor.grid = GridSel::new(block, t, r, c);

@@ -11,7 +11,9 @@ use ledger_model::{BlockId, CellInput, ColId, Condition, HAlign, Table, TableId}
 
 use crate::app::LedgerApp;
 use crate::doc_view::Op;
+use crate::data_view::{self, Tabs};
 use crate::grid::{self, GridSel};
+use crate::formula_bar;
 use crate::session::{Caret, Session};
 use crate::table_edit::{cell_name, edit_text};
 
@@ -37,6 +39,8 @@ pub(crate) struct SheetView {
     typed: [String; 3],
     /// The cursor cell last scrolled to.
     seen: Option<(usize, usize)>,
+    /// The data view's tabs (P11-S10); `None` in a plain sheet view.
+    tabs: Option<Tabs>,
 }
 
 fn letters(c: usize) -> String {
@@ -59,7 +63,84 @@ fn skip_hidden(session: &Session, t: &Table, g: &mut GridSel, from: usize, exten
     g.go(t, to, c, extending);
 }
 
+impl SheetView {
+    pub(crate) fn table(&self) -> TableId {
+        self.table
+    }
+
+    fn new(table: TableId, block: BlockId) -> Self {
+        Self {
+            table,
+            block,
+            zoom: 1.0,
+            freeze_cols: 1,
+            widths: HashMap::new(),
+            scroll: (0, 0),
+            wheel: Vec2::ZERO,
+            typed: Default::default(),
+            seen: None,
+            tabs: None,
+        }
+    }
+
+    /// Show another tab. A formula being typed stays, to take a click there.
+    fn switch(&mut self, table: TableId, session: &mut Session, grid: &mut Option<GridSel>) {
+        if table == self.table {
+            return;
+        }
+        if let Some(g) = grid.as_mut()
+            && let Some(e) = g.editing.as_mut()
+        {
+            if e.text.starts_with('=') {
+                e.in_bar = true;
+            } else {
+                let mut ops = vec![];
+                g.commit(&mut ops);
+                for op in ops {
+                    if let Op::Grid(op) = op {
+                        grid::run(session, op);
+                    }
+                }
+            }
+        }
+        self.table = table;
+        self.block = BlockId(0);
+        self.scroll = (0, 0);
+        self.seen = None;
+        self.widths.clear();
+    }
+}
+
 impl LedgerApp {
+    /// View > Data view (Ctrl+Tab): every table as a sheet tab, and back.
+    pub(crate) fn toggle_data_view(&mut self) {
+        if self.sheet.as_ref().is_some_and(|s| s.tabs.is_some()) {
+            self.sheet = None;
+            return;
+        }
+        let table = self
+            .editor
+            .grid
+            .as_ref()
+            .map(|g| g.table)
+            .or_else(|| self.session.tabs().first().copied())
+            .unwrap_or(TableId(0));
+        let place_after = self.editor.current.map(|c| c.block());
+        self.open_data_view(table, place_after);
+    }
+
+    pub(crate) fn open_data_view(&mut self, table: TableId, place_after: Option<BlockId>) {
+        let block = self.session.block_of_table(table).unwrap_or(BlockId(0));
+        let mut view = SheetView::new(table, block);
+        let mut tabs = Tabs::default();
+        tabs.place_after = place_after;
+        view.tabs = Some(tabs);
+        if self.editor.grid.as_ref().is_some_and(|g| g.table != table) {
+            self.editor.grid = None;
+        }
+        self.sheet = Some(view);
+    }
+
     /// Table Design > Sheet view, for the selected table.
     pub(crate) fn open_sheet(&mut self) {
         let found = match (&self.editor.grid, self.editor.current) {
@@ -76,17 +157,7 @@ impl LedgerApp {
             g.on_page = false;
         }
         self.editor.current = Some(Caret::Block(block));
-        self.sheet = Some(SheetView {
-            table,
-            block,
-            zoom: 1.0,
-            freeze_cols: 1,
-            widths: HashMap::new(),
-            scroll: (0, 0),
-            wheel: Vec2::ZERO,
-            typed: Default::default(),
-            seen: None,
-        });
+        self.sheet = Some(SheetView::new(table, block));
     }
 
     /// Draw the sheet view in place of the document. Gives it up when the table is gone.
@@ -96,7 +167,7 @@ impl LedgerApp {
             if view.show(ui, &mut self.session, &mut self.editor.grid) {
                 self.sheet = Some(view);
             } else {
-                self.editor.focus = Some(Caret::Block(self.editor.current.map_or(BlockId(0), |c| c.block())));
+                self.editor.focus = self.editor.current.filter(|c| self.session.doc.block_index(c.block()).is_some());
             }
         });
     }
@@ -104,12 +175,31 @@ impl LedgerApp {
 
 impl SheetView {
     fn show(&mut self, ui: &mut Ui, session: &mut Session, grid: &mut Option<GridSel>) -> bool {
+        if let Some(mut tabs) = self.tabs.take() {
+            let mut go = None;
+            egui::Panel::bottom("data-tabs").show(ui, |ui| go = data_view::tabs(ui, session, self, &mut tabs));
+            self.tabs = Some(tabs);
+            if let Some(table) = go {
+                self.switch(table, session, grid);
+            }
+            // The shown table was deleted, or there was none yet.
+            if !session.doc.tables.contains_key(&self.table) {
+                match session.tabs().first().copied() {
+                    Some(first) => self.switch(first, session, grid),
+                    None => {
+                        ui.label("No tables yet. Use \"+ New table\" below.");
+                        return !ui.button("Close data view").clicked();
+                    }
+                }
+            }
+        }
         let Some(t) = session.doc.tables.get(&self.table).cloned() else { return false };
         let t = &t;
         let mut open = true;
         let filter = session.doc.filters.get(&self.table).cloned();
         ui.horizontal(|ui| {
-            ui.strong(format!("Sheet view: {}", t.name));
+            let kind = if self.tabs.is_some() { "Data view" } else { "Sheet view" };
+            ui.strong(format!("{kind}: {}", t.name));
             ui.add(egui::Slider::new(&mut self.zoom, 0.5..=2.0).text("Zoom"));
             ui.add(egui::DragValue::new(&mut self.freeze_cols).range(0..=t.columns.len()).prefix("Frozen columns: "));
             if let Some(f) = &filter {
@@ -121,15 +211,40 @@ impl SheetView {
                     session.clear_filter(self.table);
                 }
             }
-            if ui.button("Close sheet view").clicked() {
+            let close = if self.tabs.is_some() { "Close data view" } else { "Close sheet view" };
+            // References to tables that are not on the page: one click to go there.
+            let formula = grid.as_ref().filter(|g| g.table == self.table).and_then(|g| {
+                let (r, c) = g.cursor();
+                match &t.cell_at(r, c)?.input {
+                    CellInput::Formula(f) => Some(f.clone()),
+                    _ => None,
+                }
+            });
+            let mut jump = None;
+            if let Some(f) = formula {
+                for other in session.data_tables_used(self.table, &f) {
+                    let name = session.doc.tables[&other].name.clone();
+                    if ui.button(format!("Go to {name}")).clicked() {
+                        jump = Some(other);
+                    }
+                }
+            }
+            if let Some(other) = jump
+                && self.tabs.is_some()
+            {
+                self.switch(other, session, grid);
+            }
+            if ui.button(close).clicked() {
                 open = false;
             }
         });
 
-        if grid.as_ref().is_none_or(|g| g.table != self.table) {
+        let foreign = grid.as_ref().is_some_and(|g| g.table != self.table && g.editing.is_some());
+        if !foreign && grid.as_ref().is_none_or(|g| g.table != self.table) {
             *grid = GridSel::new(self.block, t, 0, 0);
         }
-        if let Some(g) = grid.as_mut()
+        if !foreign
+            && let Some(g) = grid.as_mut()
             && !g.resolve(t)
         {
             *grid = GridSel::new(self.block, t, 0, 0);
@@ -139,6 +254,7 @@ impl SheetView {
         let mut ops = vec![];
         let typing_elsewhere = ui.ctx().memory(|m| m.focused()).is_some();
         if let Some(g) = grid.as_mut()
+            && g.table == self.table
             && g.editing.is_none()
             && !typing_elsewhere
             && !egui::Popup::is_any_open(ui.ctx())
@@ -196,7 +312,7 @@ impl SheetView {
         self.scroll.1 = self.scroll.1.saturating_add_signed(right).min(max_col);
 
         // Keep a cursor that moved in sight.
-        let cursor = grid.as_ref().map(GridSel::cursor);
+        let cursor = grid.as_ref().filter(|g| g.table == t.id).map(GridSel::cursor);
         if let Some((r, c)) = cursor.filter(|c| Some(*c) != self.seen) {
             if let Some(i) = shown.iter().position(|&x| x == r).and_then(|i| i.checked_sub(frozen_rows)) {
                 self.scroll.0 = self.scroll.0.clamp((i + 1).saturating_sub(body_fit), i);
@@ -271,7 +387,7 @@ impl SheetView {
                 } else if r < t.header_rows as usize {
                     painter.rect_filled(rect, 0.0, Color32::from_gray(244));
                 }
-                if grid.as_ref().is_some_and(|g| {
+                if grid.as_ref().filter(|g| g.table == t.id).is_some_and(|g| {
                     let (rr, cr) = g.bounds();
                     rr.contains(&r) && cr.contains(&c) && (rr.start() != rr.end() || cr.start() != cr.end())
                 }) {
@@ -297,7 +413,17 @@ impl SheetView {
                     && ui.rect_contains_pointer(rect);
                 if let Some(g) = grid.as_mut() {
                     let here = g.editing.is_none() && dragged_here && g.cursor() != (r, c);
-                    if resp.clicked() || resp.double_clicked() || resp.drag_started() {
+                    let clicked = resp.clicked() || resp.double_clicked() || resp.drag_started();
+                    // A formula being typed, here or on another tab, takes the click as a reference.
+                    if clicked
+                        && g.editing.as_ref().is_some_and(|e| g.table != t.id || (e.row, e.col) != (row, col))
+                        && formula_bar::point(ui.ctx(), session, g, t, (r, c), shift)
+                    {
+                        continue;
+                    }
+                    if g.table != t.id {
+                        // Another tab's edit goes on in the formula bar.
+                    } else if clicked {
                         if g.editing.as_ref().is_some_and(|e| (e.row, e.col) != (row, col)) {
                             g.commit(ops);
                         }
@@ -315,7 +441,7 @@ impl SheetView {
                     } else if here {
                         g.go(t, r, c, true);
                     }
-                    if g.cursor() == (r, c) {
+                    if g.table == t.id && g.cursor() == (r, c) {
                         painter.rect_stroke(rect, 0.0, Stroke::new(2.0, crate::doc_view::SELECTED), egui::StrokeKind::Inside);
                         editor_rect = Some(rect);
                     }

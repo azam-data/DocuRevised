@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use ledger_calc::{CalcError, CellAt, ErrorKind, Value, show};
-use ledger_model::{BlockId, BlockKind, CellInput, TableKind, formula};
+use ledger_model::{BlockId, CellInput, TableKind, formula};
 
 use super::Session;
 
@@ -186,8 +186,7 @@ impl Session {
     /// error starts first, each group in document order.
     pub fn problems(&self) -> Vec<Problem> {
         let mut out = vec![];
-        for b in &self.doc.blocks {
-            let BlockKind::Table { table } = b.kind else { continue };
+        for (block, table) in self.tables_in_order() {
             let Some(t) = self.doc.tables.get(&table) else { continue };
             for &row in &t.rows {
                 for col in &t.columns {
@@ -195,7 +194,7 @@ impl Session {
                     let Some(e) = self.error_at(at) else { continue };
                     let starts_here = e.origin.is_none_or(|o| o == at);
                     let (Some(place), Some(note)) = (self.place_name(at), self.error_note(table, row, col.id)) else { continue };
-                    out.push(Problem { at, block: b.id, place, note, starts_here });
+                    out.push(Problem { at, block, place, note, starts_here });
                 }
             }
         }

@@ -342,6 +342,7 @@ pub fn all() -> Vec<Cmd> {
         cmd(ZoomIn, "Zoom in", "+", View, "Zoom"),
         cmd(ZoomOut, "Zoom out", "-", View, "Zoom"),
         cmd(ZoomReset, "Actual size (100%)", "1:1", View, "Zoom"),
+        cmd(More(M::DataView), "Data view", "Dv", View, "Tables"),
         cmd(More(M::Unprinted), "Non-printing tables…", "Np", View, "Tables"),
     ]);
     v

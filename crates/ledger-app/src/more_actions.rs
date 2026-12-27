@@ -74,6 +74,8 @@ pub enum More {
     /// Whether tables print (P11-S9).
     TogglePrint,
     Unprinted,
+    /// Every table as a sheet tab (P11-S10).
+    DataView,
     /// Cell formatting buttons (P9-S12).
     Cell(crate::cells_ui::CellCmd),
 }
@@ -105,7 +107,7 @@ impl More {
             More::Rules => s.in_grid,
             More::SheetView => s.in_grid || s.on_table,
             More::TogglePrint => (s.in_grid || s.on_table) && s.writable,
-            More::Unprinted => true,
+            More::Unprinted | More::DataView => true,
             More::Trace => s.in_grid,
         }
     }
@@ -136,6 +138,7 @@ impl LedgerApp {
             More::Trace => return self.trace_selected(),
             More::SheetView => return self.open_sheet(),
             More::Unprinted => return self.dialog = Some(Dialog::Unprinted),
+            More::DataView => return self.toggle_data_view(),
             _ => {}
         }
         if self.session.is_read_only() {
@@ -193,7 +196,7 @@ impl LedgerApp {
             More::TogglePrint => self.toggle_table_print(),
             More::Names => self.dialog = Some(Dialog::Names(self.names_draft())),
             More::Rules => self.dialog = Some(Dialog::Rules(self.rules_draft())),
-            More::NewFromTemplate | More::SaveTemplate | More::FindReplace | More::Problems | More::Trace | More::SheetView | More::Unprinted => {}
+            More::NewFromTemplate | More::SaveTemplate | More::FindReplace | More::Problems | More::Trace | More::SheetView | More::Unprinted | More::DataView => {}
             More::Direct(d) => {
                 self.direct(d);
                 self.keep_caret();

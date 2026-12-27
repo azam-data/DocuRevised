@@ -430,6 +430,11 @@ pub struct Document {
     /// Tables left off the page and out of print (P11-S9).
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub unprinted: std::collections::BTreeSet<crate::TableId>,
+    /// The data view's tab order and tab colours (P11-S10).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tab_order: Vec<crate::TableId>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tab_colors: BTreeMap<crate::TableId, crate::Rgb>,
 }
 
 impl Document {

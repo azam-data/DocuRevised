@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-12-27 · P11-S10 Data view
+
+Result: done; Phase 11 complete. View > Data view (Ctrl+Tab): every table as a sheet tab; add, rename, colour, reorder, delete (says who uses it first); "Place on page"; "Go to" a referenced data table; formulas take clicks from another tab. File format 9.
+
+| Acceptance | Result |
+| --- | --- |
+| Data tables calculate, place on the page, undo, save | pass (`ledger-app/tests/data_view.rs`) |
+| The view adds and places a table | pass |
+| Screenshot: `docs/screenshots/p11-s10-data-view.png` | attached |
+
+Findings: clicking cells on another tab while typing a formula is not covered by a test.
+
 ## 2026-12-27 · P11-S9 Non-printing tables
 
 Result: done. Table Design > Show in print; off leaves the table out of the page, PDF, Word and text export, while formulas, fields and charts still use it. View > Non-printing tables switches it back. Excel export keeps every table. File format 8.

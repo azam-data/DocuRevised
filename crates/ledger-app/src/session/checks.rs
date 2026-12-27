@@ -3,7 +3,7 @@
 //! failing checks, totals that do not foot, errors and blank inputs.
 
 use ledger_calc::show;
-use ledger_model::{BlockKind, Cell, CellInput, ColId, Command, DisplayUnit, RowId, TableId};
+use ledger_model::{Cell, CellInput, ColId, Command, DisplayUnit, RowId, TableId};
 
 use super::{Issue, Session};
 
@@ -35,8 +35,7 @@ impl Session {
         let doc = &self.doc;
         let calc = self.calc();
         let mut out = vec![];
-        for b in &doc.blocks {
-            let BlockKind::Table { table } = b.kind else { continue };
+        for (block, table) in self.tables_in_order() {
             let Some(t) = doc.tables.get(&table) else { continue };
             for (r, &row) in t.rows.iter().enumerate() {
                 for (c, col) in t.columns.iter().enumerate() {
@@ -51,7 +50,7 @@ impl Session {
                     } else {
                         continue;
                     };
-                    out.push(Issue { cell: Some((table, row, col.id)), block: Some(b.id), text });
+                    out.push(Issue { cell: Some((table, row, col.id)), block: Some(block), text });
                 }
             }
         }
