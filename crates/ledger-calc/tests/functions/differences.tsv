@@ -5,7 +5,6 @@ ledger	AREAS =AREAS(B2:D4 B2)	a reference of several areas, or an intersection, 
 page	ARRAYTOTEXT =ARRAYTOTEXT(A2:B4,0)	the page's cell format adds a comma
 page	AVERAGEIFS =AVERAGEIFS(D2:D5, D2:D5, "<>Incomplete", D2:D5, ">80")	the page's header spans several rows
 page	BESSELJ =BESSELJ(1.9, 2)	the page's last digits are off
-ledger	CONVERT =CONVERT(68, "F", "C")	temperature from Fahrenheit is wrong: 68 F gives 19.65 C, not 20
 page	COUNT =COUNT(A5:A6)	the page counts a TRUE cell and an error cell as a number
 ledger	DATEVALUE =DATEVALUE("5-JUL")	a date without a year is not read
 page	DAVERAGE =DAVERAGE(A4:E10, "Yield", A1:B2)	the page lost the quotes of its criteria

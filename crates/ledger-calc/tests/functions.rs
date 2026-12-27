@@ -222,7 +222,7 @@ fn the_list_holds_every_engine_function_once() {
     names.dedup();
     assert_eq!(names.len(), total, "a name is listed twice");
     // IronCalc 0.9.1 has 497 functions; an upgrade changes this on purpose.
-    assert_eq!(supported, 497);
+    assert_eq!(supported, 498); // 497 of the engine's, and AGGREGATE
 }
 
 #[test]
@@ -230,15 +230,15 @@ fn a_missing_function_is_named_and_spreads_to_its_users() {
     let case = Case {
         at: String::new(),
         name: String::new(),
-        data: vec![(0, 0, "=AGGREGATE(9,6,B1:B2)".into())],
+        data: vec![(0, 0, "=GROUPBY(B1,B2,SUM)".into())],
         formula: "=A1+1".into(),
         expected: String::new(),
     };
     let Value::Error(e) = run(&case) else { panic!("expected an error") };
     assert_eq!(e.kind, ErrorKind::NotImplemented);
-    let direct = Case { formula: "=AGGREGATE(9,6,B1:B2)".into(), data: vec![], ..case };
+    let direct = Case { formula: "=GROUPBY(B1,B2,SUM)".into(), data: vec![], ..case };
     let Value::Error(e) = run(&direct) else { panic!("expected an error") };
-    assert_eq!(e.message, "not supported yet: AGGREGATE");
+    assert_eq!(e.message, "not supported yet: GROUPBY");
 }
 
 #[test]

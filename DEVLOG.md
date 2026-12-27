@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-27 · P11-S3 AGGREGATE and the Celsius fix
+
+Result: AGGREGATE works (rewritten to SUM, SUBTOTAL, LARGE and so on). Converting into Celsius is right again: IronCalc subtracted 273.5, so every conversion to "C" was 0.35 low (68 F gave 19.65). Date, time and financial results were already compared with Excel's in S2.
+
+| Item | Result |
+| --- | --- |
+| Microsoft's AGGREGATE examples, CONVERT into Celsius | pass |
+| Date, time and financial families against Excel | pass (S2's workbooks) |
+
+Findings: dates typed as text (DAYS, NETWORKDAYS.INTL holidays, DATEVALUE without a year) are still not read; the engine does that, not the adapter. AGGREGATE needs its function number and option typed as numbers. A unit for CONVERT given by a cell still hits the engine's Celsius bug.
+
 ## 2026-12-27 · P11-S2 Results checked against Excel
 
 Result: 71,000 formula results saved by Excel (IronCalc's test workbooks, now in `ledger-calc/tests/excel/`) are compared in CI; all but 80 match. Fixed: FORMULATEXT showed internal sheet names; `A1:CHOOSE(...)` in the own table is now read.
