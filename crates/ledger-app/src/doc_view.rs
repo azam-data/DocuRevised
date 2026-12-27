@@ -191,7 +191,12 @@ fn blocks(ui: &mut Ui, session: &Session, ed: &mut EditorState, width: f32, ops:
             && let Some(t) = session.doc.tables.get(table)
         {
             let size = px(t.style.font_pt.unwrap_or(BODY_PT - 1.0));
+            let top = ui.cursor().min;
             grid::table_block(ui, session, ed, id, t, (size, px(ledger_model::TableStyle::MIN_FONT_PT)), width, ops);
+            if session.doc.unprinted.contains(table) {
+                let drawn = eframe::egui::Rect::from_min_max(top, ui.cursor().min + eframe::egui::vec2(width, 0.0));
+                crate::print_ui::mark(ui, drawn);
+            }
         } else {
             let rect = match &block.kind {
                 BlockKind::Table { .. } => missing(ui, "table", px(BODY_PT)),

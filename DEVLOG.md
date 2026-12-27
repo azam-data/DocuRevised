@@ -2,6 +2,16 @@
 
 Newest first. One entry per session.
 
+## 2026-12-27 · P11-S9 Non-printing tables
+
+Result: done. Table Design > Show in print; off leaves the table out of the page, PDF, Word and text export, while formulas, fields and charts still use it. View > Non-printing tables switches it back. Excel export keeps every table. File format 8.
+
+| Acceptance | Result |
+| --- | --- |
+| Hidden table is not printed, values still reach a formula, saved | pass (`ledger-app/tests/print.rs`) |
+
+Findings: the page view shows what prints, so the hatched mark is in the classic view only.
+
 ## 2026-12-27 · P11-S8 Sheet view
 
 Result: done. Table Design > Sheet view: full-window table with frozen header rows and columns, zoom, column widths, sort and filter from the column head, filtered or full printing. File format 7.

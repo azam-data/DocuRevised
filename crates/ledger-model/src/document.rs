@@ -427,6 +427,9 @@ pub struct Document {
     /// Row filters (P11-S8), by table.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub filters: BTreeMap<crate::TableId, crate::TableFilter>,
+    /// Tables left off the page and out of print (P11-S9).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub unprinted: std::collections::BTreeSet<crate::TableId>,
 }
 
 impl Document {

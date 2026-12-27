@@ -48,6 +48,8 @@ fn harness() -> Harness<'static, LedgerApp> {
 
 fn settle(h: &mut Harness<'_, LedgerApp>) {
     let end = Instant::now() + Duration::from_secs(60);
+    // A change made outside a frame is only sent to the page worker by the next one.
+    h.step();
     while !h.state().preview.is_current() {
         assert!(Instant::now() < end, "never caught up");
         std::thread::sleep(Duration::from_millis(30));

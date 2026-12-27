@@ -23,6 +23,7 @@ Saving writes a temporary file next to the target, keeps the previous file as `<
 - `format_version`: the version of the layout this file was written in.
 - `minimum_reader_version`: the oldest app version that can read it. An app whose own version is lower **refuses** the file ("needs a newer version"); it never opens it read-only.
 - Version 4 (P9-S3, S4): `minimum_reader_version` is 4 only when the document shows a picture or has a `ref` or `note` run, a `contents`, `section_break` or `shape` block; a file without pictures stays readable by version 3 apps.
+- Version 8 (P11-S9): `unprinted` in `document.json` (ids of tables left out of the page and print). Older apps print them.
 - Version 7 (P11-S8): `filters` in `document.json` (table id to column conditions and `print_all`). Older apps show and print every row.
 - Version 6 (P11-S7): `rules` in `document.json` (conditional formatting: a stored range, a test, text and fill colour). Older apps open the file and keep the rules without showing them.
 - Version 5 (P11-S6): named ranges (`names` in `document.json`: name to stored reference), `$` marks (`[$r12$c4]`) and whole columns (row id 0, `[t3!r0c4:r0c5]`). `minimum_reader_version` is 5 only when the document has a name or such a reference.

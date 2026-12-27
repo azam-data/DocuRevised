@@ -213,6 +213,7 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) 
             let h = format!("heading(level: {})[\0]", level.clamp(&1, &6));
             text_block(aligned(para.align, &h), &para.runs, &mut map)
         }
+        BlockKind::Table { table } if !calc.prints_table(*table) => String::new(),
         BlockKind::Table { table } => match doc.tables.get(table) {
             Some(t) if !t.rows.is_empty() && !t.columns.is_empty() => {
                 format!("{} {label}", table::mapped_table(calc, t, block.id.0, &mut map))

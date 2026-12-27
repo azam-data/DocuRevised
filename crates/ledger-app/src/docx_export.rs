@@ -101,7 +101,7 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
                 let p = crate::docx_captions::bookmarked(para_start(para.align, Some(&style)), block.id, |p| add_runs(p, doc, calc, &labels, &para.runs));
                 d = d.add_paragraph(p);
             }
-            BlockKind::Table { table } => {
+            BlockKind::Table { table } if calc.prints_table(*table) => {
                 if let Some(t) = doc.tables.get(table).filter(|t| !t.rows.is_empty() && !t.columns.is_empty()) {
                     if let Some(unit) = t.style.caption_in(calc.doc_unit()) {
                         let run = Run::new().add_text(unit).italic().size(18);
@@ -110,6 +110,8 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
                     d = d.add_table(word_table(calc, t, text_w));
                     d = d.add_paragraph(Paragraph::new());
                 }
+            }
+            BlockKind::Table { .. } => {
             }
             BlockKind::Chart { chart } => d = d.add_paragraph(chart_paragraph(doc, calc, *chart, text_w)),
             BlockKind::Columns { left, right } => {
