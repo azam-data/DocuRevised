@@ -10,6 +10,7 @@ use ironcalc_base::types::{Cell, FormulaValue};
 use ledger_model::formula::{REF_ERROR, map_refs, range_at};
 use ledger_model::{CellInput, ColId, Document, RowId, Table, TableId, TableKind};
 
+use crate::catalog::unsupported_in;
 use crate::partial::{CUT_MESSAGE, is_cut};
 use crate::{CalcError, CellAt, ErrorKind, Value, snap15};
 
@@ -24,6 +25,9 @@ enum Sent {
     /// A formula IronCalc would read only in part (`partial`), sent wrapped in
     /// parentheses so that it is a syntax error, also for the cells that use it.
     Cut(String),
+    /// Calls an Excel function Ledger does not have: sent as the engine's
+    /// "not implemented" error, so the cells that use it show it too.
+    Unsupported(&'static str),
 }
 
 /// A table's rows and columns in display order: its sheet's layout.
@@ -154,6 +158,7 @@ impl Engine {
             Some(Sent::Text(t)) => m.update_cell_with_text(sheet, row, col, t),
             Some(Sent::Bool(b)) => m.update_cell_with_bool(sheet, row, col, *b),
             Some(Sent::Formula(f) | Sent::Cut(f)) => m.set_user_input(sheet, row, col, f.clone()),
+            Some(Sent::Unsupported(_)) => m.set_user_input(sheet, row, col, "=#N/IMPL!".into()),
         };
     }
 
@@ -161,7 +166,7 @@ impl Engine {
     pub fn formula_values(&self) -> HashMap<CellAt, Value> {
         self.sent
             .iter()
-            .filter(|(_, s)| matches!(s, Sent::Formula(_) | Sent::Cut(_)))
+            .filter(|(_, s)| matches!(s, Sent::Formula(_) | Sent::Cut(_) | Sent::Unsupported(_)))
             .map(|(at, _)| (*at, self.read(*at)))
             .collect()
     }
@@ -169,6 +174,10 @@ impl Engine {
     fn read(&self, at: CellAt) -> Value {
         if matches!(self.sent.get(&at), Some(Sent::Cut(_))) {
             return Value::Error(CalcError { kind: ErrorKind::Syntax, origin: Some(at), message: CUT_MESSAGE.into() });
+        }
+        if let Some(Sent::Unsupported(name)) = self.sent.get(&at) {
+            let message = format!("not supported yet: {name}");
+            return Value::Error(CalcError { kind: ErrorKind::NotImplemented, origin: Some(at), message });
         }
         let Some((sheet, row, col)) = self.place(at) else {
             return Value::Text(String::new());
@@ -307,6 +316,9 @@ fn wanted_table(t: &Table, layouts: &BTreeMap<TableId, Layout>, today: Option<f6
 /// fixed decimals a number result is rounded to them (text and errors pass).
 /// A formula IronCalc would read only in part becomes `Sent::Cut`.
 fn engine_text(own: TableId, stored: &str, layouts: &BTreeMap<TableId, Layout>, places: Option<i32>) -> Sent {
+    if let Some(name) = unsupported_in(stored) {
+        return Sent::Unsupported(name);
+    }
     let body = map_refs(stored, |r| {
         let tid = r.table.unwrap_or(own);
         let Some((rows, cols)) = layouts.get(&tid) else {
