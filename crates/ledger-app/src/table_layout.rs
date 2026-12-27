@@ -145,13 +145,14 @@ impl Layout {
                 if self.anchor(r, c) != (r, c) || editing == Some((row, col.id)) {
                     continue;
                 }
-                let Some(cell) = t.cell(row, col.id) else {
+                let cell = t.cell(row, col.id);
+                if cell.is_none() && session.calc().value(t.id, row, col.id).is_none() {
                     continue;
-                };
+                }
                 let merged = self.merge_at(r, c).is_some();
-                let (text, align, color) = cell_look(t, session, r, c, &cell.input, merged);
+                let (text, align, color) = cell_look(t, session, r, c, show::input_of(t, row, col.id), merged);
                 let cr = self.shown_rect(r, c);
-                if cell.roll_clear {
+                if cell.is_some_and(|c| c.roll_clear) {
                     // An input cleared on roll forward (P9-S7): a blue corner, on screen only.
                     let k = (self.size * 0.6).max(4.0);
                     let tl = cr.left_top();
@@ -290,9 +291,8 @@ fn natural_widths(ui: &Ui, t: &Table, session: &Session, spans: &[(usize, usize,
                 .iter()
                 .enumerate()
                 .filter(|(r, _)| !spans.iter().any(|&(mr, a, b)| mr == *r && (a..=b).contains(&c)))
-                .filter_map(|(_, &row)| t.cell(row, col.id).map(|cell| (row, cell)))
-                .map(|(row, cell)| {
-                    let text = session.cell_text(t, row, col.id, &cell.input);
+                .map(|(_, &row)| {
+                    let text = session.cell_text(t, row, col.id, show::input_of(t, row, col.id));
                     painter.layout_no_wrap(text, font.clone(), INK).size().x
                 })
                 .fold(0.0_f32, f32::max);

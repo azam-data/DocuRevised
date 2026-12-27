@@ -24,14 +24,8 @@ fn shown_rows(calc: &Calc, t: &Table) -> Vec<Vec<(String, HAlign, usize)>> {
                         return (String::new(), HAlign::Left, 1);
                     }
                     let n = span.map_or(1, |&(_, a, b)| b - a + 1);
-                    match t.cell(row, col.id) {
-                        Some(cell) => (
-                            show::shown(calc, t, row, col.id, &cell.input),
-                            show::cell_align(calc, t, r, c, &cell.input, n > 1),
-                            n,
-                        ),
-                        None => (String::new(), HAlign::Left, n),
-                    }
+                    let align = show::cell_align(calc, t, r, c, show::input_of(t, row, col.id), n > 1);
+                    (show::cell_shown(calc, t, row, col.id), align, n)
                 })
                 .collect()
         })

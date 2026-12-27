@@ -58,14 +58,13 @@ pub(crate) fn mapped_table(calc: &Calc, t: &Table, block: u64, map: &mut Vec<Pie
             }
             let span = span.map_or(1, |&(_, a, b)| b - a + 1);
             let look = t.cell(row, col.id).and_then(cell_look);
-            let (text, align, error) = match t.cell(row, col.id) {
-                Some(cell) => (
-                    show::shown(calc, t, row, col.id, &cell.input),
-                    show::cell_align(calc, t, r, c, &cell.input, span > 1),
-                    show::flag(calc, t, row, col.id),
-                ),
-                None => (String::new(), HAlign::Left, show::Flag::None),
+            let text = show::cell_shown(calc, t, row, col.id);
+            let align = match show::input_of(t, row, col.id) {
+                // Nothing to align: written as before, so a page does not change.
+                _ if t.cell(row, col.id).is_none() && text.is_empty() => HAlign::Left,
+                input => show::cell_align(calc, t, r, c, input, span > 1),
             };
+            let error = show::flag(calc, t, row, col.id);
             let align = match align {
                 HAlign::Left => "l",
                 HAlign::Center => "c",

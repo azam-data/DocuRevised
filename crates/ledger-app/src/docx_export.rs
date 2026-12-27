@@ -291,10 +291,8 @@ fn word_table(calc: &Calc, t: &ModelTable, text_w: i32) -> Table {
             if spans.iter().any(|&(mr, a, b)| mr == r && (a..=b).contains(&c) && b > a) {
                 continue;
             }
-            if let Some(cell) = t.cell(row, col.id) {
-                let bold = r < header_rows || t.style.is_total(t.rows.len(), t.columns.len(), r, c);
-                texts[c].push((show::shown(calc, t, row, col.id, &cell.input), bold));
-            }
+            let bold = r < header_rows || t.style.is_total(t.rows.len(), t.columns.len(), r, c);
+            texts[c].push((show::cell_shown(calc, t, row, col.id), bold));
         }
     }
     let weights: Vec<Option<u32>> = t.columns.iter().map(|c| c.weight).collect();
@@ -308,14 +306,9 @@ fn word_table(calc: &Calc, t: &ModelTable, text_w: i32) -> Table {
             let col = &t.columns[c];
             let span = spans.iter().find(|&&(mr, a, b)| mr == r && (a..=b).contains(&c));
             let n = span.map_or(1, |&(_, a, b)| b - a + 1);
-            let (text, align, error) = match t.cell(row, col.id) {
-                Some(cell) => (
-                    show::shown(calc, t, row, col.id, &cell.input),
-                    show::cell_align(calc, t, r, c, &cell.input, n > 1),
-                    show::is_error(calc, t.id, row, col.id),
-                ),
-                None => (String::new(), HAlign::Left, false),
-            };
+            let text = show::cell_shown(calc, t, row, col.id);
+            let align = show::cell_align(calc, t, r, c, show::input_of(t, row, col.id), n > 1);
+            let error = show::is_error(calc, t.id, row, col.id);
             let al = match align {
                 HAlign::Left => AlignmentType::Left,
                 HAlign::Center => AlignmentType::Center,

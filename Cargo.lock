@@ -2782,6 +2782,7 @@ name = "ledger-calc"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "iana-time-zone",
  "ironcalc",
  "ironcalc_base",
  "ledger-model",

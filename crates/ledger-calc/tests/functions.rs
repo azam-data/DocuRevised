@@ -99,7 +99,10 @@ fn input(doc: &Document, t: TableId, text: &str) -> CellInput {
     }
 }
 
-/// The value of the case's formula, placed in the last cell of its table.
+/// Rows and columns after the formula's cell, for a result of several values.
+const ROOM: usize = 20;
+
+/// The value of the case's formula, placed after the data's last row and column.
 fn run(case: &Case) -> Value {
     let mut doc = Document::default();
     let id = doc.ids.table();
@@ -107,8 +110,8 @@ fn run(case: &Case) -> Value {
         id,
         name: "Data".into(),
         kind: TableKind::Computational,
-        rows: (0..ROWS).map(|_| doc.ids.row()).collect(),
-        columns: (0..COLS).map(|_| Column::new(doc.ids.col())).collect(),
+        rows: (0..ROWS + ROOM).map(|_| doc.ids.row()).collect(),
+        columns: (0..COLS + ROOM).map(|_| Column::new(doc.ids.col())).collect(),
         header_rows: 0,
         style: TableStyle::default(),
         merges: vec![],

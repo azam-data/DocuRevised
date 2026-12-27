@@ -44,7 +44,7 @@ impl Session {
                     let format = show::effective_format(t, row, col.id);
                     let number = |n: f64| ledger_numfmt::format_number(n, format.as_deref().unwrap_or("General"));
                     let text = if show::check_ok(calc, t, row, col.id) == Some(false) {
-                        let shows = t.cell(row, col.id).map(|x| show::shown(calc, t, row, col.id, &x.input)).unwrap_or_default();
+                        let shows = show::cell_shown(calc, t, row, col.id);
                         format!("{place}: check is not zero ({})", if shows.is_empty() { "blank".into() } else { shows })
                     } else if let Some((sum, total)) = show::footing(calc, t, row, col.id) {
                         format!("{place}: total {} does not foot, the rows above add up to {}", number(total), number(sum))

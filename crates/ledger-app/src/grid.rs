@@ -351,7 +351,7 @@ pub(crate) fn table_block(
             let mut resp = ui.interact(cell_rect(r, c), cell_id(t.id, row, col.id), Sense::click_and_drag());
             dragging |= resp.dragged() && !typing_any;
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Cell, true, format!("Cell {}", cell_name(r, c))));
-            if let Some(note) = session.error_note(t.id, row, col.id) {
+            if let Some(note) = session.cell_note(t.id, row, col.id) {
                 resp = resp.on_hover_text(note);
             }
             let drag_start = resp.drag_started() && !typing_any && !shift;
