@@ -24,6 +24,7 @@ mod images_ui;
 mod captions_ui;
 mod page_setup_ui;
 mod roll_ui;
+mod problems_ui;
 pub mod picker;
 mod checks_ui;
 mod find_ui;

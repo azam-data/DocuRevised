@@ -111,6 +111,8 @@ pub struct LedgerApp {
     pub(crate) picker: Box<dyn FilePicker>,
     fonts_installed: bool,
     pub(crate) dialog: Option<Dialog>,
+    /// The Problems panel and Trace view (P11-S5).
+    pub(crate) problems: Option<crate::problems_ui::ProblemsPanel>,
     /// Set once the user has agreed to close, so the close request is not stopped again.
     quitting: bool,
     last_title: String,
@@ -127,6 +129,7 @@ impl LedgerApp {
             picker,
             fonts_installed: false,
             dialog: None,
+            problems: None,
             quitting: false,
             last_title: String::new(),
             preview: Default::default(),

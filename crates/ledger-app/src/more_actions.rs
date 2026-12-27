@@ -62,6 +62,9 @@ pub enum More {
     Symbol,
     Shape(ledger_model::ShapeKind),
     ShapeProperties,
+    /// The Problems panel, and the trace of the selected cell (P11-S5).
+    Problems,
+    Trace,
     /// Cell formatting buttons (P9-S12).
     Cell(crate::cells_ui::CellCmd),
 }
@@ -88,6 +91,8 @@ impl More {
             More::Shape(_) => s.writable,
             More::ShapeProperties => s.on_shape,
             More::Cell(_) => s.in_grid,
+            More::Problems => true,
+            More::Trace => s.in_grid,
         }
     }
 
@@ -112,6 +117,9 @@ impl LedgerApp {
             More::NewFromTemplate => return self.dialog = Some(Dialog::Template(Default::default())),
             More::SaveTemplate => return self.save_template(),
             More::FindReplace => return self.dialog = Some(Dialog::Find(Default::default())),
+            // Looking at errors changes nothing, so a read-only file can too.
+            More::Problems => return self.toggle_problems(),
+            More::Trace => return self.trace_selected(),
             _ => {}
         }
         if self.session.is_read_only() {
@@ -166,7 +174,7 @@ impl LedgerApp {
             More::Compare => self.dialog = self.compare_draft().map(Dialog::List),
             More::RollClear => self.toggle_roll_clear(),
             More::CheckCell => self.toggle_check(),
-            More::NewFromTemplate | More::SaveTemplate | More::FindReplace => {}
+            More::NewFromTemplate | More::SaveTemplate | More::FindReplace | More::Problems | More::Trace => {}
             More::Direct(d) => {
                 self.direct(d);
                 self.keep_caret();

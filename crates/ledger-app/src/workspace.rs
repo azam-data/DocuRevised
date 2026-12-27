@@ -14,6 +14,7 @@ impl LedgerApp {
     }
 
     pub(crate) fn workspace(&mut self, ui: &mut Ui) {
+        self.problems_panel(ui);
         if self.preview.page_mode() {
             egui::Panel::left("outline").resizable(true).default_size(220.0).show(ui, |ui| {
                 outline::show(ui, &mut self.session, &mut self.preview);

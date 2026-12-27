@@ -20,11 +20,13 @@ mod notes;
 mod page_layout;
 mod roll;
 mod checks;
+mod problems;
 mod find;
 mod direct;
 mod links;
 pub use page_layout::PageChange;
 pub use find::FindHit;
+pub use problems::{Problem, TraceNode, explain};
 pub use roll::{Change, Issue, PREVIOUS, RollOptions, next_report_date, rolled};
 mod styles;
 
