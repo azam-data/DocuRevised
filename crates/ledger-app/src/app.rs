@@ -113,6 +113,8 @@ pub struct LedgerApp {
     pub(crate) dialog: Option<Dialog>,
     /// The Problems panel and Trace view (P11-S5).
     pub(crate) problems: Option<crate::problems_ui::ProblemsPanel>,
+    /// A table open full-window (P11-S8).
+    pub(crate) sheet: Option<crate::sheet_view::SheetView>,
     /// Set once the user has agreed to close, so the close request is not stopped again.
     quitting: bool,
     last_title: String,
@@ -130,6 +132,7 @@ impl LedgerApp {
             fonts_installed: false,
             dialog: None,
             problems: None,
+            sheet: None,
             quitting: false,
             last_title: String::new(),
             preview: Default::default(),

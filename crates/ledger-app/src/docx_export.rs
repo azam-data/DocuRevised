@@ -299,7 +299,7 @@ fn word_table(calc: &Calc, t: &ModelTable, text_w: i32) -> Table {
     let (grid, half_pt) = docx_widths(&texts, &weights, (t.style.font_pt.unwrap_or(TABLE_PT) * 2.0).round() as usize, text_w);
     let header = t.header_rows as usize;
     let mut rows = vec![];
-    for (r, &row) in t.rows.iter().enumerate() {
+    for (r, &row) in t.rows.iter().enumerate().filter(|(_, r)| calc.prints_row(t.id, **r)) {
         let mut cells = vec![];
         let mut c = 0;
         while c < t.columns.len() {

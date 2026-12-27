@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-27 · P11-S8 Sheet view
+
+Result: done. Table Design > Sheet view: full-window table with frozen header rows and columns, zoom, column widths, sort and filter from the column head, filtered or full printing. File format 7.
+
+| Acceptance | Result |
+| --- | --- |
+| Filters hide rows, SUBTOTAL and print follow, undo works | pass (`ledger-app/tests/sheet_view.rs`) |
+| The view opens, shows cells and closes | pass |
+
+Findings: IronCalc leaves hidden rows out only for SUBTOTAL 101-111, so 1-11 are rewritten. Not tried by hand on a real window.
+
 ## 2026-12-27 · P11-S7 Conditional formatting
 
 Result: done. Table Design > Conditional format: negative, above, below, between; limits are numbers or cells; text or fill colour on screen, PDF, .docx and .xlsx (native rules). File format 6.

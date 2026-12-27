@@ -53,6 +53,8 @@ pub enum Command {
     SetName { name: String, target: Option<String> },
     /// Replace the conditional formatting rules (P11-S7).
     SetRules { rules: Vec<crate::Rule> },
+    /// Set or (`None`) clear a table's row filter (P11-S8).
+    SetFilter { table: TableId, filter: Option<crate::TableFilter> },
     InsertBlock { index: usize, block: Block },
     RemoveBlock { id: BlockId },
     MoveBlock { id: BlockId, to: usize },
@@ -133,6 +135,13 @@ impl Command {
                 SetName { name, target: old }
             }
             SetRules { rules } => SetRules { rules: std::mem::replace(&mut doc.rules, rules) },
+            SetFilter { table, filter } => {
+                let old = match filter {
+                    Some(f) => doc.filters.insert(table, f),
+                    None => doc.filters.remove(&table),
+                };
+                SetFilter { table, filter: old }
+            }
             InsertBlock { index, block } => {
                 if matches!(block.kind, BlockKind::Table { .. }) {
                     return Err(CommandError::TableBlock);

@@ -21,6 +21,7 @@ mod range;
 pub mod shapes;
 pub mod restructure;
 pub mod rules;
+pub mod filter;
 mod styles;
 mod table;
 mod units;
@@ -50,3 +51,4 @@ pub mod sample;
 pub mod templates;
 
 pub use rules::{Rule, Test};
+pub use filter::{Condition, TableFilter};
