@@ -12,6 +12,7 @@ pub mod catalog;
 mod engine;
 pub mod excel;
 pub mod partial;
+mod rewrite;
 pub mod show;
 
 use std::collections::{BTreeMap, HashMap};

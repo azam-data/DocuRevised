@@ -25,6 +25,9 @@ const OUT_OF_SCOPE: &[&str] = &[
     "PHONETIC", "REGISTER.ID", "RTD", "STOCKHISTORY", "TRANSLATE", "WEBSERVICE",
 ];
 
+/// Functions the engine lacks and the adapter makes up (`rewrite`).
+const ADAPTER: &[&str] = &["AGGREGATE"];
+
 /// `(family, name)` of every function in the list.
 pub fn functions() -> impl Iterator<Item = (&'static str, &'static str)> {
     LIST.lines()
@@ -34,7 +37,7 @@ pub fn functions() -> impl Iterator<Item = (&'static str, &'static str)> {
 }
 
 pub fn status(family: &str, name: &str) -> Status {
-    if get_default_language().functions.lookup(name).is_some() {
+    if ADAPTER.contains(&name) || get_default_language().functions.lookup(name).is_some() {
         Status::Supported
     } else if family == "Cube" || OUT_OF_SCOPE.contains(&name) {
         Status::OutOfScope
@@ -115,9 +118,9 @@ mod tests {
 
     #[test]
     fn only_real_excel_functions_that_are_missing_are_named() {
-        assert_eq!(unsupported_in("=1+aggregate(9,6,A1:A3)"), Some("AGGREGATE"));
-        assert_eq!(unsupported_in("=_xlfn.AGGREGATE (9,6,A1)"), None); // a space is not a call
-        assert_eq!(unsupported_in("=_xlfn.AGGREGATE(9,6,A1)"), Some("AGGREGATE"));
+        assert_eq!(unsupported_in("=1+groupby(A1,B1,SUM)"), Some("GROUPBY"));
+        assert_eq!(unsupported_in("=_xlfn.GROUPBY (A1,B1,SUM)"), None); // a space is not a call
+        assert_eq!(unsupported_in("=_xlfn.GROUPBY(A1,B1,SUM)"), Some("GROUPBY"));
         assert_eq!(unsupported_in("=SUM(A1)&\"RTD(\"&SUMM(A1)"), None);
     }
 }

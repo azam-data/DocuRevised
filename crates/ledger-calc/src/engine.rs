@@ -12,6 +12,7 @@ use ledger_model::{CellInput, ColId, Document, RowId, Table, TableId, TableKind}
 
 use crate::catalog::unsupported_in;
 use crate::partial::{CUT_MESSAGE, is_cut};
+use crate::rewrite::rewrite;
 use crate::{CalcError, CellAt, ErrorKind, Value, snap15};
 
 /// What was last sent to the engine for one cell.
@@ -334,7 +335,10 @@ fn engine_text(own: TableId, stored: &str, layouts: &BTreeMap<TableId, Layout>, 
     if let Some(name) = unsupported_in(stored) {
         return Sent::Unsupported(name);
     }
-    let body = map_refs(stored, |r| {
+    let Some(stored) = rewrite(stored) else {
+        return Sent::Unsupported("AGGREGATE with a calculated function number or option");
+    };
+    let body = map_refs(&stored, |r| {
         let tid = r.table.unwrap_or(own);
         let Some((rows, cols)) = layouts.get(&tid) else {
             return REF_ERROR.into();
