@@ -22,6 +22,7 @@ mod roll;
 mod checks;
 mod problems;
 mod rules;
+mod filters;
 mod sheet_ops;
 mod find;
 mod direct;

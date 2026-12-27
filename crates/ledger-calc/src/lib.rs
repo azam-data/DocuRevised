@@ -10,6 +10,7 @@
 
 pub mod catalog;
 mod engine;
+mod filters;
 pub mod excel;
 pub mod partial;
 mod rewrite;
@@ -98,6 +99,10 @@ pub struct Calc {
     filled: HashMap<CellAt, CellAt>,
     /// Cells coloured by conditional formatting (P11-S7).
     looks: HashMap<CellAt, Look>,
+    /// Rows hidden by a filter (P11-S8).
+    hidden: filters::Hidden,
+    /// Filtered tables that print every row.
+    print_all: Vec<TableId>,
     /// Bumped for a table whenever one of its formula values changes (P8-S2):
     /// lets the page source keep tables whose shown values did not move.
     table_rev: HashMap<TableId, u64>,
@@ -114,6 +119,8 @@ impl Calc {
             values: HashMap::new(),
             filled: HashMap::new(),
             looks: HashMap::new(),
+            hidden: Default::default(),
+            print_all: Vec::new(),
             table_rev: HashMap::new(),
             rev: 0,
             unit: None,
@@ -137,18 +144,23 @@ impl Calc {
                 self.table_rev.insert(*t, self.rev);
             }
         }
-        let changed = self.engine.sync(doc);
+        let mut changed = self.engine.sync(doc);
         if changed {
-            let (values, filled) = self.engine.formula_values();
-            let moved: Vec<TableId> = values
-                .iter()
-                .filter(|(at, v)| self.values.get(at) != Some(v))
-                .map(|(at, _)| at.table)
-                .chain(self.values.keys().filter(|at| !values.contains_key(at)).map(|at| at.table))
-                .collect();
+            self.read_values();
+        }
+        // Filters look at calculated values, and SUBTOTAL at what they hide.
+        let hidden = filters::evaluate(self, doc);
+        if self.engine.set_hidden(&hidden) {
+            changed = true;
+            self.read_values();
+        }
+        let print_all: Vec<TableId> = doc.filters.iter().filter(|(_, f)| f.print_all).map(|(t, _)| *t).collect();
+        if hidden != self.hidden || print_all != self.print_all {
+            let moved = hidden.keys().chain(self.hidden.keys()).chain(&print_all).chain(&self.print_all).copied().collect();
+            self.print_all = print_all;
             self.bump(moved);
-            self.values = values;
-            self.filled = filled;
+            self.hidden = hidden;
+            changed = true;
         }
         let looks = rules::evaluate(doc, &self.values);
         let moved: Vec<TableId> = looks
@@ -161,6 +173,30 @@ impl Calc {
         self.bump(moved);
         self.looks = looks;
         unit_moved || changed || recoloured
+    }
+
+    fn read_values(&mut self) {
+        let (values, filled) = self.engine.formula_values();
+        let moved: Vec<TableId> = values
+            .iter()
+            .filter(|(at, v)| self.values.get(at) != Some(v))
+            .map(|(at, _)| at.table)
+            .chain(self.values.keys().filter(|at| !values.contains_key(at)).map(|at| at.table))
+            .collect();
+        self.bump(moved);
+        self.values = values;
+        self.filled = filled;
+    }
+
+    /// Whether a filter hides `row` of `table` (P11-S8).
+    pub fn is_hidden(&self, table: TableId, row: RowId) -> bool {
+        self.hidden.get(&table).is_some_and(|rows| rows.contains(&row))
+    }
+
+    /// Whether `row` goes to print and export: shown, or in a table that
+    /// prints all its rows.
+    pub fn prints_row(&self, table: TableId, row: RowId) -> bool {
+        !self.is_hidden(table, row) || self.print_all.contains(&table)
     }
 
     fn bump(&mut self, mut tables: Vec<TableId>) {

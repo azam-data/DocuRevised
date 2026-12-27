@@ -43,7 +43,7 @@ pub(crate) fn rewrite(formula: &str, ctx: &Context) -> Option<String> {
             let word: String = chars[start..i].iter().collect();
             let name = word.to_ascii_uppercase();
             let name = name.trim_start_matches("_XLFN.");
-            if matches!(name, "AGGREGATE" | "CONVERT" | "OFFSET" | "INDIRECT" | "FORMULATEXT")
+            if matches!(name, "AGGREGATE" | "CONVERT" | "SUBTOTAL" | "OFFSET" | "INDIRECT" | "FORMULATEXT")
                 && chars.get(i) == Some(&'(')
                 && let Some((args, end)) = arguments(&chars, i)
             {
@@ -51,6 +51,7 @@ pub(crate) fn rewrite(formula: &str, ctx: &Context) -> Option<String> {
                 out.push_str(&match name {
                     "AGGREGATE" => aggregate(&args)?,
                     "CONVERT" => convert(&args),
+                    "SUBTOTAL" => subtotal(&args),
                     "OFFSET" => offset(args, ctx),
                     "FORMULATEXT" => formula_text(&args, ctx),
                     _ => indirect(&args, ctx),
@@ -101,6 +102,16 @@ fn arguments(chars: &[char], open: usize) -> Option<(Vec<String>, usize)> {
         args.last_mut()?.push(c);
     }
     None
+}
+
+/// The engine leaves filtered rows out of SUBTOTAL only for 101 to 111, and
+/// Ledger hides rows only by filtering, so 1 to 11 mean the same (P11-S8).
+fn subtotal(args: &[String]) -> String {
+    let mut args = args.to_vec();
+    if let Some(n) = args.first().and_then(|a| a.trim().parse::<u8>().ok()).filter(|n| (1..=11).contains(n)) {
+        args[0] = (n + 100).to_string();
+    }
+    format!("SUBTOTAL({})", args.join(","))
 }
 
 /// AGGREGATE(function, options, ref…) as a call the engine has. Options 2, 3,

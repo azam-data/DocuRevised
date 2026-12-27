@@ -424,6 +424,9 @@ pub struct Document {
     /// Conditional formatting (P11-S7); a later rule wins over an earlier one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<crate::Rule>,
+    /// Row filters (P11-S8), by table.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub filters: BTreeMap<crate::TableId, crate::TableFilter>,
 }
 
 impl Document {

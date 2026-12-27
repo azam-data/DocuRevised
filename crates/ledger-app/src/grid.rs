@@ -22,7 +22,7 @@ use crate::number_format::effective_format;
 use crate::session::{Caret, CellClip, Session};
 use crate::table_edit::{cell_name, edit_text};
 use crate::table_layout::Layout;
-const RANGE_BG: Color32 = Color32::from_rgba_premultiplied(40, 110, 220, 40);
+pub(crate) const RANGE_BG: Color32 = Color32::from_rgba_premultiplied(40, 110, 220, 40);
 
 /// A cell by id, with the display position it had when last seen, so that the
 /// selection lands nearby when its row or column is deleted.
@@ -217,7 +217,7 @@ pub fn table_action(session: &mut Session, ed: &mut EditorState, action: TableAc
     let Some(t) = session.doc.tables.get(&g.table) else {
         return;
     };
-    let (rows, cols) = g.selected(t);
+    let (rows, cols) = visible(session, t, g);
     let (rr, cr) = g.bounds();
     let (top, bottom, left, right) = (*rr.start(), *rr.end(), *cr.start(), *cr.end());
     let id = g.table;
@@ -489,6 +489,13 @@ pub(crate) fn table_block(
     }
 }
 
+/// The selected rows and columns, without the rows a filter hides.
+fn visible(session: &Session, t: &Table, g: &GridSel) -> (Vec<RowId>, Vec<ColId>) {
+    let (mut rows, cols) = g.selected(t);
+    rows.retain(|&r| !session.calc().is_hidden(t.id, r));
+    (rows, cols)
+}
+
 /// Keys with a cell selected and no cell being edited. Returns false when the
 /// selection is given up (Escape, or the caret leaves the table). `anchor`
 /// gives the top-left cell of the merge a cell is in (the page view uses it too).
@@ -538,7 +545,7 @@ pub(crate) fn grid_keys(
     } else if key(ui, Modifiers::NONE, Key::Escape) {
         return false;
     } else if let Some(cut) = take_copy(ui) {
-        let (rows, cols) = g.selected(t);
+        let (rows, cols) = visible(session, t, g);
         if let Some(clip) = session.copy_cells(g.table, &rows, &cols, cut && !read_only) {
             ui.ctx().copy_text(clip.text.clone());
             ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(CLIP), clip));
@@ -557,10 +564,10 @@ pub(crate) fn grid_keys(
             None => GridOp::Paste(g.table, r, c, text),
         }));
     } else if key(ui, Modifiers::COMMAND, Key::D) {
-        let (rows, cols) = g.selected(t);
+        let (rows, cols) = visible(session, t, g);
         ops.push(Op::Grid(GridOp::Fill(g.table, rows, cols, true)));
     } else if key(ui, Modifiers::COMMAND, Key::R) {
-        let (rows, cols) = g.selected(t);
+        let (rows, cols) = visible(session, t, g);
         ops.push(Op::Grid(GridOp::Fill(g.table, rows, cols, false)));
     } else if key(ui, Modifiers::NONE, Key::Enter) || key(ui, Modifiers::NONE, Key::F2) {
         let (r, c) = anchor(r, c);
@@ -569,7 +576,7 @@ pub(crate) fn grid_keys(
             t.cell(g.cursor.row, g.cursor.col).map(|c| edit_text(&session.doc, t.id, &c.input)).unwrap_or_default();
         g.start_edit(text);
     } else if key(ui, Modifiers::NONE, Key::Delete) || key(ui, Modifiers::NONE, Key::Backspace) {
-        let (rows, cols) = g.selected(t);
+        let (rows, cols) = visible(session, t, g);
         ops.push(Op::Grid(GridOp::Clear(g.table, rows, cols)));
     } else {
         // Typing over a selected cell replaces its content.

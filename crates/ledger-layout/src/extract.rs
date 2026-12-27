@@ -14,6 +14,7 @@ fn shown_rows(calc: &Calc, t: &Table) -> Vec<Vec<(String, HAlign, usize)>> {
     t.rows
         .iter()
         .enumerate()
+        .filter(|(_, row)| calc.prints_row(t.id, **row))
         .map(|(r, &row)| {
             t.columns
                 .iter()

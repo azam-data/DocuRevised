@@ -69,6 +69,8 @@ pub enum More {
     Names,
     /// Conditional formatting (P11-S7).
     Rules,
+    /// The selected table full-window (P11-S8).
+    SheetView,
     /// Cell formatting buttons (P9-S12).
     Cell(crate::cells_ui::CellCmd),
 }
@@ -98,6 +100,7 @@ impl More {
             More::Problems => true,
             More::Names => s.writable,
             More::Rules => s.in_grid,
+            More::SheetView => s.in_grid || s.on_table,
             More::Trace => s.in_grid,
         }
     }
@@ -126,6 +129,7 @@ impl LedgerApp {
             // Looking at errors changes nothing, so a read-only file can too.
             More::Problems => return self.toggle_problems(),
             More::Trace => return self.trace_selected(),
+            More::SheetView => return self.open_sheet(),
             _ => {}
         }
         if self.session.is_read_only() {
@@ -182,7 +186,7 @@ impl LedgerApp {
             More::CheckCell => self.toggle_check(),
             More::Names => self.dialog = Some(Dialog::Names(self.names_draft())),
             More::Rules => self.dialog = Some(Dialog::Rules(self.rules_draft())),
-            More::NewFromTemplate | More::SaveTemplate | More::FindReplace | More::Problems | More::Trace => {}
+            More::NewFromTemplate | More::SaveTemplate | More::FindReplace | More::Problems | More::Trace | More::SheetView => {}
             More::Direct(d) => {
                 self.direct(d);
                 self.keep_caret();

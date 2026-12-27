@@ -34,7 +34,8 @@ use zip::write::SimpleFileOptions;
 /// 4: picture blocks and pictures in two-column rows, files in `media/` (P9-S3).
 /// 5: named ranges, `$` and whole-column references (P11-S6).
 /// 6: conditional formatting rules (P11-S7); older apps keep them unread.
-pub const FORMAT_VERSION: u32 = 6;
+/// 7: row filters (P11-S8).
+pub const FORMAT_VERSION: u32 = 7;
 /// Oldest app format that can still read what this build writes.
 pub const MINIMUM_READER_VERSION: u32 = 3;
 /// Oldest format this build can migrate from.
@@ -205,6 +206,9 @@ struct DocumentFile {
     /// Conditional formatting (P11-S7).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     rules: Vec<ledger_model::Rule>,
+    /// Row filters (P11-S8).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    filters: std::collections::BTreeMap<ledger_model::TableId, ledger_model::TableFilter>,
 }
 
 pub fn backup_path(path: &Path) -> PathBuf {
@@ -386,6 +390,7 @@ fn encode(doc: &Document, extras: &Extras) -> Result<Vec<u8>, FileError> {
         links: used_links(doc),
         names: doc.names.clone(),
         rules: doc.rules.clone(),
+        filters: doc.filters.clone(),
     };
     put("document.json", &json(&document, extras.fields.get("document.json"))?)?;
     for (id, table) in &doc.tables {
@@ -523,6 +528,7 @@ pub fn open_reader<R: Read + io::Seek>(source: R) -> Result<Opened, FileError> {
         links: doc_file.links,
         names: doc_file.names,
         rules: doc_file.rules,
+        filters: doc_file.filters,
         media,
         ..Default::default()
     };

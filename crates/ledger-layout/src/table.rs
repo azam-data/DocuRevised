@@ -45,10 +45,11 @@ pub(crate) fn mapped_table(calc: &Calc, t: &Table, block: u64, map: &mut Vec<Pie
     // Ids for the marks that let the editor find cells on the page (P8-S6).
     let ids = |v: Vec<u64>| v.iter().map(u64::to_string).collect::<Vec<_>>().join(", ");
     s.push_str(&format!("  key: {block},\n"));
-    s.push_str(&format!("  row-ids: ({},),\n", ids(t.rows.iter().map(|r| r.0).collect())));
+    s.push_str(&format!("  row-ids: ({},),\n", ids(t.rows.iter().filter(|r| calc.prints_row(t.id, **r)).map(|r| r.0).collect())));
     s.push_str(&format!("  col-ids: ({},),\n", ids(t.columns.iter().map(|c| c.id.0).collect())));
     s.push_str("  (\n");
-    for (r, &row) in t.rows.iter().enumerate() {
+    // Filtered rows are left out unless the table prints them all (P11-S8).
+    for (r, &row) in t.rows.iter().enumerate().filter(|(_, r)| calc.prints_row(t.id, **r)) {
         let mut cells = Vec::with_capacity(t.columns.len());
         for (c, col) in t.columns.iter().enumerate() {
             let span = spans.iter().find(|&&(mr, a, b)| mr == r && (a..=b).contains(&c));

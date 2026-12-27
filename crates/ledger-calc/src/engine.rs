@@ -2,6 +2,8 @@
 //! finds it by that), cells placed by display position, formulas rewritten from
 //! ids to `'Rates'!B4` text when they are sent.
 
+use crate::filters::Hidden;
+use std::collections::BTreeSet;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
@@ -47,6 +49,8 @@ pub(crate) struct Engine {
     today: Option<f64>,
     /// The named ranges as last synced: any change reloads every table.
     names: BTreeMap<String, String>,
+    /// (sheet, row) hidden by a filter.
+    hidden: BTreeSet<(u32, i32)>,
 }
 
 /// An empty workbook in this computer's time zone, which TODAY() and NOW() use
@@ -67,7 +71,7 @@ pub fn serial(d: NaiveDate) -> f64 {
 
 impl Engine {
     pub fn new() -> Self {
-        Self { model: new_model(), sheets: Sheets::new(), sent: HashMap::new(), seen: HashMap::new(), today: None, names: BTreeMap::new() }
+        Self { model: new_model(), sheets: Sheets::new(), sent: HashMap::new(), seen: HashMap::new(), today: None, names: BTreeMap::new(), hidden: BTreeSet::new() }
     }
 
     /// Bring the engine in line with `doc`; true if anything was sent.
@@ -158,7 +162,33 @@ impl Engine {
             spill::fence(&mut self.model, sheet_index(&self.sheets, *id), &doc.tables[id]);
         }
         self.sent = wanted;
+        self.hidden.clear();
         self.model.evaluate();
+    }
+
+    /// Hide the filtered rows, so SUBTOTAL leaves them out; true when that
+    /// changed and the workbook was calculated again.
+    pub fn set_hidden(&mut self, hidden: &Hidden) -> bool {
+        let mut want = BTreeSet::new();
+        for (table, rows) in hidden {
+            let Some(layout) = self.sheets.get(table) else { continue };
+            let sheet = sheet_index(&self.sheets, *table);
+            let at = layout.rows.iter().enumerate().filter(|(_, r)| rows.contains(r));
+            want.extend(at.map(|(i, _)| (sheet, i as i32 + 1)));
+        }
+        if want == self.hidden {
+            return false;
+        }
+        for &(sheet, row) in self.hidden.difference(&want) {
+            // The sheet and row come from the current layout.
+            let _ = self.model.set_row_hidden(sheet, row, false);
+        }
+        for &(sheet, row) in want.difference(&self.hidden) {
+            let _ = self.model.set_row_hidden(sheet, row, true);
+        }
+        self.hidden = want;
+        self.model.evaluate();
+        true
     }
 
     /// Sheet index, row and column (1-based) of a cell.
