@@ -40,7 +40,7 @@ fn references_are_stored_by_id_and_shown_as_typed() {
 fn typing_is_forgiving_about_case_dollars_and_corner_order() {
     let doc = sample::document();
     let r = rates(&doc);
-    assert_eq!(round_trip(&doc, r.id, "=sum($b$2:b5)"), "=sum(B2:B5)");
+    assert_eq!(round_trip(&doc, r.id, "=sum($b$2:b5)"), "=sum($B$2:B5)");
     assert_eq!(round_trip(&doc, r.id, "=SUM(B5:B2)"), "=SUM(B2:B5)");
     assert_eq!(round_trip(&doc, r.id, "=deposits!b2"), "=Deposits!B2");
     assert_eq!(round_trip(&doc, r.id, "='Deposits'!B2"), "=Deposits!B2");

@@ -49,6 +49,8 @@ pub enum Command {
     SetLink { id: u32, link: Option<crate::Link> },
     /// Replace the document's paragraph and character styles (P9-S1).
     SetStyles { styles: Box<StyleSheet> },
+    /// Add, change or (`None`) remove a named range (P11-S6).
+    SetName { name: String, target: Option<String> },
     InsertBlock { index: usize, block: Block },
     RemoveBlock { id: BlockId },
     MoveBlock { id: BlockId, to: usize },
@@ -116,6 +118,18 @@ impl Command {
                 SetLink { id, link: old }
             }
             SetStyles { styles } => SetStyles { styles: Box::new(std::mem::replace(&mut doc.styles, *styles)) },
+            SetName { name, target } => {
+                let old = match target {
+                    Some(target) => {
+                        if !crate::formula::valid_range_name(doc, &name) {
+                            return Err(CommandError::InvalidName(name));
+                        }
+                        doc.names.insert(name.clone(), target)
+                    }
+                    None => doc.names.remove(&name),
+                };
+                SetName { name, target: old }
+            }
             InsertBlock { index, block } => {
                 if matches!(block.kind, BlockKind::Table { .. }) {
                     return Err(CommandError::TableBlock);

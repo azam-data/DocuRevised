@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-27 · P11-S6 Spreadsheet editing
+
+Result: done. Fill down and right (Ctrl+D, Ctrl+R), cell copy and paste with moving formulas, sort rows, named ranges (References > Names), whole columns, `$`. File format 5.
+
+| Acceptance | Result |
+| --- | --- |
+| Fill, copy and sort are one undo step each | pass (`ledger-app/tests/sheet_edit.rs`) |
+| Names and whole columns calculate and follow new rows | pass |
+
+Findings: a whole column means body rows only; `$` was dropped before this session and is kept from now on.
+
 ## 2026-12-27 · P11-S5 Errors and Trace Calculation
 
 Result: each error note says what happened, where it started and how to fix it. Review > Problems lists every error; Trace calculation shows what a cell uses or what uses it, across tables.

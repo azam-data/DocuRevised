@@ -18,7 +18,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use ledger_model::{Block, BlockKind, ChartSpec, Document, IdGen, Meta, PageSetup, StyleSheet, Table};
+use ledger_model::{Block, BlockKind, CellInput, ChartSpec, Document, IdGen, Meta, PageSetup, StyleSheet, Table};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -31,7 +31,8 @@ use zip::write::SimpleFileOptions;
 /// Format written by this build. 2: formulas store references by id (P3-S1).
 /// 3: charts read a range by corner ids, with kind, titles, legend (P5-S1).
 /// 4: picture blocks and pictures in two-column rows, files in `media/` (P9-S3).
-pub const FORMAT_VERSION: u32 = 4;
+/// 5: named ranges, `$` and whole-column references (P11-S6).
+pub const FORMAT_VERSION: u32 = 5;
 /// Oldest app format that can still read what this build writes.
 pub const MINIMUM_READER_VERSION: u32 = 3;
 /// Oldest format this build can migrate from.
@@ -57,9 +58,34 @@ impl Manifest {
     /// The manifest for `doc`: a document with pictures needs a reader of format 4;
     /// one without stays readable by format 3 apps.
     fn for_doc(doc: &Document) -> Self {
-        let min = if uses_pictures(doc) { 4 } else { MINIMUM_READER_VERSION };
+        let min = if uses_names(doc) {
+            5
+        } else if uses_pictures(doc) {
+            4
+        } else {
+            MINIMUM_READER_VERSION
+        };
         Self { minimum_reader_version: min, ..Self::current() }
     }
+}
+
+/// Named ranges, `$` marks and whole columns (P11-S6): a format 4 app would
+/// drop the names and not understand the references.
+fn uses_names(doc: &Document) -> bool {
+    let formulas = doc.tables.values().flat_map(|t| {
+        t.rows.iter().flat_map(move |&r| t.columns.iter().filter_map(move |c| match &t.cell(r, c.id)?.input {
+            CellInput::Formula(f) => Some(f),
+            _ => None,
+        }))
+    });
+    let mut marked = !doc.names.is_empty();
+    for f in formulas {
+        ledger_model::formula::map_refs(f, |r| {
+            marked |= r.abs != 0 || r.is_columns();
+            String::new()
+        });
+    }
+    marked
 }
 
 /// Pictures (P9-S3), cross-references (P9-S4), footnotes and contents blocks

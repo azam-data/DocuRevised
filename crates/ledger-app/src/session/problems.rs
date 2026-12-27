@@ -122,17 +122,16 @@ impl Session {
         let Some(CellInput::Formula(f)) = t.cell(at.row, at.col).map(|c| &c.input) else { return vec![] };
         let mut out = vec![];
         let mut seen = HashSet::new();
-        formula::map_refs(f, |r| {
+        formula::map_refs(&formula::expand_names(&self.doc, f), |r| {
             let table = r.table.unwrap_or(at.table);
-            if let Some(t) = self.doc.tables.get(&table) {
-                let pos = |(row, col)| Some((t.row_index(row)?, t.col_index(col)?));
-                if let (Some(a), Some(b)) = (pos(r.start), pos(r.end.unwrap_or(r.start))) {
-                    for row in &t.rows[a.0.min(b.0)..=a.0.max(b.0)] {
-                        for col in &t.columns[a.1.min(b.1)..=a.1.max(b.1)] {
-                            let c = CellAt { table, row: *row, col: col.id };
-                            if seen.insert(c) {
-                                out.push(c);
-                            }
+            if let Some(t) = self.doc.tables.get(&table)
+                && let Some((rows, cols)) = r.span_in(t)
+            {
+                for row in &t.rows[rows.0..=rows.1] {
+                    for col in &t.columns[cols.0..=cols.1] {
+                        let c = CellAt { table, row: *row, col: col.id };
+                        if seen.insert(c) {
+                            out.push(c);
                         }
                     }
                 }

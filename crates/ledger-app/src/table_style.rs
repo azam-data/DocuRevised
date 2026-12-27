@@ -8,7 +8,7 @@ use crate::grid::TableAction;
 use crate::session::{Notice, Session};
 
 /// The Table menu: label and action; `None` is a separator.
-pub const MENU_ITEMS: [(&str, Option<TableAction>); 21] = [
+pub const MENU_ITEMS: [(&str, Option<TableAction>); 26] = [
     ("Insert row above", Some(TableAction::InsertRowAbove)),
     ("Insert row below", Some(TableAction::InsertRowBelow)),
     ("Insert column left", Some(TableAction::InsertColumnLeft)),
@@ -30,6 +30,11 @@ pub const MENU_ITEMS: [(&str, Option<TableAction>); 21] = [
     ("Align columns right", Some(TableAction::Align(Some(HAlign::Right)))),
     ("", None),
     ("Fit column widths to content", Some(TableAction::FitWidths)),
+    ("", None),
+    ("Fill down", Some(TableAction::FillDown)),
+    ("Fill right", Some(TableAction::FillRight)),
+    ("Sort rows A to Z", Some(TableAction::SortAscending)),
+    ("Sort rows Z to A", Some(TableAction::SortDescending)),
 ];
 
 impl Session {

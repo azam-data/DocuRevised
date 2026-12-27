@@ -176,7 +176,7 @@ impl Remap {
                 t => t,
             };
             let new = if ours || self.tables.contains_key(&r.table.unwrap_or(own_old)) {
-                Ref { table, start: self.corner(r.start), end: r.end.map(|c| self.corner(c)) }
+                Ref { table, start: self.corner(r.start), end: r.end.map(|c| self.corner(c)), abs: r.abs }
             } else {
                 *r
             };

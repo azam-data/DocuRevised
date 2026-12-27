@@ -417,6 +417,10 @@ pub struct Document {
     /// Hyperlink targets by number (P9-S11), named by `TextStyle::link`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub links: BTreeMap<u32, crate::Link>,
+    /// Named ranges (P11-S6): the name as typed to the stored reference it
+    /// stands for, `[t3!r1c2:r4c2]`, always with its table.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub names: BTreeMap<String, String>,
 }
 
 impl Document {

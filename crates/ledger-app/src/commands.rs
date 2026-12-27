@@ -295,6 +295,7 @@ pub fn all() -> Vec<Cmd> {
         cmd(NumberFormat, "Number format…", "0.0", TableDesign, "Format"),
         cmd(TableStyle, "Table style…", "St", TableDesign, "Format"),
         cmd(TableProperties, "Table properties…", "Tp", TableDesign, "Format"),
+        cmd(More(M::Names), "Names…", "Nm", References, "Formulas"),
         cmd(InsertField, "Field from selected cell", "[]", References, "Fields"),
         cmd(More(M::InsertCaption), "Insert caption", "Cap", References, "Captions"),
         cmd(More(M::CrossReference), "Cross-reference…", "Ref", References, "Captions"),
@@ -348,6 +349,7 @@ fn table_group(a: crate::grid::TableAction) -> &'static str {
         InsertRowAbove | InsertRowBelow | InsertColumnLeft | InsertColumnRight | DeleteRows | DeleteColumns => "Rows and columns",
         MoveRowsUp | MoveRowsDown | MoveColumnsLeft | MoveColumnsRight => "Move",
         MergeCells | UnmergeCells => "Merge",
+        FillDown | FillRight | SortAscending | SortDescending => "Fill and sort",
         _ => "Alignment and width",
     }
 }

@@ -61,6 +61,23 @@ fn rewrite(
             out.push(Command::SetChart { id: chart.id, chart: Some(Box::new(spec)) });
         }
     }
+    // Named ranges follow the same rules as ranges written in formulas.
+    let moved = |own: TableId, text: &str| {
+        map_refs(text, |r| match r.end {
+            Some(end) if r.table.unwrap_or(own) == table => {
+                let (r0, r1) = rows(&target.rows, r.start.0, end.0);
+                let (c0, c1) = cols(&col_order, r.start.1, end.1);
+                stored_ref(&Ref { start: (r0, c0), end: Some((r1, c1)), ..*r })
+            }
+            _ => stored_ref(r),
+        })
+    };
+    for (name, text) in &doc.names {
+        let new = moved(table, text);
+        if &new != text {
+            out.push(Command::SetName { name: name.clone(), target: Some(new) });
+        }
+    }
     for t in doc.tables.values() {
         for (&(row, col), cell) in &t.cells {
             let CellInput::Formula(f) = &cell.input else {
@@ -69,14 +86,7 @@ fn rewrite(
             if t.id == table && skip(row, col) {
                 continue;
             }
-            let new = map_refs(f, |r| match r.end {
-                Some(end) if r.table.unwrap_or(t.id) == table => {
-                    let (r0, r1) = rows(&target.rows, r.start.0, end.0);
-                    let (c0, c1) = cols(&col_order, r.start.1, end.1);
-                    stored_ref(&Ref { table: r.table, start: (r0, c0), end: Some((r1, c1)) })
-                }
-                _ => stored_ref(r),
-            });
+            let new = moved(t.id, f);
             if &new != f {
                 let cell = Cell { input: CellInput::Formula(new), ..cell.clone() };
                 out.push(Command::SetCell { table: t.id, row, col, cell: Some(cell) });
