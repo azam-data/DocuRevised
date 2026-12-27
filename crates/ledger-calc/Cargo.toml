@@ -8,3 +8,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 ironcalc_base = "=0.9.1"
 ledger-model = { path = "../ledger-model" }
 ledger-numfmt = { path = "../ledger-numfmt" }
+
+[dev-dependencies]
+# Reads Excel-saved workbooks for `tests/excel_files.rs`.
+ironcalc = "=0.9.1"

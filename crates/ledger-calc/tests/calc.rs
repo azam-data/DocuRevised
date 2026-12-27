@@ -235,3 +235,21 @@ fn formulas_read_only_in_part_are_errors() {
     calc.sync(&doc);
     assert_eq!(num(&calc, &doc, t, "B1"), 243309.0);
 }
+
+#[test]
+fn formulatext_shows_table_names_and_follows_a_rename() {
+    let mut doc = Document::default();
+    let a = table(&mut doc, "Rates", 2, 3);
+    let b = table(&mut doc, "Totals", 2, 3);
+    set(&mut doc, a, "A1", "=1+1", None);
+    set(&mut doc, a, "B1", "=A1*2", None);
+    set(&mut doc, a, "C1", "=FORMULATEXT(B1)", None);
+    set(&mut doc, b, "A1", "=Rates!A1", None);
+    set(&mut doc, b, "B1", "=FORMULATEXT(A1)", None);
+    let mut calc = Calc::new(&doc);
+    assert_eq!(value(&calc, &doc, a, "C1"), Value::Text("=A1*2".into()));
+    assert_eq!(value(&calc, &doc, b, "B1"), Value::Text("=Rates!A1".into()));
+    Command::RenameTable { id: a, name: "Prices".into() }.apply(&mut doc).unwrap();
+    calc.sync(&doc);
+    assert_eq!(value(&calc, &doc, b, "B1"), Value::Text("=Prices!A1".into()));
+}

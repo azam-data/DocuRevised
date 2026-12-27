@@ -88,6 +88,8 @@ impl Engine {
             if self.seen.get(&t.id) == Some(t) {
                 continue;
             }
+            // FORMULATEXT shows table names, so a rename changes what is read.
+            changed |= self.seen.get(&t.id).is_some_and(|old| old.name != t.name);
             let mut want = HashMap::new();
             wanted_table(t, &layouts, today, &mut want);
             for (at, s) in &want {
@@ -189,7 +191,7 @@ impl Engine {
         match cell.as_deref() {
             Some(Cell::CellFormula { v, .. } | Cell::ArrayFormula { v, .. }) => match v {
                 FormulaValue::Number(n) => Value::Number(snap15(*n)),
-                FormulaValue::Text(t) => Value::Text(t.clone()),
+                FormulaValue::Text(t) => Value::Text(self.named(at, t)),
                 FormulaValue::Boolean(b) => Value::Bool(*b),
                 FormulaValue::Error { ei, d } => Value::Error(CalcError {
                     kind: kind(ei),
@@ -207,6 +209,19 @@ impl Engine {
             }
             _ => Value::Text(String::new()),
         }
+    }
+
+    /// `t` with the engine's sheet names put back to table names, when the
+    /// formula can show them (FORMULATEXT).
+    fn named(&self, at: CellAt, t: &str) -> String {
+        let shows = matches!(self.sent.get(&at), Some(Sent::Formula(f)) if f.to_ascii_uppercase().contains("FORMULATEXT"));
+        if !shows {
+            return t.to_string();
+        }
+        self.seen.values().fold(t.to_string(), |text, table| {
+            let (sheet, name) = (sheet_name(table.id), format!("{}!", ledger_model::formula::sheet_name(&table.name)));
+            text.replace(&format!("'{sheet}'!"), &name).replace(&format!("{sheet}!"), &name)
+        })
     }
 
     /// The cell an engine reference such as `t_3!C4` names.
@@ -312,7 +327,7 @@ fn wanted_table(t: &Table, layouts: &BTreeMap<TableId, Layout>, today: Option<f6
     }
 }
 
-/// A stored formula as IronCalc reads it: `=SUM('t_3'!B2:B5)`. In a cell with
+/// A stored formula as IronCalc reads it: `=SUM(B2:B5)*'t_3'!C1`. In a cell with
 /// fixed decimals a number result is rounded to them (text and errors pass).
 /// A formula IronCalc would read only in part becomes `Sent::Cut`.
 fn engine_text(own: TableId, stored: &str, layouts: &BTreeMap<TableId, Layout>, places: Option<i32>) -> Sent {
@@ -325,6 +340,8 @@ fn engine_text(own: TableId, stored: &str, layouts: &BTreeMap<TableId, Layout>, 
             return REF_ERROR.into();
         };
         match range_at(rows, cols, r) {
+            // No sheet name in the own table, as typed: FORMULATEXT shows it.
+            Some(range) if tid == own => range,
             Some(range) => format!("'{}'!{range}", sheet_name(tid)),
             None => REF_ERROR.into(),
         }

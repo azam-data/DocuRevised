@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-27 · P11-S2 Results checked against Excel
+
+Result: 71,000 formula results saved by Excel (IronCalc's test workbooks, now in `ledger-calc/tests/excel/`) are compared in CI; all but 80 match. Fixed: FORMULATEXT showed internal sheet names; `A1:CHOOSE(...)` in the own table is now read.
+
+| Item | Result |
+| --- | --- |
+| Math, statistical, logical, information, lookup, text, and the other families | compared |
+| Adapter differences fixed | pass |
+
+Findings: what differs is names and whole columns (S6), `A1#` and INDIRECT to another sheet (S4), and float noise near zero. Array formulas are not compared (S4). No real engine bug new to report beyond S1's list. No workbook of our own saved by Excel: the public ones cover the same ground.
+
 ## 2026-12-27 · P11-S1 Function coverage suite
 
 Result: every Excel function is listed with its status in `docs/FUNCTIONS.md` (525: 497 work, 3 not supported yet, 25 out of scope). A missing one shows `#N/IMPL!` "not supported yet: NAME" instead of `#NAME?`. IronCalc 0.9.1 is the newest release, so there is nothing to upgrade.
