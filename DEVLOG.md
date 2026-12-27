@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-12-27 · P11-S1 Function coverage suite
+
+Result: every Excel function is listed with its status in `docs/FUNCTIONS.md` (525: 497 work, 3 not supported yet, 25 out of scope). A missing one shows `#N/IMPL!` "not supported yet: NAME" instead of `#NAME?`. IronCalc 0.9.1 is the newest release, so there is nothing to upgrade.
+
+| Item | Result |
+| --- | --- |
+| Every supported function has a case (11 volatile or unfit ones excepted), about 1,000 cases, run in CI | pass |
+| Most cases are Microsoft's own examples; where a page has none to take over, made-up ones (`basics.txt`) | pass |
+| Missing function named, also in cells that use it | pass |
+
+Findings: 52 cases differ in Ledger (21 functions), listed in `differences.tsv` and FUNCTIONS.md; the worst is CONVERT from Fahrenheit (68 F gives 19.65 C). Another 22 are slips on Microsoft's pages or in taking them over.
+
 ## 2026-12-02 · P9-S12 Cell formatting buttons
 
 Result: Table Design tab, for the selected cells: Number group (Currency in Taka, Percent, Comma style, Increase and Decrease decimals, Lakh and crore grouping, Zero as dash; each works from the format the cell shows now), Borders group (bottom, top, left, right, outside, inside, all, none, drawn with the pen chosen in Borders…: solid, dashed, dotted or double, ½ to 2¼ pt, any colour), Fill colour… (theme and recent colours, any hex) and No fill, Copy and Paste cell format. Stored on the cell (`fill`, `borders`) over the table's shading and borders; each button is one undo step.

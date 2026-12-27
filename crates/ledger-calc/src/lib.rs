@@ -8,6 +8,7 @@
 //! rounded value; every other number is cut to 15 significant digits on the
 //! way out, and `-0` comes out as `0`. Rounding is half away from zero.
 
+pub mod catalog;
 mod engine;
 pub mod excel;
 pub mod partial;
