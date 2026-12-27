@@ -140,6 +140,12 @@ fn write_table(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table, sheet
             let code = cell.and_then(|c| c.format.as_deref()).or(col.format.as_deref());
             let f = base_format(t, r, c, code, cell);
             let (r32, c16) = (r as u32, c as u16);
+            if let Some(v) = calc.value(t.id, row, col.id).filter(|_| calc.filled_from(t.id, row, col.id).is_some()) {
+                // Filled by a formula (D8): the value goes with the array formula.
+                let code = ledger_calc::show::shown_format(calc, t, row, col.id);
+                write_filled(ws, (r32, c16), v, &base_format(t, r, c, code.as_deref(), cell))?;
+                continue;
+            }
             let Some(cell) = cell else {
                 ws.write_blank(r32, c16, &f)?;
                 continue;
@@ -166,6 +172,11 @@ fn write_table(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table, sheet
                     let a1 = formula::to_a1(doc, t.id, stored);
                     let value = calc.value(t.id, row, col.id);
                     match excel_formula(&a1, sheets, &t.name, (r, c), value) {
+                        Some(fo) if calc.is_array(t.id, row, col.id) => {
+                            let (h, w) = filled_size(calc, t, r, c);
+                            let last = (r32 + h as u32 - 1, c16 + w as u16 - 1);
+                            ws.write_dynamic_array_formula_with_format(r32, c16, last.0, last.1, fo, &f)?;
+                        }
                         Some(fo) => {
                             ws.write_formula_with_format(r32, c16, fo, &f)?;
                         }
@@ -198,6 +209,26 @@ fn write_table(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table, sheet
         ws.set_freeze_panes(t.header_rows, 0)?;
     }
     ws.autofit();
+    Ok(())
+}
+
+/// How many rows and columns the formula at display position (`r`, `c`) fills, itself included.
+fn filled_size(calc: &Calc, t: &Table, r: usize, c: usize) -> (usize, usize) {
+    let from = Some((t.rows[r], t.columns[c].id));
+    let own = |r: usize, c: usize| calc.filled_from(t.id, t.rows[r], t.columns[c].id).map(|a| (a.row, a.col)) == from;
+    let h = 1 + (r + 1..t.rows.len()).take_while(|&r| own(r, c)).count();
+    let w = 1 + (c + 1..t.columns.len()).take_while(|&c| own(r, c)).count();
+    (h, w)
+}
+
+/// The value of a cell that a formula elsewhere fills.
+fn write_filled(ws: &mut Worksheet, (r, c): (u32, u16), v: &Value, f: &Format) -> Result<(), XlsxError> {
+    match v {
+        Value::Number(n) => ws.write_number_with_format(r, c, *n, f)?,
+        Value::Bool(b) => ws.write_boolean_with_format(r, c, *b, f)?,
+        Value::Text(s) => ws.write_string_with_format(r, c, s, f)?,
+        Value::Error(e) => ws.write_string_with_format(r, c, e.kind.code(), f)?,
+    };
     Ok(())
 }
 

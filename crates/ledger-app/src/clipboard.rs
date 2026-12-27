@@ -79,7 +79,7 @@ fn paragraph_text(doc: &Document, calc: &Calc, p: &Paragraph) -> String {
 
 fn cell_text(calc: &Calc, t: &Table, r: usize, c: usize) -> String {
     let (row, col) = (t.rows[r], t.columns[c].id);
-    t.cell(row, col).map(|cell| show::shown(calc, t, row, col, &cell.input)).unwrap_or_default()
+    show::cell_shown(calc, t, row, col)
 }
 
 /// The fragment as plain text: a line per paragraph, a table row per line with tabs between cells.

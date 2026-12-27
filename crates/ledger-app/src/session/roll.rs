@@ -73,7 +73,7 @@ fn table_block(doc: &Document, table: TableId) -> Option<BlockId> {
 /// What a cell holds as a plain value for the Previous column.
 fn previous_input(calc: &Calc, table: TableId, row: RowId, col: ColId, input: &CellInput) -> CellInput {
     match input {
-        CellInput::Formula(_) => match calc.value(table, row, col) {
+        CellInput::Formula(_) | CellInput::Blank => match calc.value(table, row, col) {
             Some(Value::Number(n)) => CellInput::Number(*n),
             Some(Value::Text(t)) => CellInput::Text(t.clone()),
             Some(Value::Bool(b)) => CellInput::Bool(*b),
@@ -112,7 +112,7 @@ pub fn rolled(doc: &Document, calc: &Calc, opts: &RollOptions) -> Document {
                 let input = if r < header {
                     if r + 1 == header { CellInput::Text(PREVIOUS.into()) } else { CellInput::Blank }
                 } else {
-                    t.cell(row, col).map_or(CellInput::Blank, |c| previous_input(calc, id, row, col, &c.input))
+                    previous_input(calc, id, row, col, show::input_of(t, row, col))
                 };
                 let format = t.cell(row, col).and_then(|c| c.format.clone());
                 if input != CellInput::Blank || format.is_some() {
@@ -200,8 +200,8 @@ impl Session {
                             if o.row_index(row).is_none() || o.col_index(col.id).is_none() {
                                 continue;
                             }
-                            let now = t.cell(row, col.id).map_or(String::new(), |x| show::shown(self.calc(), t, row, col.id, &x.input));
-                            let then = o.cell(row, col.id).map_or(String::new(), |x| show::shown(&old_calc, o, row, col.id, &x.input));
+                            let now = show::cell_shown(self.calc(), t, row, col.id);
+                            let then = show::cell_shown(&old_calc, o, row, col.id);
                             if now != then {
                                 out.push(Change { place: format!("{} {}", t.name, a1(r, c)), before: then, after: now, block: Some(b.id) });
                             }

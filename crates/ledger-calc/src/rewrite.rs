@@ -1,5 +1,19 @@
 //! Calls the adapter rewrites before the engine sees them (P11-S3): AGGREGATE,
-//! which IronCalc lacks, and CONVERT into Celsius, which it gets wrong.
+//! which IronCalc lacks, CONVERT into Celsius, which it gets wrong, and OFFSET
+//! and INDIRECT, which must not read past a table's edge (P11-S4).
+
+use ledger_model::TableId;
+use ledger_model::formula::{Ref, map_refs};
+
+use crate::sheets::Sheets;
+
+/// Where the formula is: its table, and every sheet.
+pub(crate) struct Context<'a> {
+    pub own: TableId,
+    pub sheets: &'a Sheets,
+    /// What the user sees as the formula of a cell; `None` when it holds none.
+    pub shown: &'a dyn Fn(&Ref) -> Option<String>,
+}
 
 /// The engine function behind each AGGREGATE `function_num`, from 1.
 const AGGREGATES: [&str; 19] = [
@@ -9,7 +23,7 @@ const AGGREGATES: [&str; 19] = [
 
 /// `formula` with those calls rewritten; `None` when an AGGREGATE cannot be
 /// (its two numbers must be typed as numbers).
-pub fn rewrite(formula: &str) -> Option<String> {
+pub(crate) fn rewrite(formula: &str, ctx: &Context) -> Option<String> {
     let chars: Vec<char> = formula.chars().collect();
     let mut out = String::with_capacity(formula.len());
     let (mut i, mut quote) = (0, None);
@@ -29,16 +43,18 @@ pub fn rewrite(formula: &str) -> Option<String> {
             let word: String = chars[start..i].iter().collect();
             let name = word.to_ascii_uppercase();
             let name = name.trim_start_matches("_XLFN.");
-            if (name == "AGGREGATE" || name == "CONVERT")
+            if matches!(name, "AGGREGATE" | "CONVERT" | "OFFSET" | "INDIRECT" | "FORMULATEXT")
                 && chars.get(i) == Some(&'(')
                 && let Some((args, end)) = arguments(&chars, i)
             {
-                let args: Vec<String> = args.iter().map(|a| rewrite(a)).collect::<Option<_>>()?;
-                if name == "AGGREGATE" {
-                    out.push_str(&aggregate(&args)?);
-                } else {
-                    out.push_str(&convert(&args));
-                }
+                let args: Vec<String> = args.iter().map(|a| rewrite(a, ctx)).collect::<Option<_>>()?;
+                out.push_str(&match name {
+                    "AGGREGATE" => aggregate(&args)?,
+                    "CONVERT" => convert(&args),
+                    "OFFSET" => offset(args, ctx),
+                    "FORMULATEXT" => formula_text(&args, ctx),
+                    _ => indirect(&args, ctx),
+                });
                 i = end;
                 continue;
             }
@@ -121,18 +137,95 @@ fn convert(args: &[String]) -> String {
     }
 }
 
+/// FORMULATEXT of a cell as the text the user sees there: the engine has the
+/// formula as rewritten here and wrapped for rounding.
+fn formula_text(args: &[String], ctx: &Context) -> String {
+    let mut only = None;
+    if let [cell] = args
+        && map_refs(cell, |r| {
+            only = Some(*r);
+            String::new()
+        })
+        .trim()
+        .is_empty()
+        && let Some(r) = only.filter(|r| r.end.is_none())
+    {
+        return match (ctx.shown)(&r) {
+            Some(text) => format!("\"{}\"", text.replace('"', "\"\"")),
+            None => "NA()".into(),
+        };
+    }
+    format!("FORMULATEXT({})", args.join(","))
+}
+
+/// More rows than a sheet has: the engine answers `#REF!`.
+const TOO_FAR: &str = "2000000";
+
+/// OFFSET that starts past the table's edge is `#REF!`, as a typed reference is;
+/// the engine's sheet goes on, and would give a blank. The table is the one the
+/// first argument refers to; when that is not one table, the call is left as it is.
+fn offset(mut args: Vec<String>, ctx: &Context) -> String {
+    let mut tables = vec![];
+    if let Some(from) = args.first() {
+        map_refs(from, |r| {
+            tables.push(r.table.unwrap_or(ctx.own));
+            String::new()
+        });
+        tables.dedup();
+        let named = from.to_ascii_uppercase().contains("INDIRECT");
+        if let ([table], false) = (&tables[..], named)
+            && let Some(layout) = ctx.sheets.get(table)
+        {
+            let from = from.clone();
+            for (i, size, place) in [(1, layout.rows.len(), "ROW"), (2, layout.cols.len(), "COLUMN")] {
+                if let Some(n) = args.get_mut(i).filter(|n| !n.trim().is_empty()) {
+                    *n = format!("IF(({n})+MIN({place}({from}))>={},{TOO_FAR},{n})", size + 1);
+                }
+            }
+        }
+    }
+    format!("OFFSET({})", args.join(","))
+}
+
+/// INDIRECT whose text names a cell past its table's edge is `#REF!` too. The
+/// text is known only when the engine calculates, so the check is in the formula:
+/// the table's name in the text gives the last row and column.
+fn indirect(args: &[String], ctx: &Context) -> String {
+    let (Some(text), Some(own)) = (args.first(), ctx.sheets.get(&ctx.own)) else {
+        return format!("INDIRECT({})", args.join(","));
+    };
+    let style: String = args[1..].iter().map(|a| format!(",{a}")).collect();
+    let last = |size: fn(&crate::sheets::Layout) -> usize| {
+        let cases: Vec<String> =
+            ctx.sheets.values().map(|l| format!("\"{}\",{}", l.name.to_ascii_uppercase(), size(l))).collect();
+        format!("SWITCH(_n,{})", cases.join(","))
+    };
+    let name = format!(
+        "IF(ISNUMBER(FIND(\"!\",_t)),UPPER(SUBSTITUTE(LEFT(_t,FIND(\"!\",_t)-1),\"'\",\"\")),\"{}\")",
+        own.name.to_ascii_uppercase()
+    );
+    let past = format!(
+        "OR(MIN(ROW(INDIRECT(_t{style})))>{},MIN(COLUMN(INDIRECT(_t{style})))>{})",
+        last(|l| l.rows.len()),
+        last(|l| l.cols.len())
+    );
+    format!("INDIRECT(LET(_t,{text},_n,{name},IF({past},\"#REF!\",_t)){style})")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::rewrite;
+    use super::{Context, rewrite};
+    use ledger_model::TableId;
 
     #[test]
     fn aggregate_and_celsius() {
-        let r = |f: &str| rewrite(f).unwrap();
+        let ctx = Context { own: TableId(1), sheets: &Default::default(), shown: &|_| None };
+        let r = |f: &str| rewrite(f, &ctx).unwrap();
         assert_eq!(r("=AGGREGATE(9,6,[r1c1:r2c1])"), "=SUM(TOCOL([r1c1:r2c1],3))");
         assert_eq!(r("=1+aggregate(9,0,A1,B1)"), "=1+SUBTOTAL(9,A1,B1)");
         assert_eq!(r("=AGGREGATE(14,6,A1:A9,3)"), "=LARGE(TOCOL(A1:A9,3),3)");
         assert_eq!(r("=CONVERT(68,\"F\",\"C\")"), "=ROUND(CONVERT(68,\"F\",\"K\")-273.15,12)");
         assert_eq!(r("=\"CONVERT(1,\"&A1"), "=\"CONVERT(1,\"&A1");
-        assert_eq!(rewrite("=AGGREGATE(A1,6,B1)"), None);
+        assert_eq!(rewrite("=AGGREGATE(A1,6,B1)", &ctx), None);
     }
 }

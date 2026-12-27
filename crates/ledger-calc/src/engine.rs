@@ -1,18 +1,22 @@
-//! The IronCalc side: sheets named by table id, cells placed by display
-//! position, formulas rewritten from ids to `'t_3'!B4` text when they are sent.
+//! The IronCalc side: one sheet per table, under the table's own name (INDIRECT
+//! finds it by that), cells placed by display position, formulas rewritten from
+//! ids to `'Rates'!B4` text when they are sent.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use chrono::NaiveDate;
 use ironcalc_base::Model;
 use ironcalc_base::expressions::token::Error;
-use ironcalc_base::types::{Cell, FormulaValue};
-use ledger_model::formula::{REF_ERROR, map_refs, range_at};
-use ledger_model::{CellInput, ColId, Document, RowId, Table, TableId, TableKind};
+use ironcalc_base::types::{Cell, FormulaValue, SpillValue};
+use ledger_model::formula::{REF_ERROR, Ref, map_refs, range_at, to_a1};
+use ledger_model::{CellInput, Document, Table, TableId};
 
 use crate::catalog::unsupported_in;
 use crate::partial::{CUT_MESSAGE, is_cut};
-use crate::rewrite::rewrite;
+use crate::rewrite::{Context, rewrite};
+use crate::sheets::{Layout, Sheets, layouts};
+use crate::spill;
 use crate::{CalcError, CellAt, ErrorKind, Value, snap15};
 
 /// What was last sent to the engine for one cell.
@@ -21,8 +25,9 @@ enum Sent {
     Number(f64),
     Text(String),
     Bool(bool),
-    /// Engine formula text, with references as positions and the ROUND wrapper.
-    Formula(String),
+    /// Engine formula text without `=`, with references as positions, and the
+    /// decimal places its result is rounded to.
+    Formula(String, Option<i32>),
     /// A formula IronCalc would read only in part (`partial`), sent wrapped in
     /// parentheses so that it is a syntax error, also for the cells that use it.
     Cut(String),
@@ -31,13 +36,10 @@ enum Sent {
     Unsupported(&'static str),
 }
 
-/// A table's rows and columns in display order: its sheet's layout.
-type Layout = (Vec<RowId>, Vec<ColId>);
-
 pub(crate) struct Engine {
     model: Model<'static>,
-    /// Sheet index and layout of each computational table, in table id order.
-    sheets: BTreeMap<TableId, (u32, Layout)>,
+    /// The sheet of each computational table; its index is its place here.
+    sheets: Sheets,
     sent: HashMap<CellAt, Sent>,
     /// Each computational table as last synced: an unchanged table is skipped (P8-S2).
     seen: HashMap<TableId, Table>,
@@ -45,12 +47,14 @@ pub(crate) struct Engine {
     today: Option<f64>,
 }
 
+/// An empty workbook in this computer's time zone, which TODAY() and NOW() use
+/// when the document has no report date.
 fn new_model() -> Model<'static> {
-    Model::new_empty("ledger", "en", "UTC", "en").expect("IronCalc's built-in locale")
-}
-
-fn sheet_name(t: TableId) -> String {
-    format!("t_{}", t.0)
+    static ZONE: OnceLock<String> = OnceLock::new();
+    let zone = ZONE.get_or_init(|| iana_time_zone::get_timezone().unwrap_or_default());
+    Model::new_empty("ledger", "en", zone, "en")
+        .or_else(|_| Model::new_empty("ledger", "en", "UTC", "en"))
+        .expect("IronCalc's built-in locale")
 }
 
 /// Excel's serial number of a date: days since 1899-12-30.
@@ -61,38 +65,29 @@ pub fn serial(d: NaiveDate) -> f64 {
 
 impl Engine {
     pub fn new() -> Self {
-        Self { model: new_model(), sheets: BTreeMap::new(), sent: HashMap::new(), seen: HashMap::new(), today: None }
+        Self { model: new_model(), sheets: Sheets::new(), sent: HashMap::new(), seen: HashMap::new(), today: None }
     }
 
     /// Bring the engine in line with `doc`; true if anything was sent.
     pub fn sync(&mut self, doc: &Document) -> bool {
-        let layouts: BTreeMap<TableId, Layout> = doc
-            .tables
-            .values()
-            .filter(|t| t.kind == TableKind::Computational)
-            .map(|t| (t.id, (t.rows.clone(), t.columns.iter().map(|c| c.id).collect())))
-            .collect();
-        let same_layout = layouts.len() == self.sheets.len()
-            && layouts.iter().zip(&self.sheets).all(|((a, la), (b, (_, lb)))| a == b && la == lb);
+        let layouts = layouts(doc);
         let today = report_serial(doc);
-        if !same_layout || today != self.today {
+        if layouts != self.sheets || today != self.today {
             self.today = today;
             let wanted = wanted(doc, &layouts, today);
-            self.reload(layouts, wanted);
+            self.reload(layouts, wanted, doc);
             self.remember(doc);
             return true;
         }
-        // Same layout: a table's cells depend only on itself and the layouts, so
-        // only the tables that changed since the last sync are looked at.
+        // Same layout: a table's cells depend only on itself and the layouts (but
+        // for FORMULATEXT), so only the tables that changed since are looked at.
         let mut changed = false;
         for t in doc.tables.values().filter(|t| layouts.contains_key(&t.id)) {
-            if self.seen.get(&t.id) == Some(t) {
+            if self.seen.get(&t.id) == Some(t) && !quotes_formulas(t) {
                 continue;
             }
-            // FORMULATEXT shows table names, so a rename changes what is read.
-            changed |= self.seen.get(&t.id).is_some_and(|old| old.name != t.name);
             let mut want = HashMap::new();
-            wanted_table(t, &layouts, today, &mut want);
+            wanted_table(doc, t, &layouts, today, &mut want);
             for (at, s) in &want {
                 if self.sent.get(at) != Some(s) {
                     self.send(*at, Some(s));
@@ -107,10 +102,18 @@ impl Engine {
                 changed = true;
             }
             self.sent.extend(want);
+            changed |= spill::fence(&mut self.model, sheet_index(&self.sheets, t.id), t);
             self.seen.insert(t.id, t.clone());
         }
         if changed {
             self.model.evaluate();
+            // Of two formulas that want the same cells, the engine lets the one that
+            // filled them first keep them. Starting over makes it the first in the
+            // table, so a file opened again shows what was on screen.
+            if self.spill_error() {
+                let sent = std::mem::take(&mut self.sent);
+                self.reload(layouts, sent, doc);
+            }
         }
         changed
     }
@@ -124,18 +127,32 @@ impl Engine {
             .collect();
     }
 
-    /// Start a new workbook with every table and cell.
-    fn reload(&mut self, layouts: BTreeMap<TableId, Layout>, wanted: HashMap<CellAt, Sent>) {
-        self.model = new_model();
-        self.sheets.clear();
-        for (i, (tid, layout)) in layouts.into_iter().enumerate() {
-            let name = sheet_name(tid);
-            let ok = if i == 0 { self.model.rename_sheet("Sheet1", &name) } else { self.model.add_sheet(&name) };
-            ok.expect("sheet names are unique");
-            self.sheets.insert(tid, (i as u32, layout));
+    /// Whether a formula's result did not fit while another one's did.
+    fn spill_error(&self) -> bool {
+        let (mut failed, mut filled) = (false, false);
+        for at in self.sent.iter().filter(|(_, s)| matches!(s, Sent::Formula(..))).map(|(at, _)| *at) {
+            if let Some(Cell::ArrayFormula { r, v, .. }) = self.cell(at) {
+                failed |= matches!(v, FormulaValue::Error { ei: Error::SPILL, .. });
+                filled |= r != (1, 1);
+            }
         }
+        failed && filled
+    }
+
+    /// Start a new workbook with every table and cell.
+    fn reload(&mut self, layouts: Sheets, wanted: HashMap<CellAt, Sent>, doc: &Document) {
+        self.model = new_model();
+        for (i, layout) in layouts.values().enumerate() {
+            let name = &layout.name;
+            let ok = if i == 0 { self.model.rename_sheet("Sheet1", name) } else { self.model.add_sheet(name) };
+            ok.expect("sheet names are valid and unique");
+        }
+        self.sheets = layouts;
         for (at, s) in &wanted {
             self.send(*at, Some(s));
+        }
+        for id in self.sheets.keys() {
+            spill::fence(&mut self.model, sheet_index(&self.sheets, *id), &doc.tables[id]);
         }
         self.sent = wanted;
         self.model.evaluate();
@@ -143,10 +160,16 @@ impl Engine {
 
     /// Sheet index, row and column (1-based) of a cell.
     fn place(&self, at: CellAt) -> Option<(u32, i32, i32)> {
-        let (sheet, (rows, cols)) = self.sheets.get(&at.table)?;
-        let r = rows.iter().position(|r| *r == at.row)?;
-        let c = cols.iter().position(|c| *c == at.col)?;
-        Some((*sheet, r as i32 + 1, c as i32 + 1))
+        let layout = self.sheets.get(&at.table)?;
+        let r = layout.rows.iter().position(|r| *r == at.row)?;
+        let c = layout.cols.iter().position(|c| *c == at.col)?;
+        Some((sheet_index(&self.sheets, at.table), r as i32 + 1, c as i32 + 1))
+    }
+
+    /// What the engine holds for a cell.
+    fn cell(&self, at: CellAt) -> Option<Cell> {
+        let (sheet, row, col) = self.place(at)?;
+        self.model.workbook.worksheet(sheet).ok()?.cell(row, col).as_deref().cloned()
     }
 
     fn send(&mut self, at: CellAt, s: Option<&Sent>) {
@@ -160,21 +183,88 @@ impl Engine {
             Some(Sent::Number(n)) => m.update_cell_with_number(sheet, row, col, *n),
             Some(Sent::Text(t)) => m.update_cell_with_text(sheet, row, col, t),
             Some(Sent::Bool(b)) => m.update_cell_with_bool(sheet, row, col, *b),
-            Some(Sent::Formula(f) | Sent::Cut(f)) => m.set_user_input(sheet, row, col, f.clone()),
+            Some(Sent::Cut(f)) => m.set_user_input(sheet, row, col, f.clone()),
+            Some(Sent::Formula(f, None)) => m.set_user_input(sheet, row, col, format!("={f}")),
+            Some(Sent::Formula(f, Some(p))) => {
+                let one = format!("=IF(ISNUMBER({f}),ROUND({f},{p}),{f})");
+                let done = m.set_user_input(sheet, row, col, one);
+                // The engine's ISNUMBER and ROUND take one value, so a result that can
+                // be an array is rounded value by value.
+                let array = m.workbook.worksheet(sheet).is_ok_and(|ws| {
+                    matches!(ws.cell(row, col).as_deref(), Some(Cell::ArrayFormula { .. }))
+                });
+                if array {
+                    let each = format!("=MAP({f},LAMBDA(_v,IF(ISNUMBER(_v),ROUND(_v,{p}),_v)))");
+                    m.set_user_input(sheet, row, col, each)
+                } else {
+                    done
+                }
+            }
             Some(Sent::Unsupported(_)) => m.set_user_input(sheet, row, col, "=#N/IMPL!".into()),
         };
     }
 
-    /// The value of every formula cell.
-    pub fn formula_values(&self) -> HashMap<CellAt, Value> {
-        self.sent
-            .iter()
-            .filter(|(_, s)| matches!(s, Sent::Formula(_) | Sent::Cut(_) | Sent::Unsupported(_)))
-            .map(|(at, _)| (*at, self.read(*at)))
-            .collect()
+    /// The value of every formula cell and of every cell a formula fills, and
+    /// which formula cell fills each of the latter.
+    pub fn formula_values(&self) -> (HashMap<CellAt, Value>, HashMap<CellAt, CellAt>) {
+        let (mut values, mut filled) = (HashMap::new(), HashMap::new());
+        for (at, s) in &self.sent {
+            match s {
+                Sent::Formula(..) => {
+                    let cell = self.cell(*at);
+                    if let Some(Cell::ArrayFormula { r, .. }) = &cell
+                        && *r != (1, 1)
+                    {
+                        self.fill(*at, *r, &mut values, &mut filled);
+                    }
+                    values.insert(*at, self.read(*at, cell));
+                }
+                Sent::Cut(_) | Sent::Unsupported(_) => {
+                    values.insert(*at, self.read(*at, None));
+                }
+                _ => {}
+            }
+        }
+        (values, filled)
     }
 
-    fn read(&self, at: CellAt) -> Value {
+    /// The cells the formula at `anchor` fills: `width` by `height` from it.
+    fn fill(
+        &self,
+        anchor: CellAt,
+        (width, height): (i32, i32),
+        values: &mut HashMap<CellAt, Value>,
+        filled: &mut HashMap<CellAt, CellAt>,
+    ) {
+        let Some((sheet, row, col)) = self.place(anchor) else { return };
+        let (Ok(ws), layout) = (self.model.workbook.worksheet(sheet), &self.sheets[&anchor.table]) else { return };
+        for r in row..row + height {
+            for c in col..col + width {
+                let Some(Cell::SpillCell { v, .. }) = ws.cell(r, c).as_deref().cloned() else { continue };
+                let (Some(&row), Some(&col)) = (layout.rows.get(r as usize - 1), layout.cols.get(c as usize - 1)) else {
+                    continue;
+                };
+                let at = CellAt { table: anchor.table, row, col };
+                let value = match v {
+                    SpillValue::Number(n) => Value::Number(snap15(n)),
+                    SpillValue::Text(t) => Value::Text(t),
+                    SpillValue::Boolean(b) => Value::Bool(b),
+                    SpillValue::Error(e) => {
+                        Value::Error(CalcError { kind: kind(&e), origin: Some(anchor), message: String::new() })
+                    }
+                };
+                values.insert(at, value);
+                filled.insert(at, anchor);
+            }
+        }
+    }
+
+    /// Whether the engine treats the cell's formula as one that can fill cells.
+    pub fn is_array(&self, at: CellAt) -> bool {
+        matches!(self.cell(at), Some(Cell::ArrayFormula { .. }))
+    }
+
+    fn read(&self, at: CellAt, cell: Option<Cell>) -> Value {
         if matches!(self.sent.get(&at), Some(Sent::Cut(_))) {
             return Value::Error(CalcError { kind: ErrorKind::Syntax, origin: Some(at), message: CUT_MESSAGE.into() });
         }
@@ -182,23 +272,19 @@ impl Engine {
             let message = format!("not supported yet: {name}");
             return Value::Error(CalcError { kind: ErrorKind::NotImplemented, origin: Some(at), message });
         }
-        let Some((sheet, row, col)) = self.place(at) else {
-            return Value::Text(String::new());
-        };
-        let Ok(ws) = self.model.workbook.worksheet(sheet) else {
-            return Value::Text(String::new());
-        };
-        let cell = ws.cell(row, col);
-        match cell.as_deref() {
+        match &cell {
             Some(Cell::CellFormula { v, .. } | Cell::ArrayFormula { v, .. }) => match v {
                 FormulaValue::Number(n) => Value::Number(snap15(*n)),
-                FormulaValue::Text(t) => Value::Text(self.named(at, t)),
+                FormulaValue::Text(t) => Value::Text(t.clone()),
                 FormulaValue::Boolean(b) => Value::Bool(*b),
-                FormulaValue::Error { ei, d } => Value::Error(CalcError {
-                    kind: kind(ei),
-                    origin: self.origin(&d.o),
-                    message: d.m.clone(),
-                }),
+                FormulaValue::Error { ei, d } => {
+                    let origin = self.origin(&d.o);
+                    let message = match origin.filter(|_| *ei == Error::SPILL) {
+                        Some(o) => self.why_no_room(o).unwrap_or_else(|| d.m.clone()),
+                        None => d.m.clone(),
+                    };
+                    Value::Error(CalcError { kind: kind(ei), origin, message })
+                }
                 FormulaValue::Unevaluated => Value::Error(CalcError {
                     kind: ErrorKind::Calc,
                     origin: Some(at),
@@ -212,27 +298,25 @@ impl Engine {
         }
     }
 
-    /// `t` with the engine's sheet names put back to table names, when the
-    /// formula can show them (FORMULATEXT).
-    fn named(&self, at: CellAt, t: &str) -> String {
-        let shows = matches!(self.sent.get(&at), Some(Sent::Formula(f)) if f.to_ascii_uppercase().contains("FORMULATEXT"));
-        if !shows {
-            return t.to_string();
-        }
-        self.seen.values().fold(t.to_string(), |text, table| {
-            let (sheet, name) = (sheet_name(table.id), format!("{}!", ledger_model::formula::sheet_name(&table.name)));
-            text.replace(&format!("'{sheet}'!"), &name).replace(&format!("{sheet}!"), &name)
-        })
+    /// The note for a formula at `at` whose result does not fit.
+    fn why_no_room(&self, at: CellAt) -> Option<String> {
+        let (sheet, row, col) = self.place(at)?;
+        Some(spill::why_no_room(self.model.workbook.worksheet(sheet).ok()?, self.seen.get(&at.table)?, row, col))
     }
 
-    /// The cell an engine reference such as `t_3!C4` names.
+    /// The cell an engine reference such as `Rates!C4` names.
     fn origin(&self, text: &str) -> Option<CellAt> {
         let (sheet, cell) = text.rsplit_once('!')?;
-        let table = TableId(sheet.trim_matches('\'').strip_prefix("t_")?.parse().ok()?);
+        let sheet = sheet.trim_matches('\'');
+        let (&table, layout) = self.sheets.iter().find(|(_, l)| l.name == sheet)?;
         let (row, col) = parse_a1(cell)?;
-        let (_, (rows, cols)) = self.sheets.get(&table)?;
-        Some(CellAt { table, row: *rows.get(row.checked_sub(1)?)?, col: *cols.get(col.checked_sub(1)?)? })
+        Some(CellAt { table, row: *layout.rows.get(row.checked_sub(1)?)?, col: *layout.cols.get(col.checked_sub(1)?)? })
     }
+}
+
+/// The engine's index of a table's sheet: tables are added in id order.
+fn sheet_index(sheets: &Sheets, table: TableId) -> u32 {
+    sheets.keys().take_while(|t| **t != table).count() as u32
 }
 
 /// `C4` (with or without `$`) to 1-based (row, column).
@@ -265,10 +349,10 @@ fn kind(e: &Error) -> ErrorKind {
 }
 
 /// What every non-blank cell of the computational tables should hold in the engine.
-fn wanted(doc: &Document, layouts: &BTreeMap<TableId, Layout>, today: Option<f64>) -> HashMap<CellAt, Sent> {
+fn wanted(doc: &Document, layouts: &Sheets, today: Option<f64>) -> HashMap<CellAt, Sent> {
     let mut out = HashMap::new();
     for t in doc.tables.values().filter(|t| layouts.contains_key(&t.id)) {
-        wanted_table(t, layouts, today, &mut out);
+        wanted_table(doc, t, layouts, today, &mut out);
     }
     out
 }
@@ -290,13 +374,13 @@ pub(crate) fn fix_today(body: &str, serial: f64) -> String {
         if c == '"' {
             in_str = !in_str;
         }
-        if !in_str && (i == 0 || !(chars[i - 1].is_alphanumeric() || chars[i - 1] == '_' || chars[i - 1] == '.')) {
-            let rest: String = chars[i..chars.len().min(i + 7)].iter().collect::<String>().to_ascii_uppercase();
-            if let Some(n) = ["TODAY()", "NOW()"].iter().find(|t| rest.starts_with(**t)).map(|t| t.len()) {
-                out.push_str(&format!("{serial}"));
-                i += n;
-                continue;
-            }
+        if !in_str
+            && (i == 0 || !(chars[i - 1].is_alphanumeric() || chars[i - 1] == '_' || chars[i - 1] == '.'))
+            && let Some(end) = date_call(&chars, i)
+        {
+            out.push_str(&format!("{serial}"));
+            i = end;
+            continue;
         }
         out.push(c);
         i += 1;
@@ -304,8 +388,33 @@ pub(crate) fn fix_today(body: &str, serial: f64) -> String {
     out
 }
 
+/// Where the call `TODAY()` or `NOW()` that starts at `i` ends.
+fn date_call(chars: &[char], i: usize) -> Option<usize> {
+    let word: String = chars[i..].iter().take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '.')).collect();
+    if !["TODAY", "NOW"].iter().any(|n| word.eq_ignore_ascii_case(n)) {
+        return None;
+    }
+    let mut end = i + word.chars().count();
+    for want in ['(', ')'] {
+        while chars.get(end).is_some_and(|c| c.is_whitespace()) {
+            end += 1;
+        }
+        if chars.get(end) != Some(&want) {
+            return None;
+        }
+        end += 1;
+    }
+    Some(end)
+}
+
+/// Whether the table uses FORMULATEXT, so that it depends on what other tables
+/// hold and not only on their values.
+fn quotes_formulas(t: &Table) -> bool {
+    t.cells.values().any(|c| matches!(&c.input, CellInput::Formula(f) if f.to_ascii_uppercase().contains("FORMULATEXT")))
+}
+
 /// What the non-blank cells of one computational table should hold.
-fn wanted_table(t: &Table, layouts: &BTreeMap<TableId, Layout>, today: Option<f64>, out: &mut HashMap<CellAt, Sent>) {
+fn wanted_table(doc: &Document, t: &Table, layouts: &Sheets, today: Option<f64>, out: &mut HashMap<CellAt, Sent>) {
     for (&(row, col), cell) in &t.cells {
         let sent = match &cell.input {
             CellInput::Blank => continue,
@@ -319,8 +428,8 @@ fn wanted_table(t: &Table, layouts: &BTreeMap<TableId, Layout>, today: Option<f6
                 });
                 let places = format.and_then(ledger_numfmt::fixed_places);
                 match today {
-                    Some(s) => engine_text(t.id, &fix_today(f, s), layouts, places),
-                    None => engine_text(t.id, f, layouts, places),
+                    Some(s) => engine_text(doc, t.id, &fix_today(f, s), layouts, places),
+                    None => engine_text(doc, t.id, f, layouts, places),
                 }
             }
         };
@@ -328,37 +437,41 @@ fn wanted_table(t: &Table, layouts: &BTreeMap<TableId, Layout>, today: Option<f6
     }
 }
 
-/// A stored formula as IronCalc reads it: `=SUM(B2:B5)*'t_3'!C1`. In a cell with
+/// A stored formula as IronCalc reads it: `SUM(B2:B5)*'Rates'!C1`. In a cell with
 /// fixed decimals a number result is rounded to them (text and errors pass).
 /// A formula IronCalc would read only in part becomes `Sent::Cut`.
-fn engine_text(own: TableId, stored: &str, layouts: &BTreeMap<TableId, Layout>, places: Option<i32>) -> Sent {
+fn engine_text(doc: &Document, own: TableId, stored: &str, layouts: &Sheets, places: Option<i32>) -> Sent {
     if let Some(name) = unsupported_in(stored) {
         return Sent::Unsupported(name);
     }
-    let Some(stored) = rewrite(stored) else {
+    let shown = |r: &Ref| {
+        let table = r.table.unwrap_or(own);
+        match &doc.tables.get(&table)?.cell(r.start.0, r.start.1)?.input {
+            CellInput::Formula(f) => Some(to_a1(doc, table, f)),
+            _ => None,
+        }
+    };
+    let Some(stored) = rewrite(stored, &Context { own, sheets: layouts, shown: &shown }) else {
         return Sent::Unsupported("AGGREGATE with a calculated function number or option");
     };
     let body = map_refs(&stored, |r| {
         let tid = r.table.unwrap_or(own);
-        let Some((rows, cols)) = layouts.get(&tid) else {
+        let Some(Layout { name, rows, cols }) = layouts.get(&tid) else {
             return REF_ERROR.into();
         };
         match range_at(rows, cols, r) {
             // No sheet name in the own table, as typed: FORMULATEXT shows it.
             Some(range) if tid == own => range,
-            Some(range) => format!("'{}'!{range}", sheet_name(tid)),
+            Some(range) => format!("'{name}'!{range}"),
             None => REF_ERROR.into(),
         }
     });
     let body = body.trim().trim_start_matches('=');
-    let sheets: Vec<String> = layouts.keys().map(|t| sheet_name(*t)).collect();
+    let sheets: Vec<String> = layouts.values().map(|l| l.name.clone()).collect();
     if is_cut(body, &sheets) {
         return Sent::Cut(format!("=({body})"));
     }
-    Sent::Formula(match places {
-        Some(p) => format!("=IF(ISNUMBER({body}),ROUND({body},{p}),{body})"),
-        None => format!("={body}"),
-    })
+    Sent::Formula(body.to_string(), places)
 }
 
 #[cfg(test)]
@@ -368,7 +481,7 @@ mod today_tests {
     #[test]
     fn today_and_now_become_the_report_date_outside_strings() {
         assert_eq!(fix_today("=TODAY()-[r1c1]", 46022.0), "=46022-[r1c1]");
-        assert_eq!(fix_today("=YEAR(now())", 1.0), "=YEAR(1)");
+        assert_eq!(fix_today("=YEAR(now( ))", 1.0), "=YEAR(1)");
         assert_eq!(fix_today("=\"TODAY()\"&MYTODAY()", 1.0), "=\"TODAY()\"&MYTODAY()");
     }
 }

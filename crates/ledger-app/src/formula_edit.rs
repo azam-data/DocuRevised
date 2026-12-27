@@ -94,8 +94,20 @@ impl Session {
     pub fn cell_text(&self, t: &Table, row: RowId, col: ColId, input: &CellInput) -> String {
         match input {
             CellInput::Formula(_) if self.show_formulas => edit_text(&self.doc, t.id, input),
+            CellInput::Blank if self.show_formulas => String::new(),
             _ => shown(self.calc(), t, row, col, input),
         }
+    }
+
+    /// What to say about a cell under the pointer: its error, or which formula
+    /// fills it (D8).
+    pub fn cell_note(&self, table: TableId, row: RowId, col: ColId) -> Option<String> {
+        self.error_note(table, row, col).or_else(|| {
+            let from = self.calc().filled_from(table, row, col)?;
+            let t = self.doc.tables.get(&table)?;
+            let at = formula::cell_name(t.row_index(from.row)?, t.col_index(from.col)?);
+            Some(format!("Filled by the formula in {at}"))
+        })
     }
 
     /// For a cell whose value is an error: the code, the reason and the cell it

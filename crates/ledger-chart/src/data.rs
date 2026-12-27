@@ -135,7 +135,7 @@ pub fn chart_data(doc: &Document, calc: &Calc, spec: &ChartSpec) -> Result<Chart
 
 /// What a cell shows, as the table shows it.
 fn cell_text(calc: &Calc, t: &Table, row: ledger_model::RowId, col: ColId) -> String {
-    t.cell(row, col).map(|c| show::shown(calc, t, row, col, &c.input)).unwrap_or_default()
+    show::cell_shown(calc, t, row, col)
 }
 
 /// The series name: the column's cell in the last header row, else "Series n".
@@ -149,9 +149,9 @@ fn series_name(calc: &Calc, t: &Table, col: ColId, i: usize) -> String {
 
 /// The cell's number: typed, computed, or text that reads as a plain number.
 fn number(calc: &Calc, t: &Table, row: ledger_model::RowId, col: ColId) -> Option<f64> {
-    match &t.cell(row, col)?.input {
+    match show::input_of(t, row, col) {
         CellInput::Number(n) => Some(*n),
-        CellInput::Formula(_) => match calc.value(t.id, row, col) {
+        CellInput::Formula(_) | CellInput::Blank => match calc.value(t.id, row, col) {
             Some(Value::Number(n)) => Some(*n),
             _ => None,
         },

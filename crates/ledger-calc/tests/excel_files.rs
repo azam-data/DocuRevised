@@ -1,14 +1,14 @@
 //! P11-S2/S3: workbooks saved by real Excel hold Excel's own result for every
 //! formula. Each sheet becomes a Ledger table and the results are compared.
 //! The workbooks are IronCalc's own test files (`tests/excel/`, MIT or
-//! Apache-2.0, saved by Excel). Array formulas are not compared: Ledger tables
-//! do not spill until P11-S4.
+//! Apache-2.0, saved by Excel). Results that fill cells are compared cell by cell
+//! (P11-S4); old {array formulas} are not, as Ledger has only the kind that spills.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use ironcalc::base::cell::CellValue;
-use ironcalc::base::types::{Cell as Stored, FormulaValue};
+use ironcalc::base::types::{ArrayKind, Cell as Stored, FormulaValue, SpillValue};
 use ironcalc::import::load_from_xlsx;
 use ledger_calc::{Calc, Value};
 use ledger_model::formula::from_a1;
@@ -95,7 +95,7 @@ fn reach(f: &str) -> (usize, usize) {
 }
 
 /// The workbook as a Ledger document, one table per sheet, and the number of
-/// array formulas left out (a Ledger table does not spill until P11-S4).
+/// old {array formulas} left out.
 fn load(path: &Path) -> Option<(Document, Vec<Sheet>, usize)> {
     let model = load_from_xlsx(path.to_str()?, "en", "UTC", "en").ok()?;
     let names: Vec<String> = model.workbook.worksheets.iter().map(|w| w.get_name()).collect();
@@ -144,8 +144,22 @@ fn load(path: &Path) -> Option<(Document, Vec<Sheet>, usize)> {
         }
         let ws = model.workbook.worksheet(at.index).ok()?;
         let cell = ws.cell(at.row, at.column)?;
+        let spills = |c: &Stored| matches!(c, Stored::ArrayFormula { kind: ArrayKind::Dynamic, .. });
+        if let Stored::SpillCell { a, v, .. } = cell.as_ref()
+            && ws.cell(a.0, a.1).as_deref().is_some_and(spills)
+        {
+            let want = match v {
+                SpillValue::Number(n) => Want::Number(*n),
+                SpillValue::Text(t) => Want::Text(t.clone()),
+                SpillValue::Boolean(b) => Want::Bool(*b),
+                SpillValue::Error(e) => Want::Error(e.to_string()),
+            };
+            let from = model.get_cell_formula(at.index, a.0, a.1).ok()??;
+            sheets[n].formulas.push((r, c, format!("filled by {from}"), want));
+            continue;
+        }
         let want = match cell.as_ref() {
-            Stored::CellFormula { v, .. } => Some(match v {
+            Stored::CellFormula { v, .. } | Stored::ArrayFormula { v, kind: ArrayKind::Dynamic, .. } => Some(match v {
                 FormulaValue::Number(n) => Want::Number(*n),
                 FormulaValue::Text(t) => Want::Text(t.clone()),
                 FormulaValue::Boolean(b) => Want::Bool(*b),

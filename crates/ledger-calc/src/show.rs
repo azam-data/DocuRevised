@@ -8,16 +8,41 @@ use ledger_numfmt::{format_date, format_number, is_date_code, parse_plain_number
 use crate::{Calc, Value};
 
 /// What the cell at (`row`, `col`) of `t` shows: its input under its effective
-/// format, or for a formula its computed value (an error shows its code).
+/// format, or for a formula and for a blank cell a formula fills (D8) the computed
+/// value (an error shows its code).
 pub fn shown(calc: &Calc, t: &Table, row: RowId, col: ColId, input: &CellInput) -> String {
-    let format = effective_format(t, row, col);
+    let format = shown_format(calc, t, row, col);
     let factor = unit_factor(calc, t, row, format.as_deref());
-    match (input, calc.value(t.id, row, col)) {
-        (CellInput::Formula(_), Some(Value::Number(n))) if factor != 1.0 => value_text(&Value::Number(n / factor), format.as_deref()),
-        (CellInput::Formula(_), Some(v)) => value_text(v, format.as_deref()),
+    match (input, computed(calc, t, row, col, input)) {
+        (_, Some(Value::Number(n))) if factor != 1.0 => value_text(&Value::Number(n / factor), format.as_deref()),
+        (_, Some(v)) => value_text(v, format.as_deref()),
         (CellInput::Number(n), _) if factor != 1.0 => display(&CellInput::Number(n / factor), format.as_deref()),
         _ => display(input, format.as_deref()),
     }
+}
+
+/// What the cell shows, also when the table holds nothing there.
+pub fn cell_shown(calc: &Calc, t: &Table, row: RowId, col: ColId) -> String {
+    shown(calc, t, row, col, input_of(t, row, col))
+}
+
+/// The cell's input; blank when the table holds nothing there.
+pub fn input_of(t: &Table, row: RowId, col: ColId) -> &CellInput {
+    t.cell(row, col).map_or(&CellInput::Blank, |c| &c.input)
+}
+
+/// The calculated value a cell shows: a formula's, or one that fills a blank cell.
+pub fn computed<'a>(calc: &'a Calc, t: &Table, row: RowId, col: ColId, input: &CellInput) -> Option<&'a Value> {
+    matches!(input, CellInput::Formula(_) | CellInput::Blank).then(|| calc.value(t.id, row, col)).flatten()
+}
+
+/// The cell's effective format; a cell filled by a formula that has none uses
+/// the formula cell's.
+pub fn shown_format(calc: &Calc, t: &Table, row: RowId, col: ColId) -> Option<String> {
+    effective_format(t, row, col).or_else(|| {
+        let from = calc.filled_from(t.id, row, col)?;
+        effective_format(t, from.row, from.col)
+    })
 }
 
 /// What a body cell's numbers are divided by for the table's display unit
@@ -34,13 +59,13 @@ pub fn unit_factor(calc: &Calc, t: &Table, row: RowId, format: Option<&str>) -> 
 /// The number a cell shows, after its display unit and its format's fixed
 /// decimal places: what a reader adds up (footing check, P9-S8).
 pub fn shown_number(calc: &Calc, t: &Table, row: RowId, col: ColId) -> Option<f64> {
-    let cell = t.cell(row, col)?;
-    let n = match (&cell.input, calc.value(t.id, row, col)) {
-        (CellInput::Formula(_), Some(Value::Number(n))) => *n,
+    let input = input_of(t, row, col);
+    let n = match (input, computed(calc, t, row, col, input)) {
+        (_, Some(Value::Number(n))) => *n,
         (CellInput::Number(n), _) => *n,
         _ => return None,
     };
-    let format = effective_format(t, row, col);
+    let format = shown_format(calc, t, row, col);
     let n = n / unit_factor(calc, t, row, format.as_deref());
     Some(match format.as_deref().and_then(ledger_numfmt::fixed_places) {
         Some(p) => round_half_away(n, p),
@@ -136,11 +161,10 @@ pub fn field_text(doc: &Document, calc: &Calc, table: TableId, row: RowId, col: 
     let Some(t) = doc.tables.get(&table) else {
         return "#REF!".into();
     };
-    match t.cell(row, col) {
-        _ if t.row_index(row).is_none() || t.col_index(col).is_none() => "#REF!".into(),
-        Some(cell) => shown(calc, t, row, col, &cell.input),
-        None => String::new(),
+    if t.row_index(row).is_none() || t.col_index(col).is_none() {
+        return "#REF!".into();
     }
+    cell_shown(calc, t, row, col)
 }
 
 /// Alignment of the cell at display position (`r`, `c`). Automatic: header rows
@@ -153,7 +177,7 @@ pub fn cell_align(calc: &Calc, t: &Table, r: usize, c: usize, input: &CellInput,
         CellInput::Number(_) | CellInput::Date(_) | CellInput::Bool(_) => true,
         CellInput::Formula(_) => !matches!(calc.value(t.id, t.rows[r], col.id), Some(Value::Text(_)) | None),
         CellInput::Text(s) => t.kind == TableKind::Presentation && parse_plain_number(s.trim()).is_some(),
-        CellInput::Blank => false,
+        CellInput::Blank => matches!(calc.value(t.id, t.rows[r], col.id), Some(v) if !matches!(v, Value::Text(_))),
     };
     if merged {
         return HAlign::Center;

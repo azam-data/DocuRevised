@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-12-27 · P11-S4 Spills, `A1#`, OFFSET and INDIRECT
+
+Result: a formula with several results fills the blank cells beside it, on screen, page, charts, Word, Excel and copied text. The rules are decision D8 in `docs/SPEC.md`.
+
+| Item | Result |
+| --- | --- |
+| Spill, `#SPILL!` with what is in the way, total row, table edge, `A1#` by id | pass (`ledger-calc/tests/spill.rs`) |
+| OFFSET, INDIRECT by table name, past the edge is `#REF!` | pass |
+| TODAY and NOW: report date, else this computer's date and time zone (was UTC) | pass |
+| Excel's saved spilled results, cell by cell | pass but for named formulas (S6) and references past the table's edge (D8) |
+| Page, chart, Word, Excel, New period | pass (`ledger-app/tests/spill.rs`) |
+
+Findings: fixed-decimal cells did not round array results; they do now. FORMULATEXT shows what was typed, but FORMULATEXT(OFFSET(...)) still shows the engine's text. An error inside an array makes the whole result that error (engine). IronCalc's sheets now carry the table names, so `Rates!A:A` works too, but as text: a rename breaks it until S6.
+
 ## 2026-12-27 · P11-S3 AGGREGATE and the Celsius fix
 
 Result: AGGREGATE works (rewritten to SUM, SUBTOTAL, LARGE and so on). Converting into Celsius is right again: IronCalc subtracted 273.5, so every conversion to "C" was 0.35 low (68 F gave 19.65). Date, time and financial results were already compared with Excel's in S2.

@@ -13,7 +13,9 @@ mod engine;
 pub mod excel;
 pub mod partial;
 mod rewrite;
+mod sheets;
 pub mod show;
+mod spill;
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -90,6 +92,8 @@ impl ErrorKind {
 pub struct Calc {
     engine: engine::Engine,
     values: HashMap<CellAt, Value>,
+    /// The formula cell that fills each cell a result spills into (D8).
+    filled: HashMap<CellAt, CellAt>,
     /// Bumped for a table whenever one of its formula values changes (P8-S2):
     /// lets the page source keep tables whose shown values did not move.
     table_rev: HashMap<TableId, u64>,
@@ -101,8 +105,14 @@ pub struct Calc {
 impl Calc {
     /// Load every computational table of `doc` and calculate.
     pub fn new(doc: &Document) -> Self {
-        let mut calc =
-            Self { engine: engine::Engine::new(), values: HashMap::new(), table_rev: HashMap::new(), rev: 0, unit: None };
+        let mut calc = Self {
+            engine: engine::Engine::new(),
+            values: HashMap::new(),
+            filled: HashMap::new(),
+            table_rev: HashMap::new(),
+            rev: 0,
+            unit: None,
+        };
         calc.sync(doc);
         calc
     }
@@ -125,7 +135,7 @@ impl Calc {
         if !self.engine.sync(doc) {
             return unit_moved;
         }
-        let values = self.engine.formula_values();
+        let (values, filled) = self.engine.formula_values();
         let mut moved: Vec<TableId> = values
             .iter()
             .filter(|(at, v)| self.values.get(at) != Some(v))
@@ -139,6 +149,7 @@ impl Calc {
             self.table_rev.insert(t, self.rev);
         }
         self.values = values;
+        self.filled = filled;
         true
     }
 
@@ -152,10 +163,21 @@ impl Calc {
         self.table_rev.get(&table).copied().unwrap_or(0)
     }
 
-    /// The computed value of a formula cell. `None` for other cells and for
-    /// cells of presentation tables.
+    /// The computed value of a formula cell or of a blank cell that a formula
+    /// fills (D8). `None` for other cells and for cells of presentation tables.
     pub fn value(&self, table: TableId, row: RowId, col: ColId) -> Option<&Value> {
         self.values.get(&CellAt { table, row, col })
+    }
+
+    /// The formula cell whose result fills this blank cell.
+    pub fn filled_from(&self, table: TableId, row: RowId, col: ColId) -> Option<CellAt> {
+        self.filled.get(&CellAt { table, row, col }).copied()
+    }
+
+    /// Whether the cell's formula is one that can fill other cells, even if its
+    /// result is a single value now.
+    pub fn is_array(&self, table: TableId, row: RowId, col: ColId) -> bool {
+        self.engine.is_array(CellAt { table, row, col })
     }
 
     /// Every computed value, for tests and diagnostics.

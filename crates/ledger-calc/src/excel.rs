@@ -70,7 +70,7 @@ fn readable(node: &Node) -> bool {
         | OpPowerKind { left, right }
         | CompareKind { left, right, .. } => readable(left) && readable(right),
         UnaryKind { right, .. } => readable(right),
-        ImplicitIntersection { child, .. } => readable(child),
+        ImplicitIntersection { child, .. } | SpillRangeOperator { child } => readable(child),
         FunctionKind { args, .. } => args.iter().all(readable),
         WrongReferenceKind { .. }
         | WrongRangeKind { .. }
@@ -80,7 +80,6 @@ fn readable(node: &Node) -> bool {
         | DefinedNameKind(_)
         | TableNameKind(_)
         | NamedVariableKind { .. }
-        | SpillRangeOperator { .. }
         | ParseErrorKind { .. } => false,
     }
 }
