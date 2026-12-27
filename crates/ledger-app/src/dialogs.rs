@@ -47,6 +47,8 @@ pub(crate) enum Dialog {
     Names(crate::names_ui::NamesDraft),
     /// Table Design > Conditional format (P11-S7).
     Rules(crate::rules_ui::RulesDraft),
+    /// View > Non-printing tables (P11-S9).
+    Unprinted,
     /// Table Design > Borders…, Fill colour… (P9-S12), shown by `cells_ui`.
     Borders(crate::cells_ui::BordersDraft),
     Fill(crate::cells_ui::FillDraft),
@@ -88,6 +90,10 @@ impl LedgerApp {
                 if let Some(d) = self.dialog.take() {
                     self.dialog = self.insert_dialog(ctx, d);
                 }
+                return;
+            }
+            Dialog::Unprinted => {
+                self.dialog = self.unprinted_dialog(ctx);
                 return;
             }
             Dialog::Rules(_) => {

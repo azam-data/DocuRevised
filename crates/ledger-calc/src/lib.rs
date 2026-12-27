@@ -103,6 +103,8 @@ pub struct Calc {
     hidden: filters::Hidden,
     /// Filtered tables that print every row.
     print_all: Vec<TableId>,
+    /// Tables switched off from print (P11-S9).
+    unprinted: Vec<TableId>,
     /// Bumped for a table whenever one of its formula values changes (P8-S2):
     /// lets the page source keep tables whose shown values did not move.
     table_rev: HashMap<TableId, u64>,
@@ -121,6 +123,7 @@ impl Calc {
             looks: HashMap::new(),
             hidden: Default::default(),
             print_all: Vec::new(),
+            unprinted: Vec::new(),
             table_rev: HashMap::new(),
             rev: 0,
             unit: None,
@@ -162,6 +165,13 @@ impl Calc {
             self.hidden = hidden;
             changed = true;
         }
+        let unprinted: Vec<TableId> = doc.unprinted.iter().copied().collect();
+        if unprinted != self.unprinted {
+            let moved = unprinted.iter().chain(&self.unprinted).copied().collect();
+            self.bump(moved);
+            self.unprinted = unprinted;
+            changed = true;
+        }
         let looks = rules::evaluate(doc, &self.values);
         let moved: Vec<TableId> = looks
             .iter()
@@ -197,6 +207,11 @@ impl Calc {
     /// prints all its rows.
     pub fn prints_row(&self, table: TableId, row: RowId) -> bool {
         !self.is_hidden(table, row) || self.print_all.contains(&table)
+    }
+
+    /// Whether `table` goes on the page and into print.
+    pub fn prints_table(&self, table: TableId) -> bool {
+        !self.unprinted.contains(&table)
     }
 
     fn bump(&mut self, mut tables: Vec<TableId>) {

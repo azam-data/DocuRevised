@@ -69,6 +69,9 @@ pub fn pdf_attachments(doc: &Document, calc: &Calc) -> String {
     let mut out = String::new();
     for block in &doc.blocks {
         let BlockKind::Table { table } = &block.kind else { continue };
+        if !calc.prints_table(*table) {
+            continue;
+        }
         let Some(t) = doc.tables.get(table).filter(|t| !t.rows.is_empty() && !t.columns.is_empty()) else { continue };
         let name = file_name(t, &mut used);
         out.push_str(&format!(
@@ -158,11 +161,12 @@ pub fn plain_text(doc: &Document, calc: &Calc) -> String {
                 let rule = if *level <= 1 { "=" } else { "-" };
                 parts.push(format!("{text}\n{}", rule.repeat(text.chars().count().max(3))));
             }
-            BlockKind::Table { table } => {
+            BlockKind::Table { table } if calc.prints_table(*table) => {
                 if let Some(t) = doc.tables.get(table).filter(|t| !t.rows.is_empty() && !t.columns.is_empty()) {
                     parts.push(table_text(calc, t).trim_end().to_string());
                 }
             }
+            BlockKind::Table { .. } => {}
             BlockKind::Chart { chart } => {
                 if let Some(c) = doc.charts.get(chart) {
                     parts.push(format!("[Chart: {}]", c.title));

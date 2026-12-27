@@ -321,6 +321,7 @@ Record any session result that differs from this spec here, newest first.
 
 | Date | Session | Deviation | Reason |
 | --- | --- | --- | --- |
+| 2026-12-27 | P11-S9 | A non-printing table is left off the page view too (the page is the print); its hatched mark shows in the classic block view, and View > Non-printing tables switches it back on. Its caption paragraph, if any, stays | The page view is rendered from the same source as the PDF |
 | 2026-12-27 | P11-S8 | In the sheet view, column widths, zoom and frozen columns are the view's only (not saved, no page change); filtered rows are hidden on the page and in PDF, Word and text export unless the table says to print all, but the classic block column shows every row; SUBTOTAL 1-11 are calculated as 101-111 | Ledger hides rows only by filtering |
 | 2026-12-27 | P11-S7 | Conditional formatting is Ledger's own, not IronCalc's module; a rule gives a text or fill colour (negative in brackets stays a number format); Excel export writes native rules | The four tests need only the calculated values |
 | 2026-12-27 | P11-S6 | `$` markers are now kept (`[$r12$c4]`); a whole column (`B:B`) means the body rows only, not the header or total row; named ranges are stored by name and expanded before calculation and Excel export; sorting moves body rows only, and ranges keep their positions while single-cell references follow their row | So a total under a column is never counted twice, and fill and copy behave as in Excel |

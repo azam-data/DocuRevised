@@ -55,6 +55,8 @@ pub enum Command {
     SetRules { rules: Vec<crate::Rule> },
     /// Set or (`None`) clear a table's row filter (P11-S8).
     SetFilter { table: TableId, filter: Option<crate::TableFilter> },
+    /// Whether a table is printed (P11-S9).
+    SetTablePrint { table: TableId, print: bool },
     InsertBlock { index: usize, block: Block },
     RemoveBlock { id: BlockId },
     MoveBlock { id: BlockId, to: usize },
@@ -141,6 +143,15 @@ impl Command {
                     None => doc.filters.remove(&table),
                 };
                 SetFilter { table, filter: old }
+            }
+            SetTablePrint { table, print } => {
+                let was = !doc.unprinted.contains(&table);
+                if print {
+                    doc.unprinted.remove(&table);
+                } else {
+                    doc.unprinted.insert(table);
+                }
+                SetTablePrint { table, print: was }
             }
             InsertBlock { index, block } => {
                 if matches!(block.kind, BlockKind::Table { .. }) {

@@ -35,7 +35,8 @@ use zip::write::SimpleFileOptions;
 /// 5: named ranges, `$` and whole-column references (P11-S6).
 /// 6: conditional formatting rules (P11-S7); older apps keep them unread.
 /// 7: row filters (P11-S8).
-pub const FORMAT_VERSION: u32 = 7;
+/// 8: tables that are not printed (P11-S9).
+pub const FORMAT_VERSION: u32 = 8;
 /// Oldest app format that can still read what this build writes.
 pub const MINIMUM_READER_VERSION: u32 = 3;
 /// Oldest format this build can migrate from.
@@ -209,6 +210,9 @@ struct DocumentFile {
     /// Row filters (P11-S8).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     filters: std::collections::BTreeMap<ledger_model::TableId, ledger_model::TableFilter>,
+    /// Tables that are not printed (P11-S9).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    unprinted: std::collections::BTreeSet<ledger_model::TableId>,
 }
 
 pub fn backup_path(path: &Path) -> PathBuf {
@@ -391,6 +395,7 @@ fn encode(doc: &Document, extras: &Extras) -> Result<Vec<u8>, FileError> {
         names: doc.names.clone(),
         rules: doc.rules.clone(),
         filters: doc.filters.clone(),
+        unprinted: doc.unprinted.clone(),
     };
     put("document.json", &json(&document, extras.fields.get("document.json"))?)?;
     for (id, table) in &doc.tables {
@@ -529,6 +534,7 @@ pub fn open_reader<R: Read + io::Seek>(source: R) -> Result<Opened, FileError> {
         names: doc_file.names,
         rules: doc_file.rules,
         filters: doc_file.filters,
+        unprinted: doc_file.unprinted,
         media,
         ..Default::default()
     };
