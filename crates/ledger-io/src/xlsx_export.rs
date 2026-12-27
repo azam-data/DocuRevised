@@ -169,7 +169,7 @@ fn write_table(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table, sheet
                     ws.write_datetime_with_format(r32, c16, &dt, &f)?;
                 }
                 CellInput::Formula(stored) => {
-                    let a1 = formula::to_a1(doc, t.id, stored);
+                    let a1 = formula::to_a1_cells(doc, t.id, &formula::expand_names(doc, stored));
                     let value = calc.value(t.id, row, col.id);
                     match excel_formula(&a1, sheets, &t.name, (r, c), value) {
                         Some(fo) if calc.is_array(t.id, row, col.id) => {

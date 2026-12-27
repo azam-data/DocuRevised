@@ -19,7 +19,7 @@ use crate::col_width::to_weights;
 use crate::formula_bar;
 use crate::doc_view::{EditorState, Op, SELECTED, block_id, block_keys};
 use crate::number_format::effective_format;
-use crate::session::{Caret, Session};
+use crate::session::{Caret, CellClip, Session};
 use crate::table_edit::{cell_name, edit_text};
 use crate::table_layout::Layout;
 const RANGE_BG: Color32 = Color32::from_rgba_premultiplied(40, 110, 220, 40);
@@ -164,6 +164,9 @@ pub enum GridOp {
     Weights(TableId, Vec<Option<u32>>),
     /// Pasted text, with the display position of its top-left cell.
     Paste(TableId, usize, usize, String),
+    /// Paste cells copied from a table, formulas and all.
+    PasteCells(TableId, usize, usize, CellClip),
+    Fill(TableId, Vec<RowId>, Vec<ColId>, bool),
 }
 
 pub fn run(session: &mut Session, op: GridOp) {
@@ -172,6 +175,8 @@ pub fn run(session: &mut Session, op: GridOp) {
         GridOp::Clear(t, rows, cols) => session.clear_cells(t, &rows, &cols),
         GridOp::Weights(t, w) => session.set_column_weights(t, &w),
         GridOp::Paste(t, r, c, text) => session.paste_tsv(t, r, c, &text),
+        GridOp::PasteCells(t, r, c, clip) => session.paste_cells(t, r, c, &clip),
+        GridOp::Fill(t, rows, cols, down) => session.fill(t, &rows, &cols, down),
     };
 }
 
@@ -193,6 +198,12 @@ pub enum TableAction {
     /// Alignment of the selected columns; `None` = automatic.
     Align(Option<HAlign>),
     FitWidths,
+    /// Fill the selection from its top row or left column (Ctrl+D, Ctrl+R).
+    FillDown,
+    FillRight,
+    /// Sort the table's rows by the cursor's column.
+    SortAscending,
+    SortDescending,
 }
 
 /// Carry out a Table menu command on the selected cells.
@@ -233,6 +244,20 @@ pub fn table_action(session: &mut Session, ed: &mut EditorState, action: TableAc
         UnmergeCells => session.unmerge_cells(id, &rows, &cols).then_some((g.cursor.r, g.cursor.c)),
         Align(a) => session.set_column_align(id, &cols, a).then_some((g.cursor.r, g.cursor.c)),
         FitWidths => session.fit_columns(id).then_some((g.cursor.r, g.cursor.c)),
+        FillDown | FillRight => {
+            session.fill(id, &rows, &cols, action == FillDown);
+            None
+        }
+        SortAscending | SortDescending => {
+            let col = g.cursor.col;
+            if session.sort_rows(id, col, action == SortAscending)
+                && let Some(t) = session.doc.tables.get(&id)
+            {
+                // The cursor stays at its position; the rows moved under it.
+                g.go(t, g.cursor.r, g.cursor.c, false);
+            }
+            None
+        }
     };
     if let (Some((r, c)), Some(t)) = (target, session.doc.tables.get(&id)) {
         g.go(t, r, c, false);
@@ -512,10 +537,31 @@ pub(crate) fn grid_keys(
         g.go(t, r, c, false);
     } else if key(ui, Modifiers::NONE, Key::Escape) {
         return false;
+    } else if let Some(cut) = take_copy(ui) {
+        let (rows, cols) = g.selected(t);
+        if let Some(clip) = session.copy_cells(g.table, &rows, &cols, cut && !read_only) {
+            ui.ctx().copy_text(clip.text.clone());
+            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(CLIP), clip));
+            if cut && !read_only {
+                ops.push(Op::Grid(GridOp::Clear(g.table, rows, cols)));
+            }
+        }
     } else if read_only {
     } else if let Some(text) = take_paste(ui) {
         let (rows, cols) = g.bounds();
-        ops.push(Op::Grid(GridOp::Paste(g.table, *rows.start(), *cols.start(), text)));
+        let (r, c) = (*rows.start(), *cols.start());
+        let held = ui.ctx().data(|d| d.get_temp::<CellClip>(egui::Id::unique(CLIP)));
+        let plain = text.replace("\r\n", "\n");
+        ops.push(Op::Grid(match held.filter(|h| h.text == plain.trim_end_matches('\n')) {
+            Some(clip) => GridOp::PasteCells(g.table, r, c, clip),
+            None => GridOp::Paste(g.table, r, c, text),
+        }));
+    } else if key(ui, Modifiers::COMMAND, Key::D) {
+        let (rows, cols) = g.selected(t);
+        ops.push(Op::Grid(GridOp::Fill(g.table, rows, cols, true)));
+    } else if key(ui, Modifiers::COMMAND, Key::R) {
+        let (rows, cols) = g.selected(t);
+        ops.push(Op::Grid(GridOp::Fill(g.table, rows, cols, false)));
     } else if key(ui, Modifiers::NONE, Key::Enter) || key(ui, Modifiers::NONE, Key::F2) {
         let (r, c) = anchor(r, c);
         g.go(t, r, c, false);
@@ -548,6 +594,17 @@ pub(crate) fn grid_keys(
         }
     }
     true
+}
+
+/// Where the last copied cells are kept.
+const CLIP: &str = "cell_clip";
+
+/// Copy (`false`) or cut (`true`) asked while a cell is selected.
+fn take_copy(ui: &mut Ui) -> Option<bool> {
+    ui.input_mut(|i| {
+        let at = i.events.iter().position(|e| matches!(e, Event::Copy | Event::Cut))?;
+        Some(matches!(i.events.remove(at), Event::Cut))
+    })
 }
 
 /// Text pasted (Ctrl+V) while a cell is selected but not being edited.

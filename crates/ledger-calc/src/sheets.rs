@@ -10,6 +10,8 @@ pub(crate) struct Layout {
     pub name: String,
     pub rows: Vec<RowId>,
     pub cols: Vec<ColId>,
+    /// The rows a whole column means (P11-S6).
+    pub body: std::ops::Range<usize>,
 }
 
 pub(crate) type Sheets = BTreeMap<TableId, Layout>;
@@ -25,7 +27,7 @@ pub(crate) fn layouts(doc: &Document) -> Sheets {
         // A name the engine cannot use gets one that no table can have (it starts
         // with `_`); only INDIRECT and FORMULATEXT would notice.
         let name = if plain && !taken(&t.name) { t.name.clone() } else { format!("_{}", t.id.0) };
-        out.insert(t.id, Layout { name, rows: t.rows.clone(), cols: t.columns.iter().map(|c| c.id).collect() });
+        out.insert(t.id, Layout { name, rows: t.rows.clone(), cols: t.columns.iter().map(|c| c.id).collect(), body: ledger_model::formula::body_rows(t) });
     }
     out
 }

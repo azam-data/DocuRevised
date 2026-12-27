@@ -2,14 +2,14 @@
 //! finds it by that), cells placed by display position, formulas rewritten from
 //! ids to `'Rates'!B4` text when they are sent.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
 use chrono::NaiveDate;
 use ironcalc_base::Model;
 use ironcalc_base::expressions::token::Error;
 use ironcalc_base::types::{Cell, FormulaValue, SpillValue};
-use ledger_model::formula::{REF_ERROR, Ref, map_refs, range_at, to_a1};
+use ledger_model::formula::{REF_ERROR, Ref, cells_at, expand_names, map_refs, to_a1};
 use ledger_model::{CellInput, Document, Table, TableId};
 
 use crate::catalog::unsupported_in;
@@ -45,6 +45,8 @@ pub(crate) struct Engine {
     seen: HashMap<TableId, Table>,
     /// The report date's serial number, which TODAY() and NOW() give (P9-S7).
     today: Option<f64>,
+    /// The named ranges as last synced: any change reloads every table.
+    names: BTreeMap<String, String>,
 }
 
 /// An empty workbook in this computer's time zone, which TODAY() and NOW() use
@@ -65,15 +67,16 @@ pub fn serial(d: NaiveDate) -> f64 {
 
 impl Engine {
     pub fn new() -> Self {
-        Self { model: new_model(), sheets: Sheets::new(), sent: HashMap::new(), seen: HashMap::new(), today: None }
+        Self { model: new_model(), sheets: Sheets::new(), sent: HashMap::new(), seen: HashMap::new(), today: None, names: BTreeMap::new() }
     }
 
     /// Bring the engine in line with `doc`; true if anything was sent.
     pub fn sync(&mut self, doc: &Document) -> bool {
         let layouts = layouts(doc);
         let today = report_serial(doc);
-        if layouts != self.sheets || today != self.today {
+        if layouts != self.sheets || today != self.today || doc.names != self.names {
             self.today = today;
+            self.names = doc.names.clone();
             let wanted = wanted(doc, &layouts, today);
             self.reload(layouts, wanted, doc);
             self.remember(doc);
@@ -441,6 +444,7 @@ fn wanted_table(doc: &Document, t: &Table, layouts: &Sheets, today: Option<f64>,
 /// fixed decimals a number result is rounded to them (text and errors pass).
 /// A formula IronCalc would read only in part becomes `Sent::Cut`.
 fn engine_text(doc: &Document, own: TableId, stored: &str, layouts: &Sheets, places: Option<i32>) -> Sent {
+    let stored = &expand_names(doc, stored);
     if let Some(name) = unsupported_in(stored) {
         return Sent::Unsupported(name);
     }
@@ -456,10 +460,10 @@ fn engine_text(doc: &Document, own: TableId, stored: &str, layouts: &Sheets, pla
     };
     let body = map_refs(&stored, |r| {
         let tid = r.table.unwrap_or(own);
-        let Some(Layout { name, rows, cols }) = layouts.get(&tid) else {
+        let Some(Layout { name, rows, cols, body }) = layouts.get(&tid) else {
             return REF_ERROR.into();
         };
-        match range_at(rows, cols, r) {
+        match cells_at(rows, cols, body.clone(), r) {
             // No sheet name in the own table, as typed: FORMULATEXT shows it.
             Some(range) if tid == own => range,
             Some(range) => format!("'{name}'!{range}"),

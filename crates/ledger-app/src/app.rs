@@ -190,8 +190,11 @@ impl LedgerApp {
             return vec![];
         }
         ctx.input_mut(|i| {
+            // With cells selected, Ctrl+D and Ctrl+R fill them.
+            let grid_fill = self.editor.grid.as_ref().is_some_and(|g| g.editing.is_none());
             SHORTCUTS
                 .iter()
+                .filter(|(_, m, k)| !(grid_fill && *m == Modifiers::COMMAND && matches!(k, Key::D | Key::R)))
                 .filter(|(_, m, k)| i.consume_shortcut(&KeyboardShortcut::new(*m, *k)))
                 .map(|(a, _, _)| *a)
                 .collect()
