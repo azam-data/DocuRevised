@@ -98,7 +98,7 @@ impl FilePicker for NoPicker {
 
 #[test]
 fn the_sheet_view_opens_shows_cells_and_closes() {
-    let (s, t) = session();
+    let (s, _) = session();
     let block = s.doc.blocks[0].id;
     let mut h = Harness::builder().with_size([1000.0, 700.0]).build_ui_state(
         |ui, app: &mut LedgerApp| app.show(ui),
