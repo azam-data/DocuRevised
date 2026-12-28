@@ -135,3 +135,34 @@ fn editing_lays_out_again() {
         h.step();
     }
 }
+
+/// P15-S2: another document replaces the pages of the last one at once, and a
+/// long one shows its first pages before all of it is laid out.
+#[test]
+fn opening_another_document_drops_the_old_pages() {
+    let mut h = harness();
+    wait_for_pages(&mut h);
+    let title = h.state().session.doc.blocks[0].id;
+    h.state_mut().preview.set_selection(Some(ledger_model::DocRange::caret(ledger_model::DocPos::new(title, 2))));
+    h.state_mut().session = Session::with_document(ledger_layout::bench::report(0.12));
+    h.step();
+    assert_eq!(h.state().preview.page_count(), 0, "no page of the old document");
+    assert!(h.state().preview.selection().is_none());
+    wait_for_pages(&mut h);
+    let first = h.state().preview.page_count();
+    assert!(!h.state().preview.is_current() && first < 10, "{first} pages first");
+    // Type before the rest is there: the text is on the pages when it all is.
+    let p = h.state().session.doc.blocks[1].id;
+    let caret = ledger_app::page_edit::PageCaret { block: p, offset: 0 };
+    ledger_app::page_edit::apply(&mut h.state_mut().session, caret, &ledger_app::page_edit::Key::Insert("Zebra ".into())).unwrap();
+    let end = Instant::now() + Duration::from_secs(120);
+    while !h.state().preview.is_current() {
+        assert!(Instant::now() < end, "never laid out");
+        std::thread::sleep(Duration::from_millis(50));
+        h.step();
+    }
+    assert!(h.state().preview.page_count() > first);
+    h.step();
+    let shown = h.query_all_by(|n| n.value().is_some_and(|v| v.contains("Zebra"))).count();
+    assert!(shown > 0, "the typed word is on the page");
+}

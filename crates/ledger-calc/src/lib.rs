@@ -128,16 +128,44 @@ impl Calc {
             rev: 0,
             unit: None,
         };
-        calc.sync(doc);
+        calc.update(doc);
         calc
     }
 
     /// Send what changed in `doc` since the last sync to the engine and
-    /// recalculate. A change of table layout (tables added, deleted or made
-    /// presentation, rows or columns inserted, deleted or moved) reloads every
-    /// table; cell edits go to the engine one by one. Returns true if anything
-    /// was sent.
+    /// recalculate. Tables added, deleted, renamed or made presentation reload
+    /// every table; cell edits go to the engine one by one, and so do the cells
+    /// that rows or columns inserted, deleted or moved put in another place
+    /// (P15-S2). Returns true if anything was sent.
+    ///
+    /// Debug builds compare the result with a new calculation of the whole
+    /// document and panic if one value differs.
     pub fn sync(&mut self, doc: &Document) -> bool {
+        let changed = self.update(doc);
+        #[cfg(debug_assertions)]
+        if changed {
+            self.check(doc);
+        }
+        changed
+    }
+
+    /// What was carried over from earlier syncs must equal a fresh calculation.
+    #[cfg(debug_assertions)]
+    fn check(&self, doc: &Document) {
+        const MOST: usize = 20_000;
+        if doc.tables.values().map(|t| t.cells.len()).sum::<usize>() > MOST || self.engine.volatile() {
+            return;
+        }
+        let fresh = Calc::new(doc);
+        for at in fresh.values.keys().chain(self.values.keys()) {
+            assert_eq!(self.values.get(at), fresh.values.get(at), "stale value at {at:?}");
+        }
+        assert_eq!(self.filled, fresh.filled, "stale filled cells");
+        assert_eq!(self.hidden, fresh.hidden, "stale hidden rows");
+        assert!(self.looks == fresh.looks, "stale colours");
+    }
+
+    fn update(&mut self, doc: &Document) -> bool {
         // A new document display unit changes what every table shows.
         let unit_moved = self.unit != doc.meta.display_unit;
         if unit_moved {

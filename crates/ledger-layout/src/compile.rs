@@ -270,6 +270,33 @@ impl Compiler {
         let _ = self.window_at(src, prev, Some(block));
     }
 
+    /// Lay out only the start of the document, so that its first pages show
+    /// while [`Compiler::layout`] is still working on the whole (P15-S2).
+    /// `None` when the document is short enough for that to be quick.
+    /// Pages the contents and references do not know yet are left blank, and
+    /// "page x of y" shows no total.
+    pub fn layout_head(&mut self, src: &DocSource) -> Option<Result<Layout, Vec<String>>> {
+        let mut size = window::HEAD_SOURCE;
+        loop {
+            let plan = window::head_plan(src, size)?;
+            let parts = &src.parts[..plan.to];
+            let main = window::main_source(src, crate::UNKNOWN_TOTAL, &plan, None, parts);
+            let (doc, files) = match self.run(&main, parts, &src.assets, false) {
+                Ok(x) => x,
+                Err(e) => return Some(Err(e)),
+            };
+            let mut layout = Layout::new(doc, files, parts.to_vec(), (src.page.clone(), src.head_key()), 0);
+            // The last page may miss what comes after `parts`.
+            let whole = layout.page_count().saturating_sub(1);
+            if whole >= window::HEAD_PAGES {
+                layout.hashes.truncate(whole);
+                layout.blocks.retain(|b| b.page < whole);
+                return Some(Ok(layout));
+            }
+            size *= 2;
+        }
+    }
+
     fn window_at(&mut self, src: &DocSource, prev: &Layout, at: Option<u64>) -> Option<Result<Window, Vec<String>>> {
         let plan = window::plan(prev, src, at)?;
         let parts = &src.parts[plan.from..plan.to];
@@ -467,7 +494,7 @@ impl Layout {
     pub fn caret(&self, block: u64, offset: usize) -> Option<CaretBox> {
         let start = self.blocks.iter().find(|b| b.block == block).map_or(0, |b| b.page);
         let pages = self.doc.pages();
-        (start..pages.len()).find_map(|i| hit::caret(&self.files, &pages[i].frame, i, block, offset))
+        (start..self.page_count()).find_map(|i| hit::caret(&self.files, &pages[i].frame, i, block, offset))
     }
 
     /// The glyphs of paragraphs and headings on `page` (P8-S4).

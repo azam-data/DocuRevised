@@ -81,15 +81,21 @@ fn big_document(r: &mut Report) {
     let t = Instant::now();
     let mut s = Session::default();
     s.open(&path).expect("opens");
-    r.check("open file and calculate, 200 pages", ms(t), 2000.0);
+    let opened = ms(t);
+    r.check("open file and calculate, 200 pages", opened, 2000.0);
 
     let mut cache = SourceCache::new();
     let mut compiler = Compiler::new();
     let t = Instant::now();
     let src = cache.build(&s.doc, s.calc());
+    let head = compiler.layout_head(&src).expect("long enough").expect("compiles");
+    std::hint::black_box(head.render_page(0, PX_PER_PT));
+    r.check("open to first page on screen, 200 pages", opened + ms(t), 2000.0);
+
+    let t = Instant::now();
     let layout = compiler.layout(&src).expect("compiles");
-    std::hint::black_box(layout.render_page(0, PX_PER_PT));
-    r.check("first layout and first page, 200 pages", ms(t), 12_000.0);
+    r.check("every page laid out, 200 pages", ms(t), 12_000.0);
+    assert_eq!(head.page_text(0), layout.page_text(0), "the first page stays as shown");
 
     // A number that its row total, column total and a sentence depend on.
     let table = s.doc.blocks.iter().filter_map(|b| match b.kind { BlockKind::Table { table } => Some(table), _ => None }).nth(50).unwrap();
@@ -104,6 +110,14 @@ fn big_document(r: &mut Report) {
         assert_ne!(s.calc().value(table, total.0, total.1).cloned(), before, "the total follows");
     }
     r.check("cell edit to dependents updated, 200 pages (median)", median(times), 100.0);
+
+    let mut times = vec![];
+    for i in 0..RUNS {
+        let t = Instant::now();
+        assert!(s.insert_row(table, 5 + i).is_some(), "row goes in");
+        times.push(ms(t));
+    }
+    r.check("row inserted, dependents updated, 200 pages (median)", median(times), 100.0);
 
     let mut writer = Writer::new(&dir).expect("profile");
     let mut times = vec![];

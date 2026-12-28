@@ -92,6 +92,8 @@ pub struct Session {
     pub save_hook: Option<SaveHook>,
     /// Changes with every edit and every new document (see `revision`).
     revision: u64,
+    /// The revision this document began with; tells documents apart (see `first_revision`).
+    first_revision: u64,
     read_only: bool,
     zoom: f32,
     pub notice: Option<Notice>,
@@ -204,6 +206,7 @@ impl Default for Session {
 impl Session {
     /// A session for a document that has never been saved.
     pub fn with_document(doc: Document) -> Self {
+        let revision = next_revision();
         Self {
             calc: Calc::new(&doc),
             painter: None,
@@ -222,7 +225,8 @@ impl Session {
             save_problem: None,
             fallback_dir: None,
             save_hook: None,
-            revision: next_revision(),
+            revision,
+            first_revision: revision,
             read_only: false,
             zoom: 1.0,
             notice: None,
@@ -243,6 +247,11 @@ impl Session {
     /// (autosave uses it to see that something changed).
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// Differs for every document opened or started: the revision it began with (P15-S2).
+    pub fn first_revision(&self) -> u64 {
+        self.first_revision
     }
 
     pub fn is_read_only(&self) -> bool {

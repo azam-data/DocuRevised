@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P15-S2 Incremental pipeline
+
+Result: a 200-page document shows its first page in 1.5 s (was 11.7 s); a row or column change no longer reloads the workbook (56 ms at 200 pages). Another document opened in the same window no longer shows the old pages while it is laid out.
+
+| Item | Result |
+| --- | --- |
+| First pages equal those of the full layout, nothing moves when the rest arrives (`ledger-layout/tests/head.rs`) | pass |
+| 2,160 random edits, row, column, filter and undo steps equal a new calculation (`ledger-calc/tests/incremental.rs`) | pass |
+| Debug builds check carried-over values and sources against fresh ones | pass, all tests |
+| Typing before the whole document is laid out (`tests/preview.rs`) | pass |
+
+Findings: IronCalc ignores input into a cell inside a merged area, so the closed edges around a table are opened before cells move. IronCalc's own row operations are not used: comparing by position cannot leave a formula behind. A chart SVG cache was not worth it (0.1 ms each).
+
 ## 2026-12-28 · P15-S1 Speed budgets in CI
 
 Result: CI job `speed` runs `crates/ledger-app/benches/budgets.rs` and fails at twice a budget (`docs/PERF.md`).

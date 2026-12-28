@@ -4,7 +4,7 @@
 
 use crate::filters::Hidden;
 use std::collections::BTreeSet;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
 
 use chrono::NaiveDate;
@@ -12,7 +12,7 @@ use ironcalc_base::Model;
 use ironcalc_base::expressions::token::Error;
 use ironcalc_base::types::{Cell, FormulaValue, SpillValue};
 use ledger_model::formula::{REF_ERROR, Ref, cells_at, expand_names, map_refs, to_a1};
-use ledger_model::{CellInput, Document, Table, TableId};
+use ledger_model::{CellInput, ColId, Document, RowId, Table, TableId};
 
 use crate::catalog::unsupported_in;
 use crate::partial::{CUT_MESSAGE, is_cut};
@@ -42,7 +42,11 @@ pub(crate) struct Engine {
     model: Model<'static>,
     /// The sheet of each computational table; its index is its place here.
     sheets: Sheets,
+    /// Where each table's rows and columns are on its sheet, from `sheets`.
+    places: HashMap<TableId, Place>,
     sent: HashMap<CellAt, Sent>,
+    /// Whether a formula held a result that can fill cells after the last calculation.
+    arrays: bool,
     /// Each computational table as last synced: an unchanged table is skipped (P8-S2).
     seen: HashMap<TableId, Table>,
     /// The report date's serial number, which TODAY() and NOW() give (P9-S7).
@@ -51,6 +55,22 @@ pub(crate) struct Engine {
     names: BTreeMap<String, String>,
     /// (sheet, row) hidden by a filter.
     hidden: BTreeSet<(u32, i32)>,
+}
+
+/// A table's sheet index, and the 1-based position of each row and column on it.
+struct Place {
+    sheet: u32,
+    rows: HashMap<RowId, i32>,
+    cols: HashMap<ColId, i32>,
+}
+
+fn places(sheets: &Sheets) -> HashMap<TableId, Place> {
+    let place = |(i, (t, l)): (usize, (&TableId, &Layout))| {
+        let rows = l.rows.iter().enumerate().map(|(i, r)| (*r, i as i32 + 1)).collect();
+        let cols = l.cols.iter().enumerate().map(|(i, c)| (*c, i as i32 + 1)).collect();
+        (*t, Place { sheet: i as u32, rows, cols })
+    };
+    sheets.iter().enumerate().map(place).collect()
 }
 
 /// An empty workbook in this computer's time zone, which TODAY() and NOW() use
@@ -71,13 +91,16 @@ pub fn serial(d: NaiveDate) -> f64 {
 
 impl Engine {
     pub fn new() -> Self {
-        Self { model: new_model(), sheets: Sheets::new(), sent: HashMap::new(), seen: HashMap::new(), today: None, names: BTreeMap::new(), hidden: BTreeSet::new() }
+        Self { model: new_model(), sheets: Sheets::new(), places: HashMap::new(), sent: HashMap::new(), arrays: false, seen: HashMap::new(), today: None, names: BTreeMap::new(), hidden: BTreeSet::new() }
     }
 
     /// Bring the engine in line with `doc`; true if anything was sent.
     pub fn sync(&mut self, doc: &Document) -> bool {
         let layouts = layouts(doc);
         let today = report_serial(doc);
+        if layouts != self.sheets && today == self.today && doc.names == self.names && self.reshape(&layouts, doc) {
+            return true;
+        }
         if layouts != self.sheets || today != self.today || doc.names != self.names {
             self.today = today;
             self.names = doc.names.clone();
@@ -109,15 +132,14 @@ impl Engine {
                 changed = true;
             }
             self.sent.extend(want);
-            changed |= spill::fence(&mut self.model, sheet_index(&self.sheets, t.id), t);
+            changed |= spill::fence(&mut self.model, self.places[&t.id].sheet, t);
             self.seen.insert(t.id, t.clone());
         }
         if changed {
-            self.model.evaluate();
             // Of two formulas that want the same cells, the engine lets the one that
             // filled them first keep them. Starting over makes it the first in the
             // table, so a file opened again shows what was on screen.
-            if self.spill_error() {
+            if self.evaluate() {
                 let sent = std::mem::take(&mut self.sent);
                 self.reload(layouts, sent, doc);
             }
@@ -134,15 +156,80 @@ impl Engine {
             .collect();
     }
 
-    /// Whether a formula's result did not fit while another one's did.
-    fn spill_error(&self) -> bool {
-        let (mut failed, mut filled) = (false, false);
+    /// Rows or columns were added, deleted or moved in tables that otherwise
+    /// stayed (P15-S2): send only the cells whose place now holds something else.
+    /// Compares by position, so what the engine holds in each place is what a new
+    /// workbook would. False, with nothing changed, when only a reload is sure to
+    /// be right: tables came, went or changed name, or results fill cells.
+    fn reshape(&mut self, layouts: &Sheets, doc: &Document) -> bool {
+        let names = |s: &Sheets| s.iter().map(|(t, l)| (*t, l.name.clone())).collect::<Vec<_>>();
+        if self.arrays || names(layouts) != names(&self.sheets) {
+            return false;
+        }
+        // What a table's cells send depends on itself and the tables they name.
+        let moved: Vec<String> =
+            layouts.iter().filter(|(t, l)| self.sheets.get(t) != Some(l)).map(|(t, _)| format!("[t{}!", t.0)).collect();
+        let mut wanted = HashMap::new();
+        let mut affected = HashSet::new();
+        for (id, layout) in layouts {
+            let t = &doc.tables[id];
+            if self.sheets.get(id) != Some(layout) || self.seen.get(id) != Some(t) || quotes_formulas(t) || names_any(doc, t, &moved) {
+                wanted_table(doc, t, layouts, self.today, &mut wanted);
+                affected.insert(*id);
+            }
+        }
+        let (old, same): (HashMap<_, _>, HashMap<_, _>) =
+            std::mem::take(&mut self.sent).into_iter().partition(|(at, _)| affected.contains(&at.table));
+        self.sent = same;
+        let old: HashMap<_, _> = old.into_iter().filter_map(|(at, s)| Some((self.place(at)?, s))).collect();
+        self.sheets = layouts.clone();
+        self.places = places(&self.sheets);
+        // The engine ignores what is sent to a cell inside the old closed edges.
+        for id in &affected {
+            spill::unfence(&mut self.model, self.places[id].sheet);
+        }
+        let mut kept = HashSet::with_capacity(wanted.len());
+        for (at, s) in &wanted {
+            let Some(place) = self.place(*at) else { continue };
+            kept.insert(place);
+            if old.get(&place) != Some(s) {
+                self.send(*at, Some(s));
+            }
+        }
+        for (sheet, row, col) in old.into_keys().filter(|p| !kept.contains(p)) {
+            // The place was in use, so it is on the sheet.
+            let _ = self.model.set_user_input(sheet, row, col, String::new());
+        }
+        for id in &affected {
+            spill::fence(&mut self.model, self.places[id].sheet, &doc.tables[id]);
+            self.seen.insert(*id, doc.tables[id].clone());
+        }
+        self.sent.extend(wanted);
+        // As after a reload, filters start from what is calculated with every row shown.
+        for (sheet, row) in std::mem::take(&mut self.hidden) {
+            let _ = self.model.set_row_hidden(sheet, row, false);
+        }
+        self.evaluate();
+        // A formula that can fill cells arrived with the change: start over.
+        if self.arrays {
+            let sent = std::mem::take(&mut self.sent);
+            self.reload(layouts.clone(), sent, doc);
+        }
+        true
+    }
+
+    /// Calculate; true if a formula's result did not fit while another one's did.
+    fn evaluate(&mut self) -> bool {
+        self.model.evaluate();
+        let (mut arrays, mut failed, mut filled) = (false, false, false);
         for at in self.sent.iter().filter(|(_, s)| matches!(s, Sent::Formula(..))).map(|(at, _)| *at) {
             if let Some(Cell::ArrayFormula { r, v, .. }) = self.cell(at) {
+                arrays = true;
                 failed |= matches!(v, FormulaValue::Error { ei: Error::SPILL, .. });
                 filled |= r != (1, 1);
             }
         }
+        self.arrays = arrays;
         failed && filled
     }
 
@@ -155,15 +242,16 @@ impl Engine {
             ok.expect("sheet names are valid and unique");
         }
         self.sheets = layouts;
+        self.places = places(&self.sheets);
         for (at, s) in &wanted {
             self.send(*at, Some(s));
         }
         for id in self.sheets.keys() {
-            spill::fence(&mut self.model, sheet_index(&self.sheets, *id), &doc.tables[id]);
+            spill::fence(&mut self.model, self.places[id].sheet, &doc.tables[id]);
         }
         self.sent = wanted;
         self.hidden.clear();
-        self.model.evaluate();
+        self.evaluate();
     }
 
     /// Hide the filtered rows, so SUBTOTAL leaves them out; true when that
@@ -172,7 +260,7 @@ impl Engine {
         let mut want = BTreeSet::new();
         for (table, rows) in hidden {
             let Some(layout) = self.sheets.get(table) else { continue };
-            let sheet = sheet_index(&self.sheets, *table);
+            let sheet = self.places[table].sheet;
             let at = layout.rows.iter().enumerate().filter(|(_, r)| rows.contains(r));
             want.extend(at.map(|(i, _)| (sheet, i as i32 + 1)));
         }
@@ -193,10 +281,8 @@ impl Engine {
 
     /// Sheet index, row and column (1-based) of a cell.
     fn place(&self, at: CellAt) -> Option<(u32, i32, i32)> {
-        let layout = self.sheets.get(&at.table)?;
-        let r = layout.rows.iter().position(|r| *r == at.row)?;
-        let c = layout.cols.iter().position(|c| *c == at.col)?;
-        Some((sheet_index(&self.sheets, at.table), r as i32 + 1, c as i32 + 1))
+        let p = self.places.get(&at.table)?;
+        Some((p.sheet, *p.rows.get(&at.row)?, *p.cols.get(&at.col)?))
     }
 
     /// What the engine holds for a cell.
@@ -235,6 +321,13 @@ impl Engine {
             }
             Some(Sent::Unsupported(_)) => m.set_user_input(sheet, row, col, "=#N/IMPL!".into()),
         };
+    }
+
+    /// Whether a formula gives something else each time it is calculated.
+    #[cfg(debug_assertions)]
+    pub fn volatile(&self) -> bool {
+        let moving = |f: &str| ["RAND", "NOW(", "TODAY("].iter().any(|n| f.to_ascii_uppercase().contains(n));
+        self.sent.values().any(|s| matches!(s, Sent::Formula(f, _) if moving(f)))
     }
 
     /// The value of every formula cell and of every cell a formula fills, and
@@ -347,11 +440,6 @@ impl Engine {
     }
 }
 
-/// The engine's index of a table's sheet: tables are added in id order.
-fn sheet_index(sheets: &Sheets, table: TableId) -> u32 {
-    sheets.keys().take_while(|t| **t != table).count() as u32
-}
-
 /// `C4` (with or without `$`) to 1-based (row, column).
 fn parse_a1(s: &str) -> Option<(usize, usize)> {
     let s = s.replace('$', "");
@@ -444,6 +532,17 @@ fn date_call(chars: &[char], i: usize) -> Option<usize> {
 /// hold and not only on their values.
 fn quotes_formulas(t: &Table) -> bool {
     t.cells.values().any(|c| matches!(&c.input, CellInput::Formula(f) if f.to_ascii_uppercase().contains("FORMULATEXT")))
+}
+
+/// Whether a formula of `t` refers to one of `tables`, given as `[t3!`.
+fn names_any(doc: &Document, t: &Table, tables: &[String]) -> bool {
+    t.cells.values().any(|c| match &c.input {
+        CellInput::Formula(f) => {
+            let f = expand_names(doc, f);
+            tables.iter().any(|t| f.contains(t.as_str()))
+        }
+        _ => false,
+    })
 }
 
 /// What the non-blank cells of one computational table should hold.

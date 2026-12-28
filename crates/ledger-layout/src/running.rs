@@ -54,6 +54,7 @@ fn slot(s: &str, f: &Fields, numbers: PageNumbers, total: Option<usize>) -> Stri
                 let _ = write!(out, "#counter(page).display({pat})");
             }
             _ => match total {
+                Some(crate::UNKNOWN_TOTAL) => out.push('…'),
                 Some(t) => {
                     let _ = write!(out, "#numbering({pat}, {t})");
                 }

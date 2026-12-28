@@ -23,7 +23,7 @@ use crate::page_edit::PageCaret;
 use crate::page_format::Pending;
 use crate::page_input;
 use crate::page_table::{self, BorderDrag, CellFocus, Visible};
-use crate::page_worker::{Done, RenderJob, Workers};
+use crate::page_worker::{Done, RenderJob, Version, Workers};
 use crate::session::{Caret, Session};
 
 pub use zoom::ZoomMode;
@@ -56,7 +56,13 @@ pub struct Preview {
     /// Session revision of the newest source sent, and of the full layout shown.
     sent: Option<u64>,
     shown: Option<u64>,
-    source: Option<Arc<ledger_layout::DocSource>>,
+    source: Option<Version>,
+    /// The document on the pages (`Session::first_revision`).
+    doc: u64,
+    /// `full` holds only the first pages; the rest is still being laid out (P15-S2).
+    head: bool,
+    /// Another document came: show it from the top.
+    to_top: bool,
     full: Option<Arc<Layout>>,
     window: Option<Win>,
     textures: HashMap<u128, Texture>,
@@ -261,11 +267,13 @@ impl Preview {
         }
         let rev = session.revision();
         if self.sent != Some(rev) {
+            self.start_document(session.first_revision());
             let src = Arc::new(self.cache.build(&session.doc, session.calc()));
+            let v = Version { doc: self.doc, rev, src };
             if let Some(w) = &self.workers {
-                w.edit(rev, src.clone(), self.full.is_none());
+                w.edit(v.clone());
             }
-            self.source = Some(src);
+            self.source = Some(v);
             self.sent = Some(rev);
         }
         let mut done = Vec::new();
@@ -279,8 +287,53 @@ impl Preview {
         }
     }
 
+    /// Another document than the one on the pages: its layout, caret and
+    /// selection mean nothing here, and block ids of the two can be the same.
+    fn start_document(&mut self, doc: u64) {
+        if self.doc == doc {
+            return;
+        }
+        if self.doc != 0 {
+            self.full = None;
+            self.window = None;
+            self.shown = None;
+            self.error = None;
+            self.drawn.clear();
+            self.lines.clear();
+            self.tables.clear();
+            self.visible.clear();
+            self.objects = Default::default();
+            self.sel = None;
+            self.goal_x = None;
+            self.pending = None;
+            self.preedit.clear();
+            self.active = None;
+            self.cells = None;
+            self.border_drag = None;
+            self.cell_drag = false;
+            self.drop = None;
+            self.moving = None;
+            self.queued.clear();
+            self.reveal = None;
+            self.reveal_cell = false;
+            self.last_click = None;
+            self.word_drag = None;
+            self.to_top = true;
+        }
+        self.head = false;
+        self.doc = doc;
+    }
+
     fn take(&mut self, ctx: &egui::Context, d: Done) {
         match d {
+            // Work for a document that was closed meanwhile.
+            Done::Full { rev, .. } | Done::Head { rev, .. } | Done::Window { rev, .. } if rev < self.doc => {}
+            Done::Head { layout, .. } => {
+                if self.full.is_none() || self.head {
+                    self.full = Some(layout);
+                    self.head = true;
+                }
+            }
             Done::Full { rev, result, took } => {
                 self.took = Some(took);
                 match result {
@@ -288,6 +341,14 @@ impl Preview {
                         self.full = Some(l);
                         self.shown = Some(rev);
                         self.error = None;
+                        // Typed while only the first pages were there: the pages
+                        // around it come from a window now.
+                        if std::mem::take(&mut self.head)
+                            && self.sent.is_some_and(|s| s > rev)
+                            && let (Some(w), Some(v)) = (&self.workers, &self.source)
+                        {
+                            w.window(v.clone());
+                        }
                         if self.window.as_ref().is_some_and(|w| w.rev <= rev) {
                             self.window = None;
                         }
@@ -333,7 +394,11 @@ impl Preview {
             self.zoom_controls(ui);
             ui.separator();
             let n = self.page_count();
-            ui.label(format!("{n} page{}", if n == 1 { "" } else { "s" }));
+            if self.head || self.full.is_none() {
+                ui.label("Laying out pages…");
+            } else {
+                ui.label(format!("{n} page{}", if n == 1 { "" } else { "s" }));
+            }
             if !self.is_current() {
                 ui.spinner();
             }
@@ -372,7 +437,11 @@ impl Preview {
         let selected = self.sel.and_then(|r| crate::page_objects::selected_block(&session.doc, r));
         let mut ops = Vec::new();
         egui::Frame::new().fill(crate::doc_view::CANVAS).show(ui, |ui| {
-            egui::ScrollArea::both().auto_shrink(false).show_viewport(ui, |ui, viewport| {
+            let mut area = egui::ScrollArea::both().auto_shrink(false);
+            if std::mem::take(&mut self.to_top) {
+                area = area.scroll_offset(Vec2::ZERO);
+            }
+            area.show_viewport(ui, |ui, viewport| {
                 self.view_pt = viewport.height() / scale;
                 let (area, _) = ui.allocate_exact_size(total, Sense::hover());
                 for (d, size) in sizes.iter().enumerate() {
