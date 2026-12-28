@@ -33,6 +33,15 @@ impl Session {
         Ok(imported.report)
     }
 
+    /// An HTML template as a new document (P12-S5).
+    pub fn import_html(&mut self, path: &Path) -> Result<Vec<String>, FileError> {
+        let imported = ledger_io::html_import::import(path)?;
+        self.replace_with(imported.doc);
+        self.saved = Document::default();
+        self.dirty = true;
+        Ok(imported.report)
+    }
+
     pub fn open(&mut self, path: &Path) -> Result<(), FileError> {
         self.open_with(path, false, false)
     }

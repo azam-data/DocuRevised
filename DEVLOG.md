@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P12-S5 HTML templates: styles and pages
+Result: File > Import HTML template opens an `.html` file and its CSS as a new document with its page size and margins, named styles, header and footer, lists, pictures and two-picture rows.
+
+| Acceptance | |
+| --- | --- |
+| `@page`, computed styles of headings, `p` and classes, box background and border | pass (`html_import`) |
+| Header/footer with `{{date}}`, `{{page}}`; two pictures in a flex row side by side | pass |
+| Report lists what was left out; files outside the template's folder are not read; nothing is downloaded | pass |
+
+Findings: own small CSS reader instead of `lightningcss`. Template fonts are not stored (Ledger has only its two bundled fonts); the report names them. Two columns of text are placed one after the other. Table cell styles and placeholders come with S6.
+
 ## 2026-12-28 · P12-S4 Charts from Word and rich paste
 Result: a Word chart imports as a computational data table (not on the page) plus a bound chart; on the page, HTML from Word, Excel or a browser pastes with styles, headings, lists, links and tables.
 

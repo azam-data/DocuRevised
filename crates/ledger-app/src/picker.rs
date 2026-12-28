@@ -30,6 +30,10 @@ pub trait FilePicker {
     fn pick_docx(&mut self) -> Option<PathBuf> {
         None
     }
+    /// The HTML template to import (P12-S5); `None` cancels.
+    fn pick_html(&mut self) -> Option<PathBuf> {
+        None
+    }
     /// The Excel workbook to import; `None` cancels.
     fn pick_xlsx(&mut self) -> Option<PathBuf> {
         None
@@ -82,6 +86,10 @@ impl FilePicker for NativePicker {
 
     fn pick_docx(&mut self) -> Option<PathBuf> {
         rfd::FileDialog::new().add_filter("Word document", &["docx"]).pick_file()
+    }
+
+    fn pick_html(&mut self) -> Option<PathBuf> {
+        rfd::FileDialog::new().add_filter("HTML template", &["html", "htm"]).pick_file()
     }
 
     fn pick_xlsx(&mut self) -> Option<PathBuf> {
