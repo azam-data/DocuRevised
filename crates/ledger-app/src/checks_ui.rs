@@ -35,7 +35,7 @@ impl LedgerApp {
     /// and blank inputs; the user can go to one or export anyway.
     pub(crate) fn export_guard(&mut self, action: Action) -> bool {
         if !matches!(action, Action::ExportPdf | Action::ExportXlsx | Action::ExportDocx | Action::ExportText | Action::ExportMarkdown
-            | Action::More(crate::more_actions::More::PdfOptions)) {
+            | Action::More(crate::more_actions::More::PdfOptions | crate::more_actions::More::ExportLatex)) {
             return false;
         }
         let warnings = self.session.export_warnings();
@@ -58,6 +58,7 @@ impl LedgerApp {
             Action::ExportDocx => self.export_docx(),
             Action::ExportText => self.export_text(),
             Action::ExportMarkdown => self.export_markdown(),
+            Action::More(crate::more_actions::More::ExportLatex) => self.export_latex(),
             _ => {}
         }
     }

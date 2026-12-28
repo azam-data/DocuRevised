@@ -19,3 +19,27 @@ pub const TAKA: &[u8] = include_bytes!("../fonts/NotoSansBengali-Taka.ttf");
 pub fn all() -> impl Iterator<Item = &'static [u8]> {
     SANS.into_iter().chain([TAKA])
 }
+
+/// The document fonts as files, for exports that carry them (LaTeX, P13):
+/// Libertinus Serif (the one Typst embeds), Source Sans 3 and the Taka sign.
+pub fn font_files() -> Vec<(String, Vec<u8>)> {
+    let mut out: Vec<(String, Vec<u8>)> = typst_kit::fonts::embedded()
+        .filter(|(_, info)| info.family == "Libertinus Serif")
+        .filter_map(|(font, info)| {
+            let bold = info.variant.weight.to_number() >= 600;
+            let italic = info.variant.style != typst::text::FontStyle::Normal;
+            let face = match (bold, italic) {
+                (false, false) => "Regular",
+                (true, false) => "Bold",
+                (false, true) => "Italic",
+                (true, true) => "BoldItalic",
+            };
+            // Only the regular and bold weights, not the semibold.
+            (matches!(info.variant.weight.to_number(), 400 | 700)).then(|| (format!("LibertinusSerif-{face}.otf"), font.data().to_vec()))
+        })
+        .collect();
+    let names = ["SourceSans3-Regular.ttf", "SourceSans3-Bold.ttf", "SourceSans3-It.ttf", "SourceSans3-BoldIt.ttf"];
+    out.extend(names.iter().zip(SANS).map(|(n, b)| (n.to_string(), b.to_vec())));
+    out.push(("NotoSansBengali-Taka.ttf".into(), TAKA.to_vec()));
+    out
+}

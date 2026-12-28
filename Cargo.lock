@@ -2848,6 +2848,7 @@ dependencies = [
  "ledger-calc",
  "ledger-chart",
  "ledger-io",
+ "ledger-latex",
  "ledger-layout",
  "ledger-model",
  "ledger-numfmt",
@@ -2906,6 +2907,15 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "zip 9.8.2",
+]
+
+[[package]]
+name = "ledger-latex"
+version = "0.1.0"
+dependencies = [
+ "ledger-calc",
+ "ledger-layout",
+ "ledger-model",
 ]
 
 [[package]]

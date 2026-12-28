@@ -10,6 +10,7 @@ mod cell_editor;
 mod chart_dialog;
 pub mod chart_view;
 pub mod col_width;
+mod latex_ui;
 pub mod crash;
 #[cfg(windows)]
 pub mod crash_win;

@@ -14,6 +14,7 @@ eframe = { version = "0.37.0", features = ["glow"] }
 ttf-parser = "0.25.1"
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
 ledger-chart = { path = "../ledger-chart" }
+ledger-latex = { path = "../ledger-latex" }
 ledger-layout = { path = "../ledger-layout" }
 ledger-calc = { path = "../ledger-calc" }
 ledger-io = { path = "../ledger-io" }

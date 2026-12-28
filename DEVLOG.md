@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P13-S1 LaTeX export: text, structure and pages
+
+Result: File > Export LaTeX writes `report.tex`, `fonts/`, `media/` and a README. New `ledger-latex` crate.
+
+| Item | Result |
+| --- | --- |
+| Sample and stress document compile with XeLaTeX (TeX Live 2023) | pass (local; CI in S3) |
+| `\ & % $ # _ { } ~ ^`, `--`, quotes and ৳ print as typed | pass |
+| Styles, lists, footnotes, references, contents, sections, header, footer, watermark | pass |
+
+Findings: tables, charts, shapes and SVG pictures are comments until S2. A landscape section sets the paper size instead of using `pdflscape`.
+
 ## 2026-12-28 · P10-S3 Markdown inside the PDF (D9)
 
 Result: "Markdown text layer" in Export PDF with options (off by default): `report.md` is attached, and invisible marks (headings, bold and italic, bullets, table pipes) make `pdftotext -layout` read as Markdown.

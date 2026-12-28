@@ -253,6 +253,7 @@ impl LedgerApp {
                 item(ui, "Export Word…", Action::ExportDocx, true, actions);
                 item(ui, "Export text…", Action::ExportText, true, actions);
                 item(ui, "Export Markdown…", Action::ExportMarkdown, true, actions);
+                item(ui, "Export LaTeX…", Action::More(crate::more_actions::More::ExportLatex), true, actions);
                 item(ui, "Import Excel sheets…", Action::ImportXlsx, !self.session.is_read_only(), actions);
                 ui.separator();
                 item(ui, "Quit", Action::Quit, true, actions);
