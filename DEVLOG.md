@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P14-S1 Real-Office check
+
+Result: `scripts/office_check.ps1` opens Ledger's exports in Excel and Word on a Windows PC and compares every formula cell. `ledger --office-corpus <folder>` writes the files. CI job `office` opens them in LibreOffice.
+
+| Item | Result |
+| --- | --- |
+| Four documents (sample, board memo, comments and changes, large) convert in LibreOffice with no error cells | pass |
+| Script parses (PowerShell 7.4); run against real Excel and Word | **not run**: needs the owner's PC |
+
+Run: `powershell -ExecutionPolicy Bypass -File office_check.ps1 -Ledger .\ledger.exe`
+
 ## 2026-12-28 · P18-S3 Track Changes on page and exports
 
 Result: the page shows changes (new text underlined, deleted struck, in the author's colour; changed cells show the old value). Review tab and a Changes pane: track on/off, accept or reject one or all, next/previous; View tab: markup, final, original. PDF options has "Show tracked changes"; Word export writes real revisions. Phase 18 complete.
