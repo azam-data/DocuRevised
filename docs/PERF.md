@@ -40,12 +40,16 @@ Other numbers: one page is 8.02 MB of pixels (1190 x 1684 x 4); converting all 1
 
 Same example. Every table row now carries two invisible marks (10,000 at 200 pages). Keystroke mean (worst): 25 (42) ms at 90 pages, 28 (47) at 181; full layout after an edit 86 and 189 ms (was 153 at 190 pages: within the 30% run-to-run spread, but watch it). Full compile 9.0 s at 181 pages. Pages are fewer than before because P10-S1 changed table padding.
 
-## Budgets (checked in CI by P15-S1)
+## Budgets (checked in CI, job `speed`)
 
-| What | Budget | Now (190 pages) |
+`cargo bench -p ledger-app --bench budgets` fails when a time is over twice its budget.
+
+| What | Budget | P15-S1 (cloud machine, 4 cores) |
 | --- | --- | --- |
-| Keystroke to changed page on screen, 100-page document | 50 ms (worst of 5); mean 35 ms | 29 ms mean, 42 worst at 95 pages; 31 / 45 at 190 (P8-S2) |
-| Full compile, 200 pages | 12 s on this machine | 10.3 s |
-| Open a 200-page document to first page shown | 3 s (first pages first) | not measured; all-pages compile is 10 s |
-| Page pixels held at once | 12 pages (about 100 MB) | 12 pages (P8-S2) |
-| With contents list and "page x of y", one edit | 2 times the plain edit | "page x of y": same as plain (window); contents list: P9-S5 |
+| Keystroke to changed page on screen, 100 pages with contents list (median of 5) | 50 ms | 24 ms |
+| Open a 200-page file and calculate | 2 s | 0.7 s |
+| First layout and first page, 200 pages | 12 s | 11.0 s (P15-S2 shows first pages first) |
+| Cell edit to every dependent updated, 200 pages (median of 5) | 100 ms | 43 ms |
+| Autosave, time taken from typing (median of 5) | 50 ms | 6 ms |
+
+Page pixels held at once stay at 12 pages (about 100 MB, P8-S2); not timed here.
