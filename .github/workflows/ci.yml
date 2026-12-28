@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+  # release.yml runs the whole of CI before it publishes.
+  workflow_call:
 
 permissions:
   contents: read
@@ -88,6 +90,15 @@ jobs:
           Get-Content target/release/ledger-start.log
           if (Test-Path target/release/ledger-crash.log) { Get-Content target/release/ledger-crash.log }
           if (-not (Select-String -Path target/release/ledger-start.log -Pattern 'running' -Quiet)) { exit 1 }
+      - name: Installer builds, installs for this user and uninstalls (P17-S1)
+        shell: pwsh
+        run: |
+          scripts/msi.ps1
+          $exe = "$env:LOCALAPPDATA\Programs\Ledger\ledger.exe"
+          $i = Start-Process msiexec -ArgumentList '/i Ledger-Setup-x64.msi /qn /l*v install.log' -Wait -PassThru
+          if ($i.ExitCode -ne 0 -or -not (Test-Path $exe)) { Get-Content install.log -Tail 60; exit 1 }
+          $u = Start-Process msiexec -ArgumentList '/x Ledger-Setup-x64.msi /qn' -Wait -PassThru
+          if ($u.ExitCode -ne 0 -or (Test-Path $exe)) { Write-Host 'uninstall left files'; exit 1 }
 
   # macOS (P16-S3): the tests, the app bundle, and opening a document through it
   # the way Finder does.

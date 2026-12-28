@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Per-user installer (P17-S1): no admin rights. Built with WiX 4:
+     wix build packaging/windows/ledger.wxs -d Version=0.1.0 -d Exe=target/release/ledger.exe -o Ledger-Setup-x64.msi -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Ledger" Manufacturer="azam-data" Version="$(Version)" Scope="perUser"
+           UpgradeCode="7B0E3C52-6E0F-4C55-9C6E-2D5C9B9E6A41">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Ledger is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Ledger" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <Feature Id="Main">
+      <Component Id="Program" Directory="INSTALLFOLDER" Guid="1C2D3E4F-5A6B-4C7D-8E9F-0A1B2C3D4E5F">
+        <RegistryValue Root="HKCU" Key="Software\Ledger" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="LedgerExe" Source="$(Exe)" Name="ledger.exe">
+          <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Ledger" Advertise="no" />
+        </File>
+        <RemoveFolder Id="RemoveInstall" On="uninstall" />
+        <RemoveFolder Id="RemovePrograms" Directory="ProgramsFolder" On="uninstall" />
+      </Component>
+      <!-- Tells the app it was installed, so updates come as a new installer. -->
+      <Component Id="Marker" Directory="INSTALLFOLDER" Guid="2D3E4F5A-6B7C-4D8E-9F0A-1B2C3D4E5F6A">
+        <RegistryValue Root="HKCU" Key="Software\Ledger" Name="marker" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="InstalledMarker" Source="packaging/windows/installed.txt" />
+      </Component>
+      <!-- .ldg opens with Ledger, for this user. -->
+      <Component Id="FileType" Directory="INSTALLFOLDER" Guid="3E4F5A6B-7C8D-4E9F-8A1B-2C3D4E5F6A7B">
+        <RegistryValue Root="HKCU" Key="Software\Classes\.ldg" Value="Ledger.Document" Type="string" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\Ledger.Document" Value="Ledger document" Type="string" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\Ledger.Document\DefaultIcon" Value="[INSTALLFOLDER]ledger.exe,0" Type="string" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\Ledger.Document\shell\open\command" Value="&quot;[INSTALLFOLDER]ledger.exe&quot; &quot;%1&quot;" Type="string" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

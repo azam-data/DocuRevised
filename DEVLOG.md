@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P17-S1 Release pipeline
+
+Result: pushing a `v<version>` tag runs all of CI, builds every platform and publishes a GitHub Release with SHA-256 sums. Windows also gets a per-user installer (no admin) that opens `.ldg` files. `CHANGELOG.md`, `docs/RELEASE.md`. No tag was pushed.
+
+| Item | Result |
+| --- | --- |
+| Installer builds, installs and uninstalls on windows-latest | CI |
+| Release workflow run | **not run**: needs the owner's tag |
+
+Findings: WiX 4 instead of `cargo-wix` (per-user scope is direct). Nothing is code signed.
+
 ## 2026-12-28 · P16-S4 Linux
 
 Result: an AppImage, a `.desktop` file, the `.ldg` file type and `install.sh` (per user, no root) in the Linux build; the window's app id matches the desktop file. Wayland, X11 and the portal file dialogs were already on.

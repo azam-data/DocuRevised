@@ -1,0 +1,51 @@
+name: Release
+
+# Pushing a tag like v1.0.0 runs all of CI, builds every platform and publishes a
+# GitHub Release with SHA-256 sums. See docs/RELEASE.md before tagging.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag is the app's version, and the change log has it
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/ledger-app/Cargo.toml | head -1)
+          test "v$version" = "$GITHUB_REF_NAME"
+          grep -q "^## $version" CHANGELOG.md
+  checks:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+  build:
+    needs: checks
+    strategy:
+      matrix:
+        platform: [windows, macos-arm, linux]
+    uses: ./.github/workflows/portable-build.yml
+    with:
+      platform: ${{ matrix.platform }}
+  publish:
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          (cd out && sha256sum Ledger* > SHA256SUMS)
+          awk -v v="## $version" 'index($0, v) == 1 {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" out/* --title "Ledger $version" --notes-file notes.md

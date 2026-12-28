@@ -5,6 +5,12 @@ name: Portable build
 # no admin rights, no registry writes. Fonts (Typst's Libertinus) and the Typst
 # prelude are compiled into the executable, so the app reads no files outside itself.
 on:
+  # Also run by release.yml for each platform.
+  workflow_call:
+    inputs:
+      platform:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       platform:
@@ -55,6 +61,11 @@ jobs:
           Copy-Item README.md dist/Ledger/README.md
           Compress-Archive -Path dist/Ledger -DestinationPath Ledger-windows-x64-portable.zip
 
+      - name: Installer (Windows, per user)
+        if: inputs.platform == 'windows'
+        shell: pwsh
+        run: scripts/msi.ps1
+
       - name: Package (macOS)
         if: inputs.platform == 'macos-arm'
         run: |
@@ -83,4 +94,5 @@ jobs:
             Ledger-*-portable.zip
             Ledger-*-portable.tar.gz
             Ledger-*.AppImage
+            Ledger-Setup-*.msi
           if-no-files-found: error
