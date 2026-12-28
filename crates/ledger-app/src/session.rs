@@ -575,7 +575,17 @@ impl Session {
             || a.page != b.page
             || a.blocks != b.blocks
             || a.tables != b.tables
-            || a.charts != b.charts;
+            || a.charts != b.charts
+            || a.comments != b.comments
+            || a.styles != b.styles
+            || a.links != b.links
+            || a.names != b.names
+            || a.rules != b.rules
+            || a.filters != b.filters
+            || a.sources != b.sources
+            || a.unprinted != b.unprinted
+            || a.tab_order != b.tab_order
+            || a.tab_colors != b.tab_colors;
     }
 
     // ---- Zoom ----------------------------------------------------------

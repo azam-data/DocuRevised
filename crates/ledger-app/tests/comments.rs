@@ -73,6 +73,7 @@ fn a_cell_comment_stays_with_its_row_and_is_saved() {
     let t = s.doc.tables.values().next().unwrap().clone();
     let cell = CellAnchor { table: t.id, row: t.rows[1], col: t.columns[1].id };
     let id = s.add_cell_comment(cell, "Check this figure").unwrap();
+    assert!(s.is_dirty(), "a comment is an unsaved change");
     s.apply(Command::DeleteRow { table: t.id, row: t.rows[1] }).unwrap();
     assert!(comments::shown(&s.doc).is_empty());
     s.undo();

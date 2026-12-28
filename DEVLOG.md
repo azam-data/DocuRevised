@@ -12,7 +12,7 @@ Result: comments on text and table cells with replies and resolve, a pane beside
 | A cell comment stays with its row and column by id; saved and reopened | pass |
 | Word export has comments and replies | pass (schema not checked in real Word) |
 
-Findings: a second comment cannot overlap the first. PDF annotations are not possible with typst-pdf. Word's "resolved" tick is written as "(Resolved)" text.
+Findings: a second comment cannot overlap the first. PDF annotations are not possible with typst-pdf. Word's "resolved" tick is written as "(Resolved)" text. Changes only to styles, names, rules, filters, sources or tabs did not count as unsaved; fixed.
 
 ## 2026-12-28 · P15-S3 Large tables
 
