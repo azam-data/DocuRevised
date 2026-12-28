@@ -1,8 +1,7 @@
 //! Bringing data in from Excel (P6-S1): paste tab-separated text into a table,
 //! and import sheets of an .xlsx workbook as new tables. No egui here.
 
-use ledger_io::xlsx_import::SheetData;
-use ledger_model::{BlockId, Cell, CellInput, ColId, Column, Command, RowId, Table, TableId, TableKind, valid_table_name};
+use ledger_model::{Cell, CellInput, ColId, Column, Command, RowId, TableId, valid_table_name};
 
 use crate::session::{Notice, Session};
 use crate::table_edit::{MAX_NEW_COLS, MAX_NEW_ROWS, input_for};
@@ -116,70 +115,4 @@ impl Session {
         }
         changed
     }
-
-    /// Add each sheet as a computational table after block `after` (at the end
-    /// if None), in one undo step. Names come from the sheet names and are made
-    /// unique. Returns how many tables were added.
-    pub fn import_sheets(&mut self, after: Option<BlockId>, sheets: &[SheetData]) -> usize {
-        let start = match after.and_then(|a| self.doc.block_index(a)) {
-            Some(i) => i + 1,
-            None => self.doc.blocks.len(),
-        };
-        let mut cmds = vec![];
-        let mut used: Vec<String> = vec![];
-        for (index, sheet) in (start..).zip(sheets) {
-            let n_rows = sheet.rows.len().clamp(1, usize::MAX);
-            let n_cols = sheet.rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
-            let base = table_name_from_sheet(&sheet.name);
-            let name = std::iter::once(base.clone())
-                .chain((2..).map(|n| format!("{base}_{n}")))
-                .find(|n| self.doc.table_by_name(n).is_none() && !used.contains(n))
-                .unwrap();
-            used.push(name.clone());
-            let ids = &mut self.doc.ids;
-            let rows: Vec<RowId> = (0..n_rows).map(|_| ids.row()).collect();
-            let columns: Vec<Column> = (0..n_cols).map(|_| Column::new(ids.col())).collect();
-            let mut cells = std::collections::BTreeMap::new();
-            for (r, line) in sheet.rows.iter().enumerate() {
-                for (c, input) in line.iter().enumerate() {
-                    if *input != CellInput::Blank {
-                        cells.insert((rows[r], columns[c].id), Cell::new(input.clone()));
-                    }
-                }
-            }
-            let header = sheet.rows.len() > 1
-                && sheet.rows[0].iter().any(|c| matches!(c, CellInput::Text(_)))
-                && sheet.rows[0].iter().all(|c| !matches!(c, CellInput::Number(_)));
-            let table = Table {
-                id: ids.table(),
-                name,
-                kind: TableKind::Computational,
-                rows,
-                columns,
-                header_rows: header as u32,
-                style: Default::default(),
-                merges: vec![],
-                cells,
-            };
-            let block = ids.block();
-            cmds.push(Command::AddTable { index, block, table });
-        }
-        let added = cmds.len();
-        if added == 0 || self.apply(Command::Batch(cmds)).is_err() {
-            return 0;
-        }
-        added
-    }
-}
-
-/// File > Import Excel sheets: read the workbook and add its sheets as tables.
-pub fn import_xlsx(session: &mut Session, after: Option<BlockId>, path: &std::path::Path) {
-    session.notice = Some(match ledger_io::xlsx_import::read_xlsx(path) {
-        Err(e) => Notice::Error(e),
-        Ok(sheets) => match session.import_sheets(after, &sheets) {
-            0 => Notice::Error("The workbook has no cells to import.".into()),
-            1 => Notice::Info("Imported 1 sheet as a table.".into()),
-            n => Notice::Info(format!("Imported {n} sheets as tables.")),
-        },
-    });
 }

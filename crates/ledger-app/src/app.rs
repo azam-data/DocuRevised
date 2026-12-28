@@ -398,8 +398,7 @@ impl LedgerApp {
             Action::ExportText => self.export_text(),
             Action::ImportXlsx => {
                 if let Some(path) = self.picker.pick_xlsx() {
-                    let after = self.editor.current.map(|c| c.block());
-                    crate::import::import_xlsx(&mut self.session, after, &path);
+                    self.choose_sheets(&path);
                 }
             }
             Action::Undo => {

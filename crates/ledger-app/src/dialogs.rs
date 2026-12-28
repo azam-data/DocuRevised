@@ -33,8 +33,10 @@ pub(crate) enum Dialog {
     /// File > New period, then the issues or changes list (P9-S7).
     Roll(crate::roll_ui::RollDraft),
     List(crate::roll_ui::ListDraft),
-    /// What a Word import changed or left out (P12-S1).
+    /// What an import changed or left out (P12-S1).
     ImportReport(Vec<String>),
+    /// Which sheets and rows of a workbook to import (P12-S2).
+    ImportSheets(crate::import_ui::SheetDraft),
     /// Find and replace; New from template (P9-S9).
     Find(crate::find_ui::FindDraft),
     Template(crate::find_ui::TemplateDraft),
@@ -91,6 +93,12 @@ impl LedgerApp {
             Dialog::Link(_) | Dialog::Symbol(_) | Dialog::Shape(_) => {
                 if let Some(d) = self.dialog.take() {
                     self.dialog = self.insert_dialog(ctx, d);
+                }
+                return;
+            }
+            Dialog::ImportSheets(_) => {
+                if let Some(Dialog::ImportSheets(d)) = self.dialog.take() {
+                    self.dialog = self.sheets_dialog(ctx, d);
                 }
                 return;
             }
