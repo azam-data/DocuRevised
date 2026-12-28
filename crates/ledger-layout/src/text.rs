@@ -62,6 +62,10 @@ pub(crate) fn mapped_runs(
     };
     for (index, run) in runs.iter().enumerate() {
         match run {
+            // Text taken away (P18-S3) is drawn but is no character of the paragraph.
+            Run::Text { text, style } if style.markup.is_some_and(|m| m.deleted) => {
+                out.push_str(&styled(text, style, None).0);
+            }
             Run::Text { text, style } => {
                 let mark = emphasis(index);
                 // The marks must touch the words: spaces at the run's ends stay outside them.
@@ -186,7 +190,18 @@ fn styled(s: &str, style: &TextStyle, link: Option<&ledger_model::Link>) -> (Str
         Some(l) => inner = format!("ledger-link({})[#{inner}]", str_lit(&l.url().unwrap_or_default())),
         None => {}
     }
-    let out = if style.underline { format!("#underline[#{inner}]") } else { format!("#{inner}") };
+    // A tracked change (P18-S3): the author's colour, struck or underlined.
+    let mut underline = style.underline;
+    if let Some(m) = style.markup {
+        let color = ledger_model::review::COLORS[usize::from(m.color) % ledger_model::review::COLORS.len()];
+        inner = format!("text(fill: rgb(\"#{color}\"))[#{inner}]");
+        if m.deleted {
+            inner = format!("strike[#{inner}]");
+        } else {
+            underline = true;
+        }
+    }
+    let out = if underline { format!("#underline[#{inner}]") } else { format!("#{inner}") };
     // The literal is the last argument, so its last occurrence is the one.
     let at = out.rfind(&lit).unwrap_or(0);
     (out, at)

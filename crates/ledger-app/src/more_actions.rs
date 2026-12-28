@@ -57,6 +57,8 @@ pub enum More {
     PdfOptions,
     /// Review > Comments (P18-S1).
     Comment(crate::comments_ui::CommentCmd),
+    /// Review > Track Changes (P18-S3).
+    Review(crate::review_ui::ReviewCmd),
     /// File > Export LaTeX (P13).
     ExportLatex,
     /// Templates and find and replace (P9-S9).
@@ -115,6 +117,7 @@ impl More {
             More::ShapeProperties => s.on_shape,
             More::Cell(_) => s.in_grid,
             More::Comment(c) => c != crate::comments_ui::CommentCmd::New || s.writable,
+            More::Review(c) => s.writable || !c.edits(),
             More::Problems => true,
             More::Names => s.writable,
             More::Rules => s.in_grid,
@@ -155,6 +158,7 @@ impl LedgerApp {
             // Looking at errors changes nothing, so a read-only file can too.
             More::Problems => return self.toggle_problems(),
             More::Comment(c) => return self.comment_command(c),
+            More::Review(c) => return self.review_command(c),
             More::Trace => return self.trace_selected(),
             More::SheetView => return self.open_sheet(),
             More::Unprinted => return self.dialog = Some(Dialog::Unprinted),
@@ -220,7 +224,7 @@ impl LedgerApp {
             More::TogglePrint => self.toggle_table_print(),
             More::Names => self.dialog = Some(Dialog::Names(self.names_draft())),
             More::Rules => self.dialog = Some(Dialog::Rules(self.rules_draft())),
-            More::ImportDocx | More::ImportHtml | More::NewFromTemplate | More::SaveTemplate | More::FindReplace | More::Problems | More::Trace | More::SheetView | More::Unprinted | More::DataView | More::Comment(_) => {}
+            More::ImportDocx | More::ImportHtml | More::NewFromTemplate | More::SaveTemplate | More::FindReplace | More::Problems | More::Trace | More::SheetView | More::Unprinted | More::DataView | More::Comment(_) | More::Review(_) => {}
             More::Direct(d) => {
                 self.direct(d);
                 self.keep_caret();

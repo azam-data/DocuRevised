@@ -115,6 +115,8 @@ pub struct Preview {
     reveal_cell: bool,
     /// The comment picked in the Comments pane, marked more strongly (P18-S1).
     current_comment: Option<u32>,
+    /// How tracked changes are drawn (P18-S3).
+    view: crate::review_ui::ReviewView,
     /// Fit width, two pages side by side, or the zoom set by hand (P8-S8).
     zoom_mode: zoom::ZoomMode,
     /// How tall the view is, in page points (for Page Up and Page Down).
@@ -244,6 +246,15 @@ impl Preview {
         crate::page_format::run(session, sel, f, &mut self.pending, &mut self.sel)
     }
 
+    /// Draw tracked changes another way; the pages are made again.
+    pub(crate) fn set_review_view(&mut self, view: crate::review_ui::ReviewView) {
+        if self.view != view {
+            self.view = view;
+            self.cache = Default::default();
+            self.sent = None;
+        }
+    }
+
     pub(crate) fn set_current_comment(&mut self, id: Option<u32>) {
         self.current_comment = id;
     }
@@ -274,7 +285,7 @@ impl Preview {
         let rev = session.revision();
         if self.sent != Some(rev) {
             self.start_document(session.first_revision());
-            let src = Arc::new(self.cache.build(&session.doc, session.calc()));
+            let src = Arc::new(self.build_source(session));
             let v = Version { doc: self.doc, rev, src };
             if let Some(w) = &self.workers {
                 w.edit(v.clone());
@@ -290,6 +301,24 @@ impl Preview {
         }
         for d in done {
             self.take(ctx, d);
+        }
+    }
+
+    /// The document as the chosen view draws it (P18-S3).
+    fn build_source(&mut self, session: &Session) -> ledger_layout::DocSource {
+        use crate::review_ui::ReviewView;
+        let waiting = session.doc.review.as_ref().is_some_and(|r| !r.is_clean());
+        match self.view {
+            ReviewView::Markup if waiting => {
+                self.cache.build(&ledger_model::review::markup(&session.doc), session.calc())
+            }
+            ReviewView::Original if waiting => {
+                let doc = ledger_model::review::original(&session.doc);
+                // Its values differ from the session's, so nothing is kept.
+                self.cache = Default::default();
+                self.cache.build(&doc, &ledger_calc::Calc::new(&doc))
+            }
+            _ => self.cache.build(&session.doc, session.calc()),
         }
     }
 
@@ -442,7 +471,10 @@ impl Preview {
         let mut resized = None;
         let selected = self.sel.and_then(|r| crate::page_objects::selected_block(&session.doc, r));
         let mut ops = Vec::new();
-        let commented = if session.doc.comments.is_empty() { Vec::new() } else { ledger_model::comments::shown(&session.doc) };
+        // The original is only looked at: its places are not the document's.
+        let original = self.view == crate::review_ui::ReviewView::Original
+            && session.doc.review.as_ref().is_some_and(|r| !r.is_clean());
+        let commented = if session.doc.comments.is_empty() || original { Vec::new() } else { ledger_model::comments::shown(&session.doc) };
         egui::Frame::new().fill(crate::doc_view::CANVAS).show(ui, |ui| {
             let mut area = egui::ScrollArea::both().auto_shrink(false);
             if std::mem::take(&mut self.to_top) {
@@ -547,6 +579,7 @@ impl Preview {
             w.render(wanted);
         }
         self.trim();
+        let (resized, ops) = if original { (None, Vec::new()) } else { (resized, ops) };
         if let Some((block, pct)) = resized {
             session.end_typing();
             session.set_object_width(block, pct);
@@ -556,6 +589,9 @@ impl Preview {
         self.scale = scale;
         self.objects.shown = shown;
         let Some(resp) = view else { return };
+        if original {
+            return;
+        }
         self.pointer(ui, session, ed, &resp, &rects, &full, window.as_ref(), scale, caret_rect);
         if self.page_mode {
             self.sync_editor(session, ed);

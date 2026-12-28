@@ -88,6 +88,15 @@ pub(crate) fn mapped_table(calc: &Calc, t: &Table, block: u64, marks: bool, map:
                 Some(c) if flag == "false" => format!("\"#{}\"", c.hex()),
                 _ => flag.to_string(),
             };
+            // A tracked change (P18-S3): the author's colour, and what it showed before.
+            if let Some(m) = t.cell(row, col.id).and_then(|c| c.markup.as_deref()) {
+                let colors = ledger_model::review::COLORS;
+                let was = m.was.as_deref().map_or("none".to_string(), str_lit);
+                let color = colors[usize::from(m.mark.color) % colors.len()];
+                let look = look.unwrap_or_else(|| "(:), (:)".into());
+                cells.push(format!("({lit}, \"{align}\", {span}, {flag}, {look}, ({was}, \"#{color}\"))"));
+                continue;
+            }
             cells.push(match (span, error, look) {
                 (n, _, Some(look)) => format!("({lit}, \"{align}\", {n}, {flag}, {look})"),
                 (1, show::Flag::None, None) => format!("({lit}, \"{align}\")"),

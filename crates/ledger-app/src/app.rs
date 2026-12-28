@@ -125,6 +125,7 @@ pub struct LedgerApp {
     pub(crate) sheet: Option<crate::sheet_view::SheetView>,
     /// The Comments pane (P18-S1).
     pub(crate) comments: crate::comments_ui::CommentsUi,
+    pub(crate) reviewing: crate::review_ui::ReviewUi,
     /// Set once the user has agreed to close, so the close request is not stopped again.
     quitting: bool,
     last_title: String,
@@ -145,6 +146,7 @@ impl LedgerApp {
             problems: None,
             sheet: None,
             comments: Default::default(),
+            reviewing: Default::default(),
             quitting: false,
             last_title: String::new(),
             preview: Default::default(),

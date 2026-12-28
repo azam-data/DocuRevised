@@ -226,6 +226,9 @@ pub struct TextStyle {
     /// A review comment (P18-S1): a key of `Document::comments`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<u32>,
+    /// Only in a marked-up document (`review::markup`), never saved.
+    #[serde(skip)]
+    pub markup: Option<crate::review::Markup>,
 }
 
 /// Superscript or subscript (P9-S10).
@@ -447,6 +450,9 @@ pub struct Document {
     /// Tracked changes (P18-S2); `None` when tracking is off and nothing waits for an answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<Box<crate::review::Review>>,
+    /// Who and when for the marks of a marked-up document; never saved.
+    #[serde(skip)]
+    pub markup: Vec<(String, String)>,
 }
 
 impl Document {

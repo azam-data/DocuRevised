@@ -271,9 +271,6 @@ impl LedgerApp {
             });
             ui.separator();
         }
-        if tab == Tab::Review {
-            ui.label("Comments and tracked changes arrive in a later phase.");
-        }
     }
 
     fn view_extras(&mut self, ui: &mut Ui) {

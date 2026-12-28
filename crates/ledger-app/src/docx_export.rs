@@ -60,6 +60,9 @@ pub(crate) fn svg_png(svg: &str, px_width: u32) -> Option<Vec<u8>> {
 /// Write `doc` to `path` (through a temp file). `calc` must be synced with `doc`.
 /// Returns the number of blocks written. The error is one line for the status bar.
 pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, String> {
+    // Tracked changes go out as Word's own revisions (P18-S3).
+    let marked = doc.review.as_ref().is_some_and(|r| !r.is_clean()).then(|| ledger_model::review::markup(doc));
+    let doc = marked.as_ref().unwrap_or(doc);
     let text_w = twips(doc.page.text_width_mm());
     // The document's own setup ends the last section (P9-S6): with section
     // breaks, that is the last break's setup.
@@ -111,7 +114,7 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
                         let run = Run::new().add_text(unit).italic().size(18);
                         d = d.add_paragraph(Paragraph::new().align(AlignmentType::Right).add_run(run));
                     }
-                    d = d.add_table(word_table(calc, t, text_w, &notes));
+                    d = d.add_table(word_table(doc, calc, t, text_w, &notes));
                     d = d.add_paragraph(Paragraph::new());
                 }
             }
@@ -201,7 +204,8 @@ fn add_runs(
                     if i > 0 {
                         r = r.add_break(BreakType::TextWrapping);
                     }
-                    r = r.add_text(line);
+                    let deleted = style.markup.is_some_and(|m| m.deleted);
+                    r = if deleted { r.add_delete_text(line) } else { r.add_text(line) };
                     if style.bold {
                         r = r.bold();
                     }
@@ -212,9 +216,10 @@ fn add_runs(
                         r = r.underline("single");
                     }
                     r = crate::docx_format::run(r, style);
-                    p = match ledger_model::links::target(doc, style.link) {
-                        Some(link) => p.add_hyperlink(crate::docx_format::hyperlink(link, r, style)),
-                        None => p.add_run(r),
+                    p = match (style.markup, ledger_model::links::target(doc, style.link)) {
+                        (Some(m), _) => crate::docx_changes::run(p, doc, m, r),
+                        (None, Some(link)) => p.add_hyperlink(crate::docx_format::hyperlink(link, r, style)),
+                        (None, None) => p.add_run(r),
                     };
                 }
             }
@@ -295,7 +300,7 @@ pub(crate) fn docx_widths(texts: &[Vec<(String, bool)>], weights: &[Option<u32>]
     (w.iter().map(|x| x.floor().max(1.0) as usize).collect(), hp)
 }
 
-fn word_table(calc: &Calc, t: &ModelTable, text_w: i32, notes: &DocxComments) -> Table {
+fn word_table(doc: &Document, calc: &Calc, t: &ModelTable, text_w: i32, notes: &DocxComments) -> Table {
     let spans = t.merged_spans();
     let header_rows = t.header_rows as usize;
     // Each column's texts (single-column cells only) and whether they are bold.
@@ -341,7 +346,9 @@ fn word_table(calc: &Calc, t: &ModelTable, text_w: i32, notes: &DocxComments) ->
             }
             let width: usize = grid[c..c + n].iter().sum();
             let mut cell = TableCell::new()
-                .add_paragraph(notes.cell(Paragraph::new().align(al), CellAnchor { table: t.id, row, col: col.id }, run))
+                .add_paragraph(notes.cell(Paragraph::new().align(al), CellAnchor { table: t.id, row, col: col.id }, |p| {
+                    crate::docx_changes::cell(p, doc, t.cell(row, col.id), half_pt, run)
+                }))
                 .width(width, WidthType::Dxa);
             if n > 1 {
                 cell = cell.grid_span(n);

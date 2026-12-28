@@ -23,6 +23,7 @@
 //! Not tracked: page setup, styles, table looks, number formats, column widths,
 //! chart settings, moved rows and columns, data tables added or removed.
 
+mod markup;
 mod ranges;
 mod resolve;
 mod tables;
@@ -37,6 +38,7 @@ use crate::chart::{ChartRange, ChartSpec};
 use crate::ids::{BlockId, ChartId, ColId, RowId, TableId};
 use crate::{Block, BlockKind, Cell, CellInput, Column, Command, CommandError, Document, Rule, Run, Table, TextStyle};
 
+pub use markup::{COLORS, CellMarkup, Markup, markup};
 pub use resolve::{Change, ChangeKind, Place, Refused, changes, original, resolve, resolve_all};
 
 /// Who made a change and when (`YYYY-MM-DDTHH:MM:SSZ`).
