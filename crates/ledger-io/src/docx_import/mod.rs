@@ -1,9 +1,11 @@
 //! Word import (P12-S1): a `.docx` file becomes a new Ledger document. What
 //! Ledger cannot hold becomes the nearest allowed form (D6) and is listed in
 //! the import report. `body.rs` reads paragraphs, `table.rs` tables,
-//! `page.rs` sections, headers and footers, `styles.rs` styles and lists.
+//! `page.rs` sections, headers and footers, `styles.rs` styles and lists,
+//! `chart.rs` embedded charts.
 
 mod body;
+mod chart;
 mod page;
 mod styles;
 mod table;
@@ -75,6 +77,17 @@ impl<R: Read + Seek> Package<R> {
                 Some((xml::attr(r, "Id")?.to_string(), Rel { target, external }))
             })
             .collect()
+    }
+
+    /// The text of the part a relationship of the main document points to.
+    fn part(&mut self, rel: &Rel) -> Option<String> {
+        if rel.external {
+            return None;
+        }
+        match rel.target.strip_prefix('/') {
+            Some(p) => self.text(p),
+            None => self.text(&format!("word/{}", rel.target)),
+        }
     }
 
     /// The picture a relationship points to, stored into `doc`.

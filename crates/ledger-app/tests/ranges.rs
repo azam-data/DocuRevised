@@ -54,12 +54,12 @@ fn paste_uses_the_own_format_when_the_system_clipboard_is_unchanged() {
     board.remember(&copied, frag);
     let end = end_of(&s.doc, s.doc.blocks.len() - 1);
     let tables = s.doc.tables.len();
-    clipboard::paste(&mut s, &board, end, &copied.plain).unwrap();
+    clipboard::paste(&mut s, &board, end, &copied.plain, None).unwrap();
     assert_eq!(s.doc.tables.len(), tables + 1, "the table came back as a table");
     // Text from somewhere else is plain text, one paragraph per line.
     let end = end_of(&s.doc, 2); // the paragraph after the first table
     let blocks = s.doc.blocks.len();
-    clipboard::paste(&mut s, &board, end, "first\r\nsecond\nthird").unwrap();
+    clipboard::paste(&mut s, &board, end, "first\r\nsecond\nthird", None).unwrap();
     assert_eq!(s.doc.blocks.len(), blocks + 2);
     assert_eq!(s.doc.tables.len(), tables + 1);
     assert!(s.undo());

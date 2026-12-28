@@ -183,3 +183,53 @@ fn a_file_that_is_not_word_is_refused_and_changes_nothing() {
     assert!(session.import_docx(&path).is_err());
     assert!(!session.is_dirty());
 }
+
+#[test]
+fn a_word_chart_becomes_a_data_table_and_a_chart() {
+    let pts = |v: &[&str]| v.iter().enumerate().map(|(i, v)| format!(r#"<c:pt idx="{i}"><c:v>{v}</c:v></c:pt>"#)).collect::<String>();
+    let ser = |name: &str, values: &[&str]| {
+        format!(
+            r#"<c:ser><c:tx><c:strRef><c:strCache>{}</c:strCache></c:strRef></c:tx>
+            <c:cat><c:strRef><c:strCache>{}</c:strCache></c:strRef></c:cat>
+            <c:val><c:numRef><c:numCache><c:formatCode>#,##0</c:formatCode>{}</c:numCache></c:numRef></c:val></c:ser>"#,
+            pts(&[name]),
+            pts(&["March", "April", "May"]),
+            pts(values)
+        )
+    };
+    let chart = format!(
+        r#"<c:chartSpace xmlns:c="c" xmlns:a="a"><c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>Deposit growth</a:t></a:r></a:p></c:rich></c:tx></c:title>
+        <c:plotArea><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>{}<c:axId val="1"/><c:axId val="2"/></c:barChart>
+        <c:lineChart>{}<c:axId val="3"/><c:axId val="4"/></c:lineChart></c:plotArea>
+        <c:legend><c:legendPos val="r"/></c:legend></c:chart></c:chartSpace>"#,
+        ser("Savings", &["10", "12", "15"]),
+        ser("Rate", &["4", "5", "6"]),
+    );
+    let body = format!(
+        r#"<w:document {W} xmlns:c="c"><w:body>{}
+        <w:p><w:r><w:drawing><wp:inline><wp:extent cx="3060000" cy="2000000"/><a:graphic><a:graphicData><c:chart r:id="c1"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>
+        </w:body></w:document>"#,
+        p("Normal", "Before the chart")
+    );
+    let rels = r#"<Relationships><Relationship Id="c1" Target="charts/chart1.xml"/></Relationships>"#.to_string();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chart.docx");
+    docx(&path, &[("word/document.xml", body), ("word/_rels/document.xml.rels", rels), ("word/charts/chart1.xml", chart)]);
+
+    let imported = ledger_io::docx_import::import(&path).unwrap();
+    assert!(imported.report.is_empty(), "{:?}", imported.report);
+    let doc = imported.doc;
+    assert!(matches!(doc.blocks[1].kind, BlockKind::Chart { .. }));
+    let spec = doc.charts.values().next().unwrap();
+    assert_eq!((spec.title.as_str(), spec.kind), ("Deposit growth", ledger_model::ChartKind::Combo));
+    assert!(spec.secondary_axis);
+    assert_eq!(spec.legend, ledger_model::LegendPos::Right);
+    assert_eq!(spec.width_pct, 50);
+    let t = &doc.tables[&spec.range.table];
+    assert_eq!((t.kind, t.rows.len(), t.columns.len()), (TableKind::Computational, 4, 3));
+    assert_eq!(t.cell(t.rows[3], t.columns[1].id).unwrap().input, CellInput::Number(15.0));
+    assert_eq!(spec.line_series, [t.columns[2].id]);
+    let calc = ledger_calc::Calc::new(&doc);
+    let data = ledger_chart::chart_data(&doc, &calc, spec).unwrap();
+    assert_eq!(data.categories, ["March", "April", "May"]);
+}

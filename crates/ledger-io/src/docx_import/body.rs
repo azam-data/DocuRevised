@@ -5,10 +5,11 @@ use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek};
 
 use ledger_model::{
-    Alignment, Block, BlockId, BlockKind, CaptionKind, CharStyleName, ContentsKind, Document, ImageSpec, Link, ListItem,
+    Alignment, Block, BlockId, BlockKind, CaptionKind, ChartId, CharStyleName, ContentsKind, Document, ImageSpec, Link, ListItem,
     ListKind, ListStart, NORMAL, ParaFormat, Paragraph, Rgb, Run, Script, TextStyle,
 };
 
+use super::chart::read_chart;
 use super::page::{Section, Sections};
 use super::styles::{Numbering, ParaProps, Resolved, RunProps, Styles, Theme, alignment, ledger_name, style_sheet};
 use super::table::read_table;
@@ -30,6 +31,7 @@ struct Draft {
     runs: Vec<Run>,
     /// Pictures, in order, after the text.
     pictures: Vec<ImageSpec>,
+    charts: Vec<ChartId>,
     /// Text box paragraphs, placed after this one.
     boxes: Vec<String>,
     caption: Option<CaptionKind>,
@@ -179,7 +181,7 @@ impl<R: Read + Seek> Reader<'_, R> {
     }
 
     fn emit(&mut self, draft: Draft, style: &Resolved, style_id: Option<String>, direct: &ParaProps, merged: &ParaProps, ppr: Option<N>) {
-        let Draft { mut runs, pictures, boxes, caption, bookmarks } = draft;
+        let Draft { mut runs, pictures, charts, boxes, caption, bookmarks } = draft;
         let mut name = ledger_name(&style.name);
         let lower = style.name.to_lowercase();
         let level = lower
@@ -201,7 +203,7 @@ impl<R: Read + Seek> Reader<'_, R> {
 
         let empty = runs.iter().all(|r| matches!(r, Run::Text { text, .. } if text.trim().is_empty()));
         // A paragraph that only holds pictures or text boxes adds no empty line.
-        let only_objects = empty && (!pictures.is_empty() || !boxes.is_empty());
+        let only_objects = empty && (!pictures.is_empty() || !charts.is_empty() || !boxes.is_empty());
         let mut first_block = None;
         if !only_objects {
             let list = merged.num.filter(|_| level.is_none()).and_then(|(num, ilvl)| self.list_item(num, ilvl));
@@ -240,6 +242,10 @@ impl<R: Read + Seek> Reader<'_, R> {
         }
         for image in pictures {
             let id = self.push(BlockKind::Image { image });
+            first_block.get_or_insert(id);
+        }
+        for chart in charts {
+            let id = self.push(BlockKind::Chart { chart });
             first_block.get_or_insert(id);
         }
         if let Some(id) = first_block {
@@ -408,8 +414,8 @@ impl<R: Read + Seek> Reader<'_, R> {
                 }
             }
         }
-        if all(o, "chart").next().is_some() {
-            self.report.add("A chart was left out");
+        if let Some(c) = all(o, "chart").next() {
+            self.chart(c, o, draft);
             return;
         }
         let embed = all(o, "blip")
@@ -442,6 +448,21 @@ impl<R: Read + Seek> Reader<'_, R> {
                 .unwrap_or(Alignment::Center);
         }
         draft.pictures.push(image);
+    }
+
+    fn chart(&mut self, c: N, drawing: N, draft: &mut Draft) {
+        let xml = attr(c, "id").and_then(|id| self.rels.get(id)).cloned().and_then(|rel| self.pkg.part(&rel));
+        let Some(id) = xml.and_then(|x| read_chart(&x, &mut self.doc, &mut self.report)) else {
+            self.report.add("A chart without saved numbers was left out");
+            return;
+        };
+        let text_mm = f64::from(self.doc.page.text_width_mm());
+        let width = all(drawing, "extent").find_map(|e| num(e, "cx"));
+        if let (Some(width), Some(spec)) = (width, self.doc.charts.get_mut(&id)) {
+            let pct = (width / EMU_PER_MM / text_mm * 100.0).round();
+            spec.width_pct = pct.clamp(f64::from(ledger_model::ChartSpec::MIN_WIDTH_PCT), 100.0) as u8;
+        }
+        draft.charts.push(id);
     }
 
     /// The formatting a run has on top of its paragraph style.

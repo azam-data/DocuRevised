@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P12-S4 Charts from Word and rich paste
+Result: a Word chart imports as a computational data table (not on the page) plus a bound chart; on the page, HTML from Word, Excel or a browser pastes with styles, headings, lists, links and tables.
+
+| Acceptance | |
+| --- | --- |
+| Word chart: saved numbers, kind, title, legend, width, second axis | pass (`word_import`) |
+| Paste HTML: styles, links, Word and HTML lists, Excel range as table, one undo | pass (`rich_paste`) |
+| Stale or unformatted HTML pastes as plain text | pass |
+
+Findings: not tried with a real Word file or Windows clipboard. Pasted styles come from tags and inline CSS only (Excel cell classes are not read). Classic layout and table-cell paste stay plain text. Pictures in pasted HTML are left out.
+
 ## 2026-12-28 · P12-S7 Linked data tables
 
 Result: done. Data view: "New table from file", "Link to file" and "Refresh all" with the link status on the tab. A link can add and remove rows to match the file and refresh when the document opens. Cells names or Excel tables can be given instead of a cell range. Calculated columns and totals follow new rows.

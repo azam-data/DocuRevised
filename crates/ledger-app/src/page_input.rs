@@ -151,7 +151,7 @@ pub fn apply(
             }
             Input::Paste(text) => {
                 let at = if sel.is_collapsed() { Some(sel.focus) } else { session.delete_range(sel) };
-                match at.and_then(|at| clipboard::paste(session, board, at, &text)) {
+                match at.and_then(|at| clipboard::paste(session, board, at, &text, clipboard::system_html().as_deref())) {
                     Some(c) => DocRange::caret(c),
                     None => sel,
                 }
