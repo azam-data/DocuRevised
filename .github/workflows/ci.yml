@@ -39,6 +39,15 @@ jobs:
         env:
           LEDGER_XELATEX: "1"
 
+  # Speed budgets on big documents (P15-S1): fails at twice a budget (docs/PERF.md).
+  speed:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo bench -q --locked -p ledger-app --bench budgets
+
   # The portable Windows build: compile it the same way (static C runtime, release,
   # GUI subsystem) and check it opens a window, paints and closes on its own.
   windows-smoke:

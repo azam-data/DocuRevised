@@ -2,6 +2,15 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P15-S1 Speed budgets in CI
+
+Result: CI job `speed` runs `crates/ledger-app/benches/budgets.rs` and fails at twice a budget (`docs/PERF.md`).
+
+| Item | Result |
+| --- | --- |
+| Keystroke under 50 ms, cell edit under 100 ms, autosave does not block, open and calculate under 2 s | pass |
+| First page of a 200-page document under 2 s | fail: 11 s, the whole document is laid out first (P15-S2) |
+
 ## 2026-12-28 · P13-S3 LaTeX compile check in CI
 
 Result: a `latex` CI job compiles the sample, a stress document and a table document with XeLaTeX. Phase 13 complete.
