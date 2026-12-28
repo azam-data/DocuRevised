@@ -2852,6 +2852,7 @@ dependencies = [
  "ledger-model",
  "ledger-numfmt",
  "proptest",
+ "pulldown-cmark",
  "resvg",
  "rfd",
  "rust_xlsxwriter",

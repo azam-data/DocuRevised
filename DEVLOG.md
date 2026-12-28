@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P10-S3 Markdown inside the PDF (D9)
+
+Result: "Markdown text layer" in Export PDF with options (off by default): `report.md` is attached, and invisible marks (headings, bold and italic, bullets, table pipes) make `pdftotext -layout` read as Markdown.
+
+| Item | Result |
+| --- | --- |
+| Extracted sample parses with `pulldown-cmark`: headings, bold, list item, all three tables | pass |
+| Tags unchanged by the option (except the bullet, drawn as a shape); PDF/A-3b and PDF/UA-1 pass veraPDF | pass |
+| Copy from Edge and Acrobat | not run; owner |
+
+Findings: indentation from `-layout` has to be trimmed before the text is read as Markdown; a table with two header rows reads with its first header row as plain text. Mark size matters to poppler (8pt).
+
 ## 2026-12-28 · Markdown export (P13-S4, pulled into Phase 10)
 
 Result: File > Export Markdown writes `name.md`, with charts as PNG and pictures in `name_files/`. New `ledger-layout/src/markdown.rs`.

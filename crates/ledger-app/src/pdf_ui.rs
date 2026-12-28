@@ -20,6 +20,7 @@ impl LedgerApp {
         crate::modal::show(ctx, "pdf_options", "PDF options", |ui| {
             ui.checkbox(&mut d.archive, "Archive copy (PDF/A)");
             ui.checkbox(&mut d.accessible, "Accessible (PDF/UA-1)");
+            ui.checkbox(&mut d.markdown, "Markdown text layer (copied text reads as Markdown)");
             let label = ui.label("Pages (empty for all), for example 1-3, 5");
             ui.add(egui::TextEdit::singleline(&mut d.pages).desired_width(220.0)).labelled_by(label.id);
             if let Some(p) = &problem {

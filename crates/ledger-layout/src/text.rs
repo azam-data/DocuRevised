@@ -2,6 +2,8 @@
 //! string literal (`#"..."`), so characters like `*`, `#`, `$` or `<` are never
 //! read as markup.
 
+use std::fmt::Write as _;
+
 use ledger_calc::{Calc, show};
 use ledger_model::{Document, Run, TextStyle};
 
@@ -43,14 +45,39 @@ pub(crate) fn mapped_runs(
     refs: &dyn Fn(ledger_model::BlockId) -> String,
     block: u64,
     runs: &[Run],
+    marks: bool,
     map: &mut Vec<Piece>,
 ) -> String {
     let mut out = String::new();
     let mut chars = 0;
     let mut notes = 0;
-    for run in runs {
+    // Markdown's marks around bold and italic words (P10-S3), once for runs that follow each other.
+    let emphasis = |i: usize| match runs.get(i) {
+        Some(Run::Text { style, text }) if marks && !text.trim().is_empty() => {
+            let bold = style.bold || style.char_style == Some(ledger_model::CharStyleName::Strong);
+            let italic = style.italic || style.char_style == Some(ledger_model::CharStyleName::Emphasis);
+            format!("{}{}", if bold { "**" } else { "" }, if italic { "*" } else { "" })
+        }
+        _ => String::new(),
+    };
+    for (index, run) in runs.iter().enumerate() {
         match run {
             Run::Text { text, style } => {
+                let mark = emphasis(index);
+                // The marks must touch the words: spaces at the run's ends stay outside them.
+                let opens = !mark.is_empty() && (index == 0 || emphasis(index - 1) != mark);
+                let closes = !mark.is_empty() && emphasis(index + 1) != mark;
+                let lead = if opens { text.len() - text.trim_start_matches(' ').len() } else { 0 };
+                let trail = if closes { text.len() - text.trim_end_matches(' ').len() } else { 0 };
+                let (before, text) = text.split_at(lead);
+                let (text, after) = text.split_at(text.len() - trail);
+                if !before.is_empty() {
+                    out.push_str(&styled(before, style, ledger_model::links::target(doc, style.link)).0);
+                    chars += before.chars().count();
+                }
+                if opens {
+                    let _ = write!(out, "#ledger-md-o(\"{mark}\")");
+                }
                 // `\n` (older files) and U+2028 (Shift+Enter, P9-S1) are soft line breaks.
                 for (i, line) in text.split(['\n', '\u{2028}']).enumerate() {
                     if i > 0 {
@@ -63,6 +90,13 @@ pub(crate) fn mapped_runs(
                         out.push_str(&piece);
                         chars += line.chars().count();
                     }
+                }
+                if closes {
+                    let _ = write!(out, "#ledger-md-c(\"{}\")", mark.chars().rev().collect::<String>());
+                }
+                if !after.is_empty() {
+                    out.push_str(&styled(after, style, ledger_model::links::target(doc, style.link)).0);
+                    chars += after.chars().count();
                 }
             }
             Run::Field { table, row, col } => {

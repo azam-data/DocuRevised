@@ -16,6 +16,9 @@ pub struct PdfSettings {
     pub accessible: bool,
     /// Pages to export, such as "1-3, 5" or "4-"; empty means all.
     pub pages: String,
+    /// The Markdown text layer (P10-S3, D9): `report.md` attached and
+    /// invisible marks on the pages. Off by default.
+    pub markdown: bool,
     /// The source attaches files; set by the exporter.
     pub attachments: bool,
 }

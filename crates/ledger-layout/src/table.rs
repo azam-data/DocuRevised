@@ -14,10 +14,13 @@ pub const TABLE_PT: f32 = 10.0;
 
 /// `#ledger-table(...)` for a table with at least one row and column, recording
 /// where each cell's text literal starts (P8-S2).
-pub(crate) fn mapped_table(calc: &Calc, t: &Table, block: u64, map: &mut Vec<Piece>) -> String {
+pub(crate) fn mapped_table(calc: &Calc, t: &Table, block: u64, marks: bool, map: &mut Vec<Piece>) -> String {
     let spans = t.merged_spans();
     let widths: Vec<String> = t.columns.iter().map(|c| c.weight.map_or("auto".into(), |w| w.to_string())).collect();
     let mut s = String::from("#ledger-table(\n");
+    if marks {
+        s.push_str("  md: true,\n");
+    }
     s.push_str(&format!("  widths: ({},),\n", widths.join(", ")));
     s.push_str(&format!("  header: {},\n", t.header_rows.min(t.rows.len() as u32)));
     s.push_str(&format!("  size: {}pt,\n", num(t.style.font_pt.unwrap_or(TABLE_PT))));
