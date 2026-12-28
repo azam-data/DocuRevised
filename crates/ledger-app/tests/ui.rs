@@ -28,6 +28,9 @@ impl FilePicker for FakePicker {
     fn pick_save(&mut self, _suggested: &str) -> Option<PathBuf> {
         self.0.borrow_mut().pop_front()
     }
+    fn pick_latex_save(&mut self, _suggested: &str) -> Option<PathBuf> {
+        self.0.borrow_mut().pop_front()
+    }
 }
 
 fn harness(session: Session) -> (Harness<'static, LedgerApp>, FakePicker) {
@@ -63,6 +66,19 @@ fn menus_have_every_p1_s2_command() {
     for item in ["New", "Open…", "Save", "Save As…", "Export PDF…", "Quit"] {
         assert!(has_item(&h, item), "File menu has {item}");
     }
+}
+
+#[test]
+fn export_latex_writes_the_folder() {
+    let (mut h, picker) = harness(Session::default());
+    let dir = std::env::temp_dir().join(format!("ledger-ui-latex-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    picker.answer(dir.clone());
+    menu(&mut h, "File", "Export LaTeX…");
+    let tex = std::fs::read_to_string(dir.join("report.tex")).unwrap();
+    assert!(tex.contains("\\begin{document}"));
+    assert!(dir.join("fonts/LibertinusSerif-Regular.otf").exists());
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

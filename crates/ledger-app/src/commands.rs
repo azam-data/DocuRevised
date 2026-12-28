@@ -204,6 +204,7 @@ pub fn all() -> Vec<Cmd> {
         cmd(ExportDocx, "Export Word…", "DOC", File, "Export"),
         cmd(ExportText, "Export text…", "TXT", File, "Export"),
         cmd(ExportMarkdown, "Export Markdown…", "MD", File, "Export"),
+        cmd(More(M::ExportLatex), "Export LaTeX…", "TeX", File, "Export"),
         cmd(ImportXlsx, "Import Excel sheets…", "Im", File, "Import"),
         cmd(More(M::ImportDocx), "Import Word document…", "Wd", File, "Import"),
         cmd(More(M::ImportHtml), "Import HTML template…", "Htm", File, "Import"),

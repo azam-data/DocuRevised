@@ -1,0 +1,10 @@
+[package]
+name = "ledger-latex"
+version = "0.1.0"
+edition = "2024"
+
+# LaTeX export (P13, D6): a folder XeLaTeX compiles. No egui.
+[dependencies]
+ledger-calc = { path = "../ledger-calc" }
+ledger-layout = { path = "../ledger-layout" }
+ledger-model = { path = "../ledger-model" }

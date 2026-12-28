@@ -40,6 +40,7 @@ pub use text::str_lit;
 pub use pdf::{PdfSettings, parse_pages};
 pub use markdown::{Asset, AssetSource, Markdown, markdown};
 pub use styles::styles_source;
+pub use fonts::font_files;
 
 /// The helpers every generated document starts with.
 pub const PRELUDE: &str = include_str!("prelude.typ");
