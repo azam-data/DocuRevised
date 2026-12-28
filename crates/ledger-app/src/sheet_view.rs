@@ -4,6 +4,7 @@
 //! every change to the table is the same command as on the page.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use eframe::egui::{self, Align2, Color32, FontId, Key, Modifiers, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 use ledger_calc::show;
@@ -41,6 +42,8 @@ pub(crate) struct SheetView {
     seen: Option<(usize, usize)>,
     /// The data view's tabs (P11-S10); `None` in a plain sheet view.
     tabs: Option<Tabs>,
+    /// The table as drawn, and the session revision it was copied at.
+    copy: Option<((u64, TableId), Arc<Table>)>,
 }
 
 fn letters(c: usize) -> String {
@@ -80,6 +83,7 @@ impl SheetView {
             typed: Default::default(),
             seen: None,
             tabs: None,
+            copy: None,
         }
     }
 
@@ -217,8 +221,18 @@ impl SheetView {
                 }
             }
         }
-        let Some(t) = session.doc.tables.get(&self.table).cloned() else { return false };
-        let t = &t;
+        // Copied only when the document changes: a big table takes longer to copy than to draw.
+        let at = (session.revision(), self.table);
+        let t = match &self.copy {
+            Some((seen, t)) if *seen == at => t.clone(),
+            _ => {
+                let Some(t) = session.doc.tables.get(&self.table) else { return false };
+                let t = Arc::new(t.clone());
+                self.copy = Some((at, t.clone()));
+                t
+            }
+        };
+        let t: &Table = &t;
         let mut open = true;
         let filter = session.doc.filters.get(&self.table).cloned();
         ui.horizontal(|ui| {

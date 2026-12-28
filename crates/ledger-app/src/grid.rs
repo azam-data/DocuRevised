@@ -368,7 +368,8 @@ pub(crate) fn table_block(
     let shift = ui.input(|i| i.modifiers.shift);
     let typing_any = sel.as_ref().or(ed.grid.as_ref()).is_some_and(|g| g.editing.is_some());
     let mut dragging = false;
-    for (r, &row) in t.rows.iter().enumerate() {
+    let in_view = lay.rows_in(ui.clip_rect());
+    for (r, &row) in t.rows.iter().enumerate().take(in_view.end).skip(in_view.start) {
         for (c, col) in t.columns.iter().enumerate() {
             if lay.anchor(r, c) != (r, c) {
                 continue;

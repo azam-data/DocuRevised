@@ -116,6 +116,10 @@ impl Engine {
             if self.seen.get(&t.id) == Some(t) && !quotes_formulas(t) {
                 continue;
             }
+            if let Some(edited) = self.seen.get(&t.id).and_then(|old| plain_edits(old, t)) {
+                changed |= self.send_plain(t, &edited);
+                continue;
+            }
             let mut want = HashMap::new();
             wanted_table(doc, t, &layouts, today, &mut want);
             for (at, s) in &want {
@@ -142,6 +146,32 @@ impl Engine {
             if self.evaluate() {
                 let sent = std::mem::take(&mut self.sent);
                 self.reload(layouts, sent, doc);
+            }
+        }
+        changed
+    }
+
+    /// Send cells whose old and new content is no formula (P15-S3): in a big
+    /// table, without working out what every other cell holds.
+    fn send_plain(&mut self, t: &Table, edited: &[(RowId, ColId)]) -> bool {
+        let mut changed = false;
+        for &(row, col) in edited {
+            let at = CellAt { table: t.id, row, col };
+            let cell = t.cells.get(&(row, col));
+            let want = cell.and_then(|c| plain(&c.input));
+            if self.sent.get(&at) != want.as_ref() {
+                self.send(at, want.as_ref());
+                changed = true;
+            }
+            match want {
+                Some(s) => self.sent.insert(at, s),
+                None => self.sent.remove(&at),
+            };
+            if let Some(seen) = self.seen.get_mut(&t.id) {
+                match cell {
+                    Some(c) => seen.cells.insert((row, col), c.clone()),
+                    None => seen.cells.remove(&(row, col)),
+                };
             }
         }
         changed
@@ -545,15 +575,59 @@ fn names_any(doc: &Document, t: &Table, tables: &[String]) -> bool {
     })
 }
 
+/// What a cell that is no formula sends; nothing when blank.
+fn plain(input: &CellInput) -> Option<Sent> {
+    match input {
+        CellInput::Blank | CellInput::Formula(_) => None,
+        CellInput::Number(n) => Some(Sent::Number(*n)),
+        CellInput::Text(s) => Some(Sent::Text(s.clone())),
+        CellInput::Bool(b) => Some(Sent::Bool(*b)),
+        CellInput::Date(d) => Some(Sent::Number(serial(*d))),
+    }
+}
+
+/// The cells that differ between `old` and `new`, when nothing else differs and
+/// none of them held or holds a formula: then no other cell sends anything new.
+fn plain_edits(old: &Table, new: &Table) -> Option<Vec<(RowId, ColId)>> {
+    let Table { id, name, kind, rows, columns, header_rows, style, merges, cells } = new;
+    let same = old.id == *id && old.name == *name && old.kind == *kind && old.rows == *rows && old.columns == *columns;
+    if !same || old.header_rows != *header_rows || old.style != *style || old.merges != *merges || quotes_formulas(new) {
+        return None;
+    }
+    let formula = |c: Option<&ledger_model::Cell>| c.is_some_and(|c| matches!(c.input, CellInput::Formula(_)));
+    let mut out = vec![];
+    let (mut a, mut b) = (old.cells.iter().peekable(), cells.iter().peekable());
+    loop {
+        let (key, was, is) = match (a.peek(), b.peek()) {
+            (None, None) => return Some(out),
+            (Some(&(k, v)), Some(&(l, w))) if k == l => {
+                a.next();
+                b.next();
+                if v == w {
+                    continue;
+                }
+                (*k, Some(v), Some(w))
+            }
+            (Some(&(k, v)), l) if l.is_none_or(|l| k < l.0) => {
+                a.next();
+                (*k, Some(v), None)
+            }
+            _ => {
+                let (k, w) = b.next()?;
+                (*k, None, Some(w))
+            }
+        };
+        if formula(was) || formula(is) {
+            return None;
+        }
+        out.push(key);
+    }
+}
+
 /// What the non-blank cells of one computational table should hold.
 fn wanted_table(doc: &Document, t: &Table, layouts: &Sheets, today: Option<f64>, out: &mut HashMap<CellAt, Sent>) {
     for (&(row, col), cell) in &t.cells {
         let sent = match &cell.input {
-            CellInput::Blank => continue,
-            CellInput::Number(n) => Sent::Number(*n),
-            CellInput::Text(s) => Sent::Text(s.clone()),
-            CellInput::Bool(b) => Sent::Bool(*b),
-            CellInput::Date(d) => Sent::Number(serial(*d)),
             CellInput::Formula(f) => {
                 let format = cell.format.as_deref().or_else(|| {
                     t.columns.iter().find(|c| c.id == col).and_then(|c| c.format.as_deref())
@@ -564,6 +638,10 @@ fn wanted_table(doc: &Document, t: &Table, layouts: &Sheets, today: Option<f64>,
                     None => engine_text(doc, t.id, f, layouts, places),
                 }
             }
+            other => match plain(other) {
+                Some(s) => s,
+                None => continue,
+            },
         };
         out.insert(CellAt { table: t.id, row, col }, sent);
     }

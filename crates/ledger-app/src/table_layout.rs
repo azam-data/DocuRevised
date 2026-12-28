@@ -3,7 +3,9 @@
 //! header cells, the unit caption, borders, shading and alignment. `grid` uses
 //! this for both drawing and hit testing.
 
-use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2};
+use std::sync::Arc;
+
+use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2};
 use ledger_calc::show;
 use ledger_model::{Borders, CellInput, ColId, HAlign, LineStyle, RowId, Shading, Table};
 
@@ -75,6 +77,13 @@ impl Layout {
         self.origin = origin;
     }
 
+    /// The rows inside `clip`: a long table draws and takes clicks on those only (P15-S3).
+    pub fn rows_in(&self, clip: Rect) -> std::ops::Range<usize> {
+        let top = self.grid().top();
+        let at = |y: f32| (((y - top) / self.row_h.max(1.0)).max(0.0) as usize).min(self.rows);
+        at(clip.top()).saturating_sub(1)..(at(clip.bottom()) + 2).min(self.rows)
+    }
+
     /// Current column widths in pixels.
     pub fn widths(&self) -> Vec<f32> {
         self.x.windows(2).map(|w| w[1] - w[0]).collect()
@@ -127,7 +136,8 @@ impl Layout {
             return;
         }
         let header = t.header_rows as usize;
-        for r in 0..t.rows.len() {
+        let seen = self.rows_in(painter.clip_rect());
+        for r in seen.clone() {
             let fill = match t.style.shading {
                 Shading::Header | Shading::Banded if r < header => Some(HEADER_BG),
                 Shading::Banded if (r - header) % 2 == 1 => Some(BAND_BG),
@@ -140,7 +150,7 @@ impl Layout {
         self.paint_lines(painter, t);
         self.paint_totals(painter, t);
         self.paint_cell_looks(painter, t, session.calc());
-        for (r, &row) in t.rows.iter().enumerate() {
+        for (r, &row) in t.rows.iter().enumerate().take(seen.end).skip(seen.start) {
             for (c, col) in t.columns.iter().enumerate() {
                 if self.anchor(r, c) != (r, c) || editing == Some((row, col.id)) {
                     continue;
@@ -181,7 +191,8 @@ impl Layout {
 
     /// Each cell's own fill and edge lines (P9-S12), over the table's.
     fn paint_cell_looks(&self, painter: &Painter, t: &Table, calc: &ledger_calc::Calc) {
-        for (r, &row) in t.rows.iter().enumerate() {
+        let seen = self.rows_in(painter.clip_rect());
+        for (r, &row) in t.rows.iter().enumerate().take(seen.end).skip(seen.start) {
             for (c, col) in t.columns.iter().enumerate() {
                 if self.anchor(r, c) != (r, c) {
                     continue;
@@ -250,7 +261,7 @@ impl Layout {
         // Vertical lines, broken where a merged cell spans them.
         let vline = |c: usize, s: Stroke| {
             let x = self.origin.x + self.x[c];
-            for r in 0..nrows {
+            for r in self.rows_in(painter.clip_rect()) {
                 if self.merge_at(r, c).is_none_or(|(a, _)| a == c) {
                     painter.vline(x, y(r)..=y(r + 1), s);
                 }
@@ -260,7 +271,7 @@ impl Layout {
         for c in 1..ncols {
             vline(c, if t.style.borders == Borders::Grid { line } else { guide });
         }
-        for r in 1..nrows {
+        for r in self.rows_in(painter.clip_rect()).filter(|r| *r > 0) {
             let s = match t.style.borders {
                 _ if r == header && t.style.borders != Borders::None => heavy,
                 Borders::Grid | Borders::Rows => line,
@@ -280,9 +291,27 @@ impl Layout {
     }
 }
 
+const SAMPLE: usize = 300;
+const SAMPLE_END: usize = 20;
+
 /// Width each column needs for its widest cell on one line, padding included.
 /// Merged cells are left out: they span several columns.
-fn natural_widths(ui: &Ui, t: &Table, session: &Session, spans: &[(usize, usize, usize)], size: f32) -> Vec<f32> {
+/// Kept until the document or the view of formulas changes: measuring the text
+/// of a long table on every frame made it crawl (P15-S3).
+fn natural_widths(ui: &Ui, t: &Table, session: &Session, spans: &[(usize, usize, usize)], size: f32) -> Arc<Vec<f32>> {
+    let id = egui::Id::unique(("natural-widths", t.id, size.to_bits()));
+    let now = (session.revision(), session.show_formulas, ui.ctx().pixels_per_point().to_bits());
+    if let Some((then, widths)) = ui.data(|d| d.get_temp::<((u64, bool, u32), Arc<Vec<f32>>)>(id))
+        && then == now
+    {
+        return widths;
+    }
+    let widths = Arc::new(measure_widths(ui, t, session, spans, size));
+    ui.data_mut(|d| d.insert_temp(id, (now, widths.clone())));
+    widths
+}
+
+fn measure_widths(ui: &Ui, t: &Table, session: &Session, spans: &[(usize, usize, usize)], size: f32) -> Vec<f32> {
     let font = FontId::proportional(size);
     let pad = size * 0.4;
     let painter = ui.painter();
@@ -294,6 +323,8 @@ fn natural_widths(ui: &Ui, t: &Table, session: &Session, spans: &[(usize, usize,
                 .rows
                 .iter()
                 .enumerate()
+                // A long table: its first rows and its last ones, where the totals are.
+                .filter(|(r, _)| *r < SAMPLE || *r + SAMPLE_END >= t.rows.len())
                 .filter(|(r, _)| !spans.iter().any(|&(mr, a, b)| mr == *r && (a..=b).contains(&c)))
                 .map(|(_, &row)| {
                     let text = session.cell_text(t, row, col.id, show::input_of(t, row, col.id));

@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P15-S3 Large tables
+
+Result: a 5,000 x 100 table edits in 135 ms (was 640) and scrolls at 2 ms a frame in data view (was 42) and 29 ms in the block column (was 3 s). Phase 15 complete.
+
+| Item | Result |
+| --- | --- |
+| Grid draws only rows in view; a long table's column widths come from its first 300 and last 20 rows | pass |
+| Cells that are no formula go to the engine without rebuilding the table (`incremental.rs`, debug checks) | pass |
+| Undo and image memory bounded | pass (already were) |
+| Startup time of the portable exe | printed by the Windows CI job |
+
+Findings: the data view copied the whole table every frame. A 5,000-row table printed on pages is still slow to lay out; not addressed.
+
 ## 2026-12-28 · P15-S2 Incremental pipeline
 
 Result: a 200-page document shows its first page in 1.5 s (was 11.7 s); a row or column change no longer reloads the workbook (56 ms at 200 pages). Another document opened in the same window no longer shows the old pages while it is laid out.
