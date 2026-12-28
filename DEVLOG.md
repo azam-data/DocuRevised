@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P16-S1 Accessibility
+
+Result: View > Appearance sets the interface size (90% to 175%) and a high-contrast theme, kept in the profile folder. `tests/access.rs` checks that every control on every ribbon tab, the classic menus, the main dialogs and side panes has a name.
+
+| Item | Result |
+| --- | --- |
+| No unnamed controls | pass |
+| Size and contrast change and are kept | pass |
+| NVDA, VoiceOver | **not run**: on the owner's checklist |
+
+Findings: dialogs already close on Escape and the ribbon is reachable with Alt. Resizing a column by dragging has no keyboard equivalent on the page; Table properties sets widths.
+
 ## 2026-12-28 · P14-S3 Word export completeness
 
 Result: the .docx now has the header's logo and the page watermark. Styles, numbering, images, captions, cross-references, footnotes, contents field, sections, headers and footers and no-wrap column widths were already done in Phase 9. Phases 18 and 14 complete.

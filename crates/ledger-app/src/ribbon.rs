@@ -260,7 +260,9 @@ impl LedgerApp {
                 };
                 row(ui, &mut |ui: &mut Ui| {
                     for c in &items {
-                        let on = c.action == Action::ShowFormulas && self.session.show_formulas;
+                        let on = c.action == Action::ShowFormulas && self.session.show_formulas
+                            || c.action == Action::More(crate::more_actions::More::Look(crate::appearance::LookCmd::HighContrast))
+                                && self.look.high_contrast;
                         button(ui, c, look, on, &Self::shortcut_text(&ctx, c.action), actions);
                     }
                     if tab == Tab::View && g == "Zoom" {
