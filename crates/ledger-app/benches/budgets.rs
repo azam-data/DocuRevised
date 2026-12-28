@@ -5,11 +5,17 @@
 
 use std::time::Instant;
 
-use ledger_app::Session;
+use eframe::egui;
+use egui_kittest::Harness;
+use ledger_app::more_actions::More;
+use ledger_app::{Action, FilePicker, LedgerApp, Session};
 use ledger_app::page_edit::{self, Key, PageCaret};
 use ledger_app::recovery::Writer;
 use ledger_layout::{Compiler, SourceCache, bench};
-use ledger_model::BlockKind;
+use ledger_model::{
+    BlockKind, Cell, CellInput, Column, Command, Document, Table, TableId, TableKind,
+    formula::{self, Ref},
+};
 
 const PX_PER_PT: f32 = 2.0;
 const RUNS: usize = 5;
@@ -132,10 +138,94 @@ fn big_document(r: &mut Report) {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+struct NoPicker;
+impl FilePicker for NoPicker {
+    fn pick_open(&mut self) -> Option<std::path::PathBuf> {
+        None
+    }
+    fn pick_save(&mut self, _: &str) -> Option<std::path::PathBuf> {
+        None
+    }
+}
+
+/// A 5,000 x 100 table: numbers, and a total of each row in the last column.
+fn large_table() -> (Document, TableId) {
+    let mut doc = Document::new("Large table");
+    let id = doc.ids.table();
+    let mut table = Table {
+        id,
+        name: "Big".into(),
+        kind: TableKind::Computational,
+        rows: (0..5000).map(|_| doc.ids.row()).collect(),
+        columns: (0..100).map(|_| Column::new(doc.ids.col())).collect(),
+        header_rows: 1,
+        style: Default::default(),
+        merges: vec![],
+        cells: Default::default(),
+    };
+    for (r, &row) in table.rows.clone().iter().enumerate() {
+        for (c, col) in table.columns.clone().iter().enumerate() {
+            let input = if c == 99 && r > 0 {
+                let sum = Ref { table: None, start: (row, table.columns[0].id), end: Some((row, table.columns[98].id)), abs: 0 };
+                CellInput::Formula(format!("=SUM({})", formula::stored_ref(&sum)))
+            } else {
+                CellInput::Number((r * c) as f64)
+            };
+            table.cells.insert((row, col.id), Cell::new(input));
+        }
+    }
+    let block = doc.ids.block();
+    Command::AddTable { index: 0, block, table }.apply(&mut doc).expect("adds");
+    (doc, id)
+}
+
+/// Median of the time one frame of the window takes while the wheel turns.
+fn frames(session: Session, data_view: bool) -> f64 {
+    let app = LedgerApp::new(session, Box::new(NoPicker));
+    let mut h = Harness::builder().with_size([1400.0, 900.0]).build_ui_state(|ui, app: &mut LedgerApp| app.show(ui), app);
+    if data_view {
+        let ctx = h.ctx.clone();
+        h.state_mut().run(&ctx, Action::More(More::DataView));
+    }
+    h.step();
+    h.step();
+    let mut times = vec![];
+    for _ in 0..RUNS {
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -300.0),
+            modifiers: Default::default(),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+        });
+        let t = Instant::now();
+        h.step();
+        times.push(ms(t));
+    }
+    median(times)
+}
+
+fn large(r: &mut Report) {
+    let (doc, table) = large_table();
+    let mut s = Session::with_document(doc);
+    let (row, col) = (s.doc.tables[&table].rows[2500], s.doc.tables[&table].columns[5].id);
+    let mut times = vec![];
+    for i in 0..RUNS {
+        let t = Instant::now();
+        assert!(s.set_cell_text(table, row, col, &i.to_string()), "cell changes");
+        times.push(ms(t));
+    }
+    r.check("cell edit, 5,000 x 100 table (median)", median(times), 250.0);
+    let doc = s.doc.clone();
+    r.check("frame while scrolling it, data view (median)", frames(s, true), 30.0);
+    r.check("frame while scrolling it, block column (median)", frames(Session::with_document(doc), false), 60.0);
+}
+
 fn run() {
     let mut r = Report { failed: vec![] };
     keystroke(&mut r);
     big_document(&mut r);
+    large(&mut r);
     assert!(r.failed.is_empty(), "over {TOLERANCE}x budget: {:?}", r.failed);
 }
 

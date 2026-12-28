@@ -54,6 +54,16 @@ Same example. Every table row now carries two invisible marks (10,000 at 200 pag
 | Row inserted, every dependent updated, 200 pages (median of 5) | 100 ms | not measured (a whole reload) | 56 ms |
 | Autosave, time taken from typing (median of 5) | 50 ms | 6 ms | 9 ms |
 
+A 5,000 x 100 table (P15-S3):
+
+| What | Budget | Before | P15-S3 |
+| --- | --- | --- | --- |
+| Cell edit | 250 ms | 640 ms | 135 ms |
+| Frame while scrolling, data view | 30 ms | 42 ms | 2 ms |
+| Frame while scrolling, block column | 60 ms | 3,000 ms | 29 ms |
+
+Undo history is trimmed at 64 MB, page pictures at 12, chart pictures at 24. The Windows CI job prints the time the release build takes to start, paint two frames and close. A table that long printed on pages is still slow to lay out: keep it off the page (data view).
+
 Cloud machine, 4 shared cores: runs vary by about 30%. Page pixels held at once stay at 12 pages (about 100 MB, P8-S2); not timed here. Drawing all 40 charts as SVG takes 4 ms, so they have no cache of their own beyond the block sources.
 
 ## What is carried over, and what checks it (P15-S2)
