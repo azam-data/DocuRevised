@@ -34,12 +34,7 @@ impl Fetch for Web {
             .https_only(true)
             .timeout_global(Some(std::time::Duration::from_secs(600)))
             .timeout_connect(Some(std::time::Duration::from_secs(15)))
-            .tls_config(
-                TlsConfig::builder()
-                    .root_certs(RootCerts::PlatformVerifier)
-                    .unversioned_rustls_crypto_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
-                    .build(),
-            )
+            .tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build())
             .build()
             .into();
         let mut response = agent.get(url).header("User-Agent", "Ledger").call().map_err(|e| e.to_string())?;

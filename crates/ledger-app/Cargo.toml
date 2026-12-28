@@ -13,9 +13,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["std", "clo
 eframe = { version = "0.37.0", features = ["glow"] }
 # Update check (P17-S2): HTTPS with the system's certificates, and checksums.
 sha2 = "0.11"
-ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
-# ring, not the default aws-lc: it builds on every platform without cmake or NASM.
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier"] }
 # Hunspell spell check in pure Rust (P16-S2); dictionaries in dict/.
 spellbook = "0.4.2"
 ttf-parser = "0.25.1"
