@@ -31,6 +31,13 @@ pub(crate) fn fence(model: &mut Model<'static>, sheet: u32, t: &Table) -> bool {
     changed
 }
 
+/// Open every cell again, before cells are sent to other places than before.
+pub(crate) fn unfence(model: &mut Model<'static>, sheet: u32) {
+    if let Ok(ws) = model.workbook.worksheet_mut(sheet) {
+        ws.merged_cells.clear();
+    }
+}
+
 fn has_total_row(t: &Table) -> bool {
     t.style.total_row && t.rows.len() > t.header_rows as usize
 }

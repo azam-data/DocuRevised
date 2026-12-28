@@ -110,6 +110,10 @@ impl Preview {
         }
         let Some((pos, align)) = self.reveal else { return };
         let Some((page, x, top, bottom)) = caret_box(full, self.window.as_ref(), pos).filter(|_| session.doc.block_index(pos.block).is_some()) else {
+            // Its page is not there yet (P15-S2): scroll when it is.
+            if self.head {
+                return;
+            }
             // A table or chart has no caret: its page rect is the target.
             self.reveal = None;
             return;

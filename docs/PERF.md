@@ -44,12 +44,21 @@ Same example. Every table row now carries two invisible marks (10,000 at 200 pag
 
 `cargo bench -p ledger-app --bench budgets` fails when a time is over twice its budget.
 
-| What | Budget | P15-S1 (cloud machine, 4 cores) |
-| --- | --- | --- |
-| Keystroke to changed page on screen, 100 pages with contents list (median of 5) | 50 ms | 24 ms |
-| Open a 200-page file and calculate | 2 s | 0.7 s |
-| First layout and first page, 200 pages | 12 s | 11.0 s (P15-S2 shows first pages first) |
-| Cell edit to every dependent updated, 200 pages (median of 5) | 100 ms | 43 ms |
-| Autosave, time taken from typing (median of 5) | 50 ms | 6 ms |
+| What | Budget | P15-S1 | P15-S2 |
+| --- | --- | --- | --- |
+| Keystroke to changed page on screen, 100 pages with contents list (median of 5) | 50 ms | 24 ms | 32 ms |
+| Open a 200-page file and calculate | 2 s | 0.7 s | 0.7 s |
+| Open to the first page on screen, 200 pages | 2 s | 11.7 s | 1.5 s |
+| Every page laid out, 200 pages (in the background) | 12 s | 11.0 s | 11.7 s |
+| Cell edit to every dependent updated, 200 pages (median of 5) | 100 ms | 43 ms | 45 ms |
+| Row inserted, every dependent updated, 200 pages (median of 5) | 100 ms | not measured (a whole reload) | 56 ms |
+| Autosave, time taken from typing (median of 5) | 50 ms | 6 ms | 9 ms |
 
-Page pixels held at once stay at 12 pages (about 100 MB, P8-S2); not timed here.
+Cloud machine, 4 shared cores: runs vary by about 30%. Page pixels held at once stay at 12 pages (about 100 MB, P8-S2); not timed here. Drawing all 40 charts as SVG takes 4 ms, so they have no cache of their own beyond the block sources.
+
+## What is carried over, and what checks it (P15-S2)
+
+- Calculation: cell edits, and the cells that rows and columns inserted, deleted or moved put elsewhere, are sent to the engine one by one (`Engine::reshape`, compared by position). Tables added, deleted or renamed, and documents with formulas that fill cells, still reload when a layout changes.
+- Block sources: rebuilt when something they show changes (`source.rs`).
+- Debug builds compare both with a fresh calculation and fresh sources after every change (up to 20,000 cells and 200 blocks) and panic on a difference, so every test checks it; `ledger-calc/tests/incremental.rs` does it for random edits.
+- Until the first full layout is there, the page view shows the first pages (`Compiler::layout_head`); contents page numbers are blank and the page total is "…".

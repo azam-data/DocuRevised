@@ -46,6 +46,32 @@ pub(crate) struct Plan {
 /// Pages that follow the edited page and are laid out to be sure it is complete.
 const AFTER: usize = 2;
 
+/// Whole pages the start of a document is laid out to first (P15-S2).
+pub(crate) const HEAD_PAGES: usize = 2;
+/// Bytes of block source to begin with: a few pages of text and tables.
+pub(crate) const HEAD_SOURCE: usize = 24_000;
+
+/// The first blocks, with `size` bytes of source; `None` if that is all of them.
+pub(crate) fn head_plan(src: &DocSource, size: usize) -> Option<Plan> {
+    let mut sum = 0;
+    let to = 1 + src.parts.iter().position(|p| {
+        sum += p.text.len();
+        sum >= size
+    })?;
+    (to < src.parts.len()).then_some(Plan {
+        from: 0,
+        to,
+        first_page: 0,
+        skip: 0,
+        spacer: None,
+        first_y: 0.0,
+        notes_before: 0,
+        page_notes: vec![],
+        section: None,
+        first_number: 1,
+    })
+}
+
 /// `at`: lay out around this block although nothing changed (warming Typst's
 /// cache where the caret was put, so the first keystroke there is fast).
 pub(crate) fn plan(prev: &Layout, src: &DocSource, at: Option<u64>) -> Option<Plan> {

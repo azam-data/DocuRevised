@@ -112,6 +112,7 @@ impl Session {
     }
 
     fn load(&mut self, opened: ledger_io::Opened, path: &Path, lock: Option<ledger_io::lock::DocLock>, notice: Option<Notice>) {
+        let revision = next_revision();
         *self = Self {
             open_report: None,
             calc: Calc::new(&opened.doc),
@@ -130,7 +131,8 @@ impl Session {
             save_problem: None,
             fallback_dir: self.fallback_dir.clone(),
             save_hook: self.save_hook.take(),
-            revision: next_revision(),
+            revision,
+            first_revision: revision,
             read_only: false,
             zoom: self.zoom,
             notice,

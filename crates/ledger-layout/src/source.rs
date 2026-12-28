@@ -182,6 +182,17 @@ fn charts_of(kind: &BlockKind) -> Vec<ChartId> {
     }
 }
 
+fn new_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) -> Part {
+    let (text, map) = block_part(doc, calc, ctx, block);
+    Part {
+        block: block.id.0,
+        text: format!("{PART_HEADER}{text}"),
+        map: map.into_iter().map(|p| Piece { at: p.at + PART_HEADER.len(), ..p }).collect(),
+        notes: ledger_model::contents::block_notes(&block.kind),
+        section: crate::running::section_of(&block.kind),
+    }
+}
+
 /// Block files kept between edits.
 #[derive(Default)]
 pub struct SourceCache {
@@ -210,18 +221,17 @@ impl SourceCache {
         self.rebuilt = 0;
         for block in &doc.blocks {
             let (k, part) = match old.remove(&block.id.0) {
-                Some((k, part)) if same(&k, doc, calc, &ctx, block) => (k, part),
+                Some((k, part)) if same(&k, doc, calc, &ctx, block) => {
+                    // A kept file must be what would be written now (P15-S2).
+                    #[cfg(debug_assertions)]
+                    if doc.blocks.len() <= 200 {
+                        assert!(*part == new_part(doc, calc, &ctx, block), "stale source of block {}", block.id.0);
+                    }
+                    (k, part)
+                }
                 _ => {
                     self.rebuilt += 1;
-                    let (text, map) = block_part(doc, calc, &ctx, block);
-                    let map = map.into_iter().map(|p| Piece { at: p.at + PART_HEADER.len(), ..p }).collect();
-                    (key(doc, calc, &ctx, block), Arc::new(Part {
-                        block: block.id.0,
-                        text: format!("{PART_HEADER}{text}"),
-                        map,
-                        notes: ledger_model::contents::block_notes(&block.kind),
-                        section: crate::running::section_of(&block.kind),
-                    }))
+                    (key(doc, calc, &ctx, block), Arc::new(new_part(doc, calc, &ctx, block)))
                 }
             };
             main.push_str(&format!("\n#include \"{}\"\n", part.file_name()));

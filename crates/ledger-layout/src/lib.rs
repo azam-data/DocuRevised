@@ -81,6 +81,9 @@ pub fn page_setup(page: &PageSetup) -> String {
     page_setup_full(page, &running::Fields::default(), None)
 }
 
+/// The page total of a layout that cannot know it yet (P15-S2): shown as "…".
+pub(crate) const UNKNOWN_TOTAL: usize = 0;
+
 /// [`page_setup`] with the document's fields for headers and footers (P9-S6),
 /// and "of y" in the footer fixed to `total` pages: a window compile (P8-S2)
 /// lays out a few pages and must not count only those.
@@ -136,6 +139,7 @@ fn running(r: &HeaderFooter, total: Option<usize>) -> String {
         let l = if left.is_empty() { "[]".to_string() } else { format!("[#{}]", str_lit(&r.footer)) };
         let n = match (r.page_numbers, total) {
             (true, None) => "context [Page #counter(page).display() of #counter(page).final().first()]".to_string(),
+            (true, Some(UNKNOWN_TOTAL)) => "context [Page #counter(page).display() of …]".to_string(),
             (true, Some(t)) => format!("context [Page #counter(page).display() of #({t})]"),
             (false, _) => "[]".to_string(),
         };
