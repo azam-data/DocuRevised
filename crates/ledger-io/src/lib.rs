@@ -16,6 +16,7 @@ pub mod xlsx_formulas;
 mod xlsx_rules;
 pub mod xlsx_import;
 pub mod docx_import;
+pub mod html_import;
 pub mod html_paste;
 
 use std::collections::BTreeMap;

@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashSet};
 use ledger_model::lists::MAX_LEVEL;
 use ledger_model::{
     Alignment, Block, BlockKind, Borders, Cell, CellInput, Column, Document, HAlign, Link, ListItem, ListKind, ListStart,
-    Merge, Paragraph, Rgb, Run, Script, Table, TableKind, TableStyle, TextStyle,
+    Merge, Paragraph, Rgb, Run, Script, Table, TableId, TableKind, TableStyle, TextStyle,
 };
 use scraper::node::{Element, Node};
 use ego_tree::NodeRef;
@@ -337,10 +337,7 @@ impl Reader {
     }
 
     fn table(&mut self, n: NodeRef<Node>, cx: &Context) {
-        let is = |x: NodeRef<Node>, names: &[&str]| x.value().as_element().is_some_and(|e| names.contains(&e.name()));
-        let own = |x: NodeRef<Node>| x.ancestors().find(|a| is(*a, &["table"])).is_some_and(|a| a.id() == n.id());
-        let rows: Vec<_> = n.descendants().filter(|x| is(*x, &["tr"]) && own(*x)).collect();
-        let cells: Vec<Vec<_>> = rows.iter().map(|r| r.children().filter(|c| is(*c, &["td", "th"])).collect()).collect();
+        let cells = cells_of(n);
         // A table of one cell is a box around text, not a table.
         if cells.len() < 2 && cells.first().is_none_or(|r| r.len() < 2) {
             for c in n.children() {
@@ -348,7 +345,28 @@ impl Reader {
             }
             return self.flush();
         }
+        if let Some(table) = read_table(n, &mut self.doc) {
+            self.push(BlockKind::Table { table });
+        }
+    }
+}
 
+fn is_named(x: NodeRef<Node>, names: &[&str]) -> bool {
+    x.value().as_element().is_some_and(|e| names.contains(&e.name()))
+}
+
+/// The cells of each of the table's own rows.
+pub(crate) fn cells_of(n: NodeRef<Node>) -> Vec<Vec<NodeRef<Node>>> {
+    let own = |x: NodeRef<Node>| x.ancestors().find(|a| is_named(*a, &["table"])).is_some_and(|a| a.id() == n.id());
+    n.descendants()
+        .filter(|x| is_named(*x, &["tr"]) && own(*x))
+        .map(|r| r.children().filter(|c| is_named(*c, &["td", "th"])).collect())
+        .collect()
+}
+
+/// Add an HTML table to `doc` as a presentation table and give its id.
+pub(crate) fn read_table(n: NodeRef<Node>, doc: &mut Document) -> Option<TableId> {
+    let cells = cells_of(n);
         struct Raw {
             row: usize,
             col: usize,
@@ -362,7 +380,7 @@ impl Reader {
         let mut taken: HashSet<(usize, usize)> = HashSet::new();
         let mut found: Vec<Raw> = vec![];
         for (r, row) in cells.iter().enumerate() {
-            let in_head = rows[r].parent().is_some_and(|p| is(p, &["thead"]));
+            let in_head = row.first().and_then(|c| c.parent()?.parent()).is_some_and(|p| is_named(p, &["thead"]));
             let mut col = 0;
             for c in row {
                 let Some(e) = c.value().as_element() else { continue };
@@ -410,7 +428,7 @@ impl Reader {
                 col += span;
             }
         }
-        let Some(ncols) = found.iter().map(|c| c.col + c.span).max() else { return };
+        let ncols = found.iter().map(|c| c.col + c.span).max()?;
         let nrows = cells.len();
 
         // Header rows: marked as such, else a bold first row, else words above numbers.
@@ -428,9 +446,9 @@ impl Reader {
         }
         header_rows = header_rows.min(nrows);
 
-        let id = self.doc.ids.table();
-        let row_ids: Vec<_> = (0..nrows).map(|_| self.doc.ids.row()).collect();
-        let mut columns: Vec<Column> = (0..ncols).map(|_| Column::new(self.doc.ids.col())).collect();
+        let id = doc.ids.table();
+        let row_ids: Vec<_> = (0..nrows).map(|_| doc.ids.row()).collect();
+        let mut columns: Vec<Column> = (0..ncols).map(|_| Column::new(doc.ids.col())).collect();
         for (i, column) in columns.iter_mut().enumerate() {
             let body: Vec<&Raw> =
                 found.iter().filter(|c| c.row >= header_rows && c.col == i && c.span == 1 && !c.text.is_empty()).collect();
@@ -451,7 +469,7 @@ impl Reader {
             }
         }
         let total_row = nrows > header_rows + 1 && row_is(nrows - 1, &|c| c.bold);
-        let Some(name) = (1..).map(|n| format!("Table{n}")).find(|n| self.doc.table_by_name(n).is_none()) else { return };
+        let name = (1..).map(|n| format!("Table{n}")).find(|n| doc.table_by_name(n).is_none())?;
         let table = Table {
             id,
             name,
@@ -463,7 +481,6 @@ impl Reader {
             merges,
             cells: out,
         };
-        self.doc.tables.insert(id, table);
-        self.push(BlockKind::Table { table: id });
-    }
+    doc.tables.insert(id, table);
+    Some(id)
 }

@@ -1,5 +1,5 @@
-//! File > Import Word document (P12-S1), the sheet chooser of Import Excel
-//! (P12-S2), and the report of what changed.
+//! File > Import Word document (P12-S1) and Import HTML template (P12-S5), the
+//! sheet chooser of Import Excel (P12-S2), and the report of what changed.
 
 use std::path::Path;
 
@@ -68,7 +68,18 @@ impl LedgerApp {
 
     pub(crate) fn import_docx(&mut self) {
         let Some(path) = self.picker.pick_docx() else { return };
-        match self.session.import_docx(&path) {
+        let result = self.session.import_docx(&path);
+        self.imported(result);
+    }
+
+    pub(crate) fn import_html(&mut self) {
+        let Some(path) = self.picker.pick_html() else { return };
+        let result = self.session.import_html(&path);
+        self.imported(result);
+    }
+
+    fn imported(&mut self, result: Result<Vec<String>, ledger_io::FileError>) {
+        match result {
             Ok(report) if report.is_empty() => {
                 self.session.notice = Some(Notice::Info("Imported. Save to keep it.".into()));
             }
