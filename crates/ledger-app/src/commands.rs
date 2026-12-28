@@ -191,6 +191,7 @@ pub fn all() -> Vec<Cmd> {
     use Tab::*;
     use crate::more_actions::More as M;
     use crate::comments_ui::CommentCmd as Co;
+    use crate::appearance::LookCmd as L;
     use crate::review_ui::{ReviewCmd as Rv, ReviewView as V};
     use crate::cells_ui::CellCmd as C;
     use crate::cell_format::{EdgeSet as E, NumStep as N};
@@ -370,6 +371,10 @@ pub fn all() -> Vec<Cmd> {
         cmd(More(M::Review(Rv::View(V::Original))), "Show original", "Or", View, "Changes shown"),
         cmd(More(M::DataView), "Data view", "Dv", View, "Tables"),
         cmd(More(M::Unprinted), "Non-printing tables…", "Np", View, "Tables"),
+        cmd(More(M::Look(L::Larger)), "Larger interface", "A+", View, "Appearance"),
+        cmd(More(M::Look(L::Smaller)), "Smaller interface", "A-", View, "Appearance"),
+        cmd(More(M::Look(L::DefaultSize)), "Default interface size", "A0", View, "Appearance"),
+        cmd(More(M::Look(L::HighContrast)), "High contrast", "HC", View, "Appearance"),
     ]);
     v
 }

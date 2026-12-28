@@ -132,6 +132,7 @@ pub struct LedgerApp {
     pub preview: crate::preview::Preview,
     pub(crate) autosave: Option<crate::autosave::Autosave>,
     pub(crate) ribbon: crate::ribbon::Ribbon,
+    pub(crate) look: crate::appearance::Appearance,
 }
 
 impl LedgerApp {
@@ -152,6 +153,7 @@ impl LedgerApp {
             preview: Default::default(),
             autosave: None,
             ribbon: Default::default(),
+            look: Default::default(),
         }
     }
 
@@ -165,6 +167,7 @@ impl LedgerApp {
             self.fonts_installed = true;
         }
         self.forget_missing_blocks();
+        self.look.apply(&ctx);
 
         let mut actions = self.shortcuts(&ctx);
         self.handle_close_request(&ctx);
