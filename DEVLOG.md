@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P12-S7 Linked data tables
+
+Result: done. Data view: "New table from file", "Link to file" and "Refresh all" with the link status on the tab. A link can add and remove rows to match the file and refresh when the document opens. Cells names or Excel tables can be given instead of a cell range. Calculated columns and totals follow new rows.
+
+| Acceptance | Result |
+| --- | --- |
+| Rows added and removed, totals include them, `#REF!` explained, one undo | pass (`ledger-app/tests/refresh.rs`) |
+| New table from a file, refresh on open, missing file shown | pass |
+
+Findings: charts keep their old rows when rows are added. The data view buttons have no UI test.
+
 ## 2026-12-28 · P12-S3 Refresh data from a file
 
 Result: done. Table Design > Link to file ties a table to a workbook sheet (or range) or a CSV file, with `*` for the newest file. References > Refresh data reads it: columns by heading, rows by the label column, typed cells only, one undo step, with a list of what changed or could not be matched. File format 10.

@@ -15,6 +15,14 @@ const COLORS: [(&str, Option<Rgb>); 5] = [
     ("Blue", Some(Rgb(0x1F, 0x61, 0x8D))),
 ];
 
+/// What a button of the data view asks of the window (P12-S7).
+#[derive(Clone, Copy)]
+pub(crate) enum Request {
+    NewFromFile,
+    Link,
+    Refresh,
+}
+
 /// What a data view knows beyond the sheet itself.
 #[derive(Default)]
 pub(crate) struct Tabs {
@@ -25,6 +33,7 @@ pub(crate) struct Tabs {
     confirm: Option<TableId>,
     /// Where "Place on page" puts a table.
     pub(crate) place_after: Option<BlockId>,
+    pub(crate) request: Option<Request>,
 }
 
 /// The tab strip and the actions on the shown tab. Returns the tab to show.
@@ -53,6 +62,12 @@ pub(crate) fn tabs(ui: &mut Ui, session: &mut Session, view: &mut SheetView, sta
         }
         if ui.add_enabled(writable, Button::new("+ New table")).clicked() {
             go = session.new_data_table();
+        }
+        if ui.add_enabled(writable, Button::new("New table from file…")).clicked() {
+            state.request = Some(Request::NewFromFile);
+        }
+        if ui.add_enabled(writable && !session.doc.sources.is_empty(), Button::new("Refresh all")).clicked() {
+            state.request = Some(Request::Refresh);
         }
     });
     if !writable || !session.doc.tables.contains_key(&shown) {
@@ -88,6 +103,9 @@ pub(crate) fn tabs(ui: &mut Ui, session: &mut Session, view: &mut SheetView, sta
         if ui.add_enabled(!session.is_placed(shown), Button::new("Place on page")).clicked() {
             state.place_after = session.place_table(shown, state.place_after).or(state.place_after);
         }
+        if ui.button("Link to file…").clicked() {
+            state.request = Some(Request::Link);
+        }
         if ui.button("Delete table").clicked() {
             if session.users_of(shown).is_empty() {
                 session.delete_table(shown);
@@ -96,6 +114,9 @@ pub(crate) fn tabs(ui: &mut Ui, session: &mut Session, view: &mut SheetView, sta
             }
         }
     });
+    if let Some(status) = session.link_status(shown) {
+        ui.label(status);
+    }
     if state.confirm == Some(shown) {
         ui.horizontal(|ui| {
             ui.colored_label(ui.visuals().warn_fg_color, format!("Used by {}.", session.users_of(shown).join(", ")));
