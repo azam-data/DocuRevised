@@ -21,6 +21,7 @@ mod media;
 mod range;
 pub mod shapes;
 pub mod restructure;
+pub mod review;
 pub mod rules;
 pub mod filter;
 mod source;

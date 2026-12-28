@@ -89,6 +89,8 @@ fn previous_input(calc: &Calc, table: TableId, row: RowId, col: ColId, input: &C
 /// `keep_previous`, a Previous column after each column that has marked cells.
 pub fn rolled(doc: &Document, calc: &Calc, opts: &RollOptions) -> Document {
     let mut next = doc.clone();
+    // The new month starts from the text as it is, with no changes to answer.
+    next.review = None;
     next.meta.report_date = Some(opts.report_date.trim().to_string());
     let ids: Vec<TableId> = next.tables.keys().copied().collect();
     for id in ids {

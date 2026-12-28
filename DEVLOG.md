@@ -2,6 +2,19 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P18-S2 Track Changes model
+
+Result: with tracking on, every edit to text, blocks, rows, columns and cells is recorded with author and time, and can be accepted or rejected one by one or all together. File format 12. No buttons yet (P18-S3).
+
+| Item | Result |
+| --- | --- |
+| Random edits: text and figures are the same as without tracking; reject all, or one by one in any order, gives the original; accept keeps the document; undo restores both | pass (400 runs in the test; `long_search` found no more failures in 3 minutes on all cores) |
+| Rows and columns brought back return to every total, chart, name and rule | pass |
+| Saved, reopened and answered; pictures only in deleted text are kept | pass |
+| Typing in the 200-page report | as fast as without tracking (628 and 638 ms for 63 letters, debug) |
+
+Findings: records are net, so typing and deleting leaves nothing. Not tracked: page setup, styles, table looks, number formats, column widths, chart settings, moved rows and columns. A new period starts with all changes taken as accepted.
+
 ## 2026-12-28 · P18-S1 Comments
 
 Result: comments on text and table cells with replies and resolve, a pane beside the page, highlights on the page, and Word comments in the .docx export. File format 11.

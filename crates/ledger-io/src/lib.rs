@@ -44,7 +44,8 @@ use zip::write::SimpleFileOptions;
 /// 9: data tables without a place on the page, and their tabs (P11-S10).
 /// 10: links to the files tables are refreshed from (P12-S3).
 /// 11: review comments (P18-S1).
-pub const FORMAT_VERSION: u32 = 11;
+/// 12: tracked changes (P18-S2).
+pub const FORMAT_VERSION: u32 = 12;
 /// Oldest app format that can still read what this build writes.
 pub const MINIMUM_READER_VERSION: u32 = 3;
 /// Oldest format this build can migrate from.
@@ -70,7 +71,10 @@ impl Manifest {
     /// The manifest for `doc`: a document with pictures needs a reader of format 4;
     /// one without stays readable by format 3 apps.
     fn for_doc(doc: &Document) -> Self {
-        let min = if !doc.comments.is_empty() {
+        let min = if doc.review.is_some() {
+            // An older app would edit the text and leave the records behind.
+            12
+        } else if !doc.comments.is_empty() {
             // An older app would drop the marks on text when it saves.
             11
         } else if uses_names(doc) {
@@ -120,7 +124,8 @@ fn uses_pictures(doc: &Document) -> bool {
 /// The hyperlink targets some text run names.
 fn used_links(doc: &Document) -> std::collections::BTreeMap<u32, ledger_model::Link> {
     let mut used = std::collections::BTreeMap::new();
-    for b in &doc.blocks {
+    let before = before_review(doc);
+    for b in doc.blocks.iter().chain(before.iter().flat_map(|d| &d.blocks)) {
         if let BlockKind::Paragraph { para } | BlockKind::Heading { para, .. } = &b.kind {
             for r in &para.runs {
                 if let ledger_model::Run::Text { style, .. } = r
@@ -135,17 +140,24 @@ fn used_links(doc: &Document) -> std::collections::BTreeMap<u32, ledger_model::L
     used
 }
 
+/// The document rejecting every tracked change would give (P18-S2): what only
+/// it uses is saved too.
+fn before_review(doc: &Document) -> Option<Document> {
+    doc.review.as_ref().filter(|r| !r.is_clean()).map(|_| ledger_model::review::original(doc))
+}
+
 /// Names of the pictures the document shows; only these are saved.
-fn used_media(doc: &Document) -> std::collections::BTreeSet<&str> {
+fn used_media(doc: &Document) -> std::collections::BTreeSet<String> {
     let mut v = std::collections::BTreeSet::new();
-    for b in &doc.blocks {
+    let before = before_review(doc);
+    for b in doc.blocks.iter().chain(before.iter().flat_map(|d| &d.blocks)) {
         match &b.kind {
             BlockKind::Image { image } => {
-                v.insert(image.media.as_str());
+                v.insert(image.media.clone());
             }
             BlockKind::Columns { left, right } => {
                 for i in [left, right].into_iter().flatten().filter_map(|c| c.image()) {
-                    v.insert(i.media.as_str());
+                    v.insert(i.media.clone());
                 }
             }
             _ => {}
@@ -234,6 +246,9 @@ struct DocumentFile {
     tab_colors: std::collections::BTreeMap<ledger_model::TableId, ledger_model::Rgb>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     comments: std::collections::BTreeMap<u32, ledger_model::comments::Comment>,
+    /// Changes waiting to be accepted or rejected (P18-S2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    review: Option<Box<ledger_model::review::Review>>,
 }
 
 pub fn backup_path(path: &Path) -> PathBuf {
@@ -421,6 +436,7 @@ fn encode(doc: &Document, extras: &Extras) -> Result<Vec<u8>, FileError> {
         tab_order: doc.tab_order.clone(),
         tab_colors: doc.tab_colors.clone(),
         comments: doc.comments.clone(),
+        review: doc.review.clone(),
     };
     put("document.json", &json(&document, extras.fields.get("document.json"))?)?;
     for (id, table) in &doc.tables {
@@ -432,7 +448,7 @@ fn encode(doc: &Document, extras: &Extras) -> Result<Vec<u8>, FileError> {
         put(&name, &json(chart, extras.fields.get(&name))?)?;
     }
     for name in used_media(doc) {
-        if let Some(m) = doc.media.get(name) {
+        if let Some(m) = doc.media.get(&name) {
             put(&format!("media/{name}"), &m.0)?;
         }
     }
@@ -564,6 +580,7 @@ pub fn open_reader<R: Read + io::Seek>(source: R) -> Result<Opened, FileError> {
         tab_order: doc_file.tab_order,
         tab_colors: doc_file.tab_colors,
         comments: doc_file.comments,
+        review: doc_file.review,
         media,
         ..Default::default()
     };
