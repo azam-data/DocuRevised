@@ -81,7 +81,10 @@
     let ws = rows
       .map(r => r.at(i))
       .filter(c => c != none and span(c) == 1)
-      .map(c => measure(text(size: fs, c.at(0))).width)
+      .map(c => {
+        let was = c.at(6, default: (none,)).at(0)
+        measure(text(size: fs, if was == none { c.at(0) } else { was + " " + c.at(0) })).width
+      })
     calc.max(2 * fs, ..ws) + 1.5 * fs
   })
   let fs = size
@@ -123,6 +126,14 @@
       }
       let flag = c.at(3, default: false)
       let body = if flag == true { text(fill: ledger-error, c.at(0)) } else if flag == "ok" { text(fill: ledger-ok, c.at(0)) } else if type(flag) == str { text(fill: rgb(flag), c.at(0)) } else { c.at(0) }
+      // A tracked change (P18-S3): underlined, after the old value struck through.
+      let body = body
+      let change = c.at(6, default: none)
+      if change != none {
+        let (was, color) = change
+        body = text(fill: rgb(color), underline(body))
+        if was != none { body = text(fill: rgb(color), strike(was)) + h(0.3em) + body }
+      }
       let body = if c.at(1) == "r" { box(body) } else { body }
       // The hidden letter gives an empty cell a text line for its mark to sit on.
       if md { ledger-md-o("| "); box(width: 0pt, hide[x]) }

@@ -21,6 +21,9 @@ impl LedgerApp {
             ui.checkbox(&mut d.archive, "Archive copy (PDF/A)");
             ui.checkbox(&mut d.accessible, "Accessible (PDF/UA-1)");
             ui.checkbox(&mut d.markdown, "Markdown text layer (copied text reads as Markdown)");
+            if self.session.doc.review.as_ref().is_some_and(|r| !r.is_clean()) {
+                ui.checkbox(&mut d.changes, "Show tracked changes");
+            }
             let label = ui.label("Pages (empty for all), for example 1-3, 5");
             ui.add(egui::TextEdit::singleline(&mut d.pages).desired_width(220.0)).labelled_by(label.id);
             if let Some(p) = &problem {

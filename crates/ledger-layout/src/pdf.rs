@@ -19,6 +19,8 @@ pub struct PdfSettings {
     /// The Markdown text layer (P10-S3, D9): `report.md` attached and
     /// invisible marks on the pages. Off by default.
     pub markdown: bool,
+    /// Draw tracked changes (P18-S3): deleted text struck, new text underlined.
+    pub changes: bool,
     /// The source attaches files; set by the exporter.
     pub attachments: bool,
 }

@@ -191,6 +191,7 @@ pub fn all() -> Vec<Cmd> {
     use Tab::*;
     use crate::more_actions::More as M;
     use crate::comments_ui::CommentCmd as Co;
+    use crate::review_ui::{ReviewCmd as Rv, ReviewView as V};
     use crate::cells_ui::CellCmd as C;
     use crate::cell_format::{EdgeSet as E, NumStep as N};
     let mut v = vec![
@@ -353,9 +354,20 @@ pub fn all() -> Vec<Cmd> {
         cmd(More(M::RollIssues), "Roll-forward checklist…", "Chk", Review, "Monthly"),
         cmd(More(M::Compare), "Compare with last month…", "Cmp", Review, "Monthly"),
         cmd(More(M::Problems), "Problems", "!", Review, "Errors"),
+        cmd(More(M::Review(Rv::Track)), "Track changes", "Tc", Review, "Changes"),
+        cmd(More(M::Review(Rv::Previous)), "Previous change", "P<", Review, "Changes"),
+        cmd(More(M::Review(Rv::Next)), "Next change", "N>", Review, "Changes"),
+        cmd(More(M::Review(Rv::Accept)), "Accept change", "Ac", Review, "Changes"),
+        cmd(More(M::Review(Rv::Reject)), "Reject change", "Rj", Review, "Changes"),
+        cmd(More(M::Review(Rv::AcceptAll)), "Accept all changes", "AA", Review, "Changes"),
+        cmd(More(M::Review(Rv::RejectAll)), "Reject all changes", "RA", Review, "Changes"),
+        cmd(More(M::Review(Rv::Pane)), "Changes pane", "Ch", Review, "Changes"),
         cmd(ZoomIn, "Zoom in", "+", View, "Zoom"),
         cmd(ZoomOut, "Zoom out", "-", View, "Zoom"),
         cmd(ZoomReset, "Actual size (100%)", "1:1", View, "Zoom"),
+        cmd(More(M::Review(Rv::View(V::Markup))), "Show markup", "Mk", View, "Changes shown"),
+        cmd(More(M::Review(Rv::View(V::Final))), "Show without markup", "Fn", View, "Changes shown"),
+        cmd(More(M::Review(Rv::View(V::Original))), "Show original", "Or", View, "Changes shown"),
         cmd(More(M::DataView), "Data view", "Dv", View, "Tables"),
         cmd(More(M::Unprinted), "Non-printing tables…", "Np", View, "Tables"),
     ]);

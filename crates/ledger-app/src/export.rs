@@ -17,11 +17,14 @@ pub fn export_pdf(session: &Session, path: &Path) -> Result<usize, String> {
 /// [`export_pdf`] with the options of File > PDF options (P10-S2).
 pub fn export_pdf_with(session: &Session, path: &Path, settings: &PdfSettings) -> Result<usize, String> {
     let doc = with_alt_text(&session.doc);
+    // With tracked changes drawn in (P18-S3); attachments stay the document itself.
+    let marked = settings.changes.then(|| with_alt_text(&ledger_model::review::markup(&session.doc)));
+    let page_doc = marked.as_ref().unwrap_or(&doc);
     // Every table also goes into the PDF as CSV (P10-S1): the exact values for readers that cannot extract the page's text well.
     let mut source = if settings.markdown {
-        ledger_layout::typst_source_marked(&doc, session.calc())
+        ledger_layout::typst_source_marked(page_doc, session.calc())
     } else {
-        ledger_layout::typst_source(&doc, session.calc())
+        ledger_layout::typst_source(page_doc, session.calc())
     };
     let title = match doc.meta.title.trim() {
         "" => "Report",

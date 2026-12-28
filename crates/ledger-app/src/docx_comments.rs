@@ -68,13 +68,13 @@ impl DocxComments {
         p
     }
 
-    /// `run` in a cell's paragraph, inside the cell's comments.
-    pub fn cell(&self, mut p: Paragraph, cell: CellAnchor, run: Run) -> Paragraph {
+    /// What `add` puts in a cell's paragraph, inside the cell's comments.
+    pub fn cell(&self, mut p: Paragraph, cell: CellAnchor, add: impl FnOnce(Paragraph) -> Paragraph) -> Paragraph {
         let list = self.cells.get(&cell).map(Vec::as_slice).unwrap_or_default();
         for c in list {
             p = p.add_comment_start(c.clone());
         }
-        p = p.add_run(run);
+        p = add(p);
         for c in list {
             p = p.add_comment_end(c.id());
         }

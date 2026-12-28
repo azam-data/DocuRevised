@@ -30,7 +30,7 @@ pub enum Place {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-enum Key {
+pub(super) enum Key {
     /// Tokens of the whole document, from..to.
     Text(usize, usize),
     Lines(TableId, Picked),
@@ -48,7 +48,7 @@ pub struct Change {
     /// The text added or taken away (a new paragraph as `¶`, an object by its
     /// name in brackets), or what the cell showed before.
     pub text: String,
-    key: Key,
+    pub(super) key: Key,
 }
 
 impl Change {

@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P18-S3 Track Changes on page and exports
+
+Result: the page shows changes (new text underlined, deleted struck, in the author's colour; changed cells show the old value). Review tab and a Changes pane: track on/off, accept or reject one or all, next/previous; View tab: markup, final, original. PDF options has "Show tracked changes"; Word export writes real revisions. Phase 18 complete.
+
+| Item | Result |
+| --- | --- |
+| Page marks without changing the document's text positions | pass |
+| Accept and reject from the pane and the Review tab | pass |
+| PDF with markup; .docx with `w:ins`/`w:del` | pass (not checked in real Word) |
+
+Findings: the original view is read-only. Added rows and columns are coloured; deleted ones are a struck line under the table. In Word, a deleted paragraph break is not marked, so accepting can leave an empty line. Added fields and footnotes are not coloured.
+
 ## 2026-12-28 · P18-S2 Track Changes model
 
 Result: with tracking on, every edit to text, blocks, rows, columns and cells is recorded with author and time, and can be accepted or rejected one by one or all together. File format 12. No buttons yet (P18-S3).

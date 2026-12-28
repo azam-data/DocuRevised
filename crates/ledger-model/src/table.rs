@@ -48,11 +48,14 @@ pub struct Cell {
     /// Lines on the cell's edges (P9-S12), over the table's borders.
     #[serde(default, skip_serializing_if = "CellBorders::is_empty")]
     pub borders: CellBorders,
+    /// Only in a marked-up document (`review::markup`), never saved.
+    #[serde(skip)]
+    pub markup: Option<Box<crate::review::CellMarkup>>,
 }
 
 impl Cell {
     pub fn new(input: CellInput) -> Self {
-        Self { input, format: None, roll_clear: false, check: false, fill: None, borders: CellBorders::default() }
+        Self { input, format: None, roll_clear: false, check: false, fill: None, borders: CellBorders::default(), markup: None }
     }
 
     /// Nothing typed, no own format, look or marks: the same as no cell.
