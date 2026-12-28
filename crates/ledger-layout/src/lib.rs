@@ -190,8 +190,8 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) 
             let par = para_format(&para.format, &aligned(para.align, &par));
             let mut s = text_block(par, &para.runs, &mut map);
             // A list item: its marker in a hanging column, indented by level (P9-S2).
-            if let (Some(item), Some(marker)) = (para.list, ctx.of(block.id)) {
-                let pre = format!("#ledger-li({}, {}, [", item.level.min(ledger_model::lists::MAX_LEVEL), str_lit(&marker));
+            if let (Some(item), Some(marker)) = (para.list, ctx.markers.get(&block.id).map(|m| m.text.as_str())) {
+                let pre = format!("#ledger-li({}, {}, [", item.level.min(ledger_model::lists::MAX_LEVEL), str_lit(marker));
                 for p in &mut map {
                     p.at += pre.len();
                 }

@@ -345,7 +345,7 @@ impl Reader {
             }
             return self.flush();
         }
-        if let Some(table) = read_table(n, &mut self.doc) {
+        if let Some((table, _)) = read_table(n, &mut self.doc, &mut inline_look) {
             self.push(BlockKind::Table { table });
         }
     }
@@ -364,8 +364,55 @@ pub(crate) fn cells_of(n: NodeRef<Node>) -> Vec<Vec<NodeRef<Node>>> {
         .collect()
 }
 
-/// Add an HTML table to `doc` as a presentation table and give its id.
-pub(crate) fn read_table(n: NodeRef<Node>, doc: &mut Document) -> Option<TableId> {
+/// How a cell looks.
+pub(crate) struct CellLook {
+    pub align: Option<HAlign>,
+    pub fill: Option<Rgb>,
+    pub bold: bool,
+}
+
+/// Where a cell of the markup ended up in the table.
+pub(crate) struct Placed<'a> {
+    pub node: NodeRef<'a, Node>,
+    pub row: usize,
+    pub col: usize,
+    pub span: usize,
+}
+
+/// A cell's look from its own attributes: all a clipboard gives.
+fn inline_look(c: NodeRef<Node>) -> CellLook {
+    let Some(e) = c.value().as_element() else { return CellLook { align: None, fill: None, bold: false } };
+    let own = css(e);
+    let align = own.get("text-align").map(String::as_str).or_else(|| e.attr("align")).and_then(|v| {
+        match v.to_ascii_lowercase().as_str() {
+            "center" => Some(HAlign::Center),
+            "right" => Some(HAlign::Right),
+            "left" => Some(HAlign::Left),
+            _ => None,
+        }
+    });
+    let fill = own
+        .get("background-color")
+        .or_else(|| own.get("background"))
+        .map(String::as_str)
+        .or_else(|| e.attr("bgcolor"))
+        .and_then(fill_colour);
+    let bold = own.get("font-weight").and_then(|v| bold_of(v)) == Some(true)
+        || c.descendants().any(|d| {
+            d.value().as_element().is_some_and(|e| {
+                matches!(e.name(), "b" | "strong") || css(e).get("font-weight").and_then(|v| bold_of(v)) == Some(true)
+            })
+        });
+    CellLook { align, fill, bold }
+}
+
+/// Add an HTML table to `doc` as a presentation table; gives its id and where
+/// each cell went.
+pub(crate) fn read_table<'a>(
+    n: NodeRef<'a, Node>,
+    doc: &mut Document,
+    look: &mut dyn FnMut(NodeRef<'a, Node>) -> CellLook,
+) -> Option<(TableId, Vec<Placed<'a>>)> {
     let cells = cells_of(n);
         struct Raw {
             row: usize,
@@ -379,6 +426,7 @@ pub(crate) fn read_table(n: NodeRef<Node>, doc: &mut Document) -> Option<TableId
         }
         let mut taken: HashSet<(usize, usize)> = HashSet::new();
         let mut found: Vec<Raw> = vec![];
+    let mut placed: Vec<Placed> = vec![];
         for (r, row) in cells.iter().enumerate() {
             let in_head = row.first().and_then(|c| c.parent()?.parent()).is_some_and(|p| is_named(p, &["thead"]));
             let mut col = 0;
@@ -403,27 +451,8 @@ pub(crate) fn read_table(n: NodeRef<Node>, doc: &mut Document) -> Option<TableId
                     .join("\n")
                     .trim()
                     .to_string();
-                let css = css(e);
-                let align = css.get("text-align").map(String::as_str).or_else(|| e.attr("align")).and_then(|v| {
-                    match v.to_ascii_lowercase().as_str() {
-                        "center" => Some(HAlign::Center),
-                        "right" => Some(HAlign::Right),
-                        "left" => Some(HAlign::Left),
-                        _ => None,
-                    }
-                });
-                let fill = css
-                    .get("background-color")
-                    .or_else(|| css.get("background"))
-                    .map(String::as_str)
-                    .or_else(|| e.attr("bgcolor"))
-                    .and_then(fill_colour);
-                let bold = css.get("font-weight").and_then(|v| bold_of(v)) == Some(true)
-                    || c.descendants().any(|d| {
-                        d.value().as_element().is_some_and(|e| {
-                            matches!(e.name(), "b" | "strong") || self::css(e).get("font-weight").and_then(|v| bold_of(v)) == Some(true)
-                        })
-                    });
+                let CellLook { align, fill, bold } = look(*c);
+                placed.push(Placed { node: *c, row: r, col, span });
                 found.push(Raw { row: r, col, span, text, align, fill, bold, header: in_head || e.name() == "th" });
                 col += span;
             }
@@ -482,5 +511,5 @@ pub(crate) fn read_table(n: NodeRef<Node>, doc: &mut Document) -> Option<TableId
             cells: out,
         };
     doc.tables.insert(id, table);
-    Some(id)
+    Some((id, placed))
 }

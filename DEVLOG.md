@@ -2,6 +2,16 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P12-S6 HTML templates: tables and placeholders
+Result: template tables keep header rows, column widths, lines and backgrounds; `data-ledger-table`, `data-ledger-name`, `{{name}}` and `data-ledger-chart` make a template live. Phase 12 is complete.
+
+| Acceptance | |
+| --- | --- |
+| Table widths, lines, fills; computational table with formulas; field and chart bound to it | pass (`html_import`) |
+| Sample templates, Chromium vs Ledger, pixels differing: memo 4.0%, newsletter 3.1%, statement 11.1% | recorded (`docs/html-templates/`) |
+
+Findings: fixed a bug since P9-S4: list bullets and numbers showed with a stray `|` in the page view and PDF. Table rows are tighter than in a browser (Ledger's cell padding is fixed), which is most of the statement's difference; boxes have fixed padding; fonts are the two bundled ones.
+
 ## 2026-12-28 · P12-S5 HTML templates: styles and pages
 Result: File > Import HTML template opens an `.html` file and its CSS as a new document with its page size and margins, named styles, header and footer, lists, pictures and two-picture rows.
 

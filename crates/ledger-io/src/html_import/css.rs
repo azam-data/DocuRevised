@@ -80,7 +80,15 @@ fn spread(name: &str, value: &str, put: &mut dyn FnMut(&str, &str)) {
         }
         "border" | "border-top" | "border-right" | "border-bottom" | "border-left" => {
             let drawn = parts.iter().any(|p| BORDER_STYLES.contains(&p.to_ascii_lowercase().as_str()));
-            put("border", if drawn { "solid" } else { "none" });
+            let value = if drawn { "solid" } else { "none" };
+            if drawn || name == "border" {
+                put("border", value);
+            }
+            for side in ["top", "right", "bottom", "left"] {
+                if name == "border" || name.ends_with(side) {
+                    put(&format!("border-side-{side}"), value);
+                }
+            }
         }
         "border-style" => put("border", if value == "none" { "none" } else { "solid" }),
         "background" => {

@@ -1,10 +1,12 @@
 //! HTML/CSS template import (P12-S5, D8): the page, the named styles, the
 //! running header and footer, lists, pictures and two-picture rows of an
 //! `.html` file become a new document. `css.rs` reads the style sheets and
-//! does the cascade, `style.rs` computes each element's style.
+//! does the cascade, `style.rs` computes each element's style, `table.rs`
+//! reads tables and the placeholders that make a template live (P12-S6).
 
 mod css;
 mod style;
+mod table;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -15,14 +17,14 @@ use ledger_model::lists::MAX_LEVEL;
 
 use ledger_model::{
     Alignment, Block, BlockKind, ColumnItem, Document, ImageFormat, ImageSpec, Link, ListItem, ListKind, ListStart,
-    Margins, Media, NORMAL, Paper, ParaFormat, ParaStyle, Paragraph, Run, TextStyle, media_name,
+    Margins, Media, NORMAL, Paper, ParaFormat, ParaStyle, Paragraph, Run, TableId, TextStyle, media_name,
 };
 use scraper::node::{Element, Node};
 use scraper::{ElementRef, Html, Selector};
 
 use crate::FileError;
 use crate::docx_import::Imported;
-use crate::html_paste::{cells_of, read_table};
+use crate::html_paste::cells_of;
 use css::Sheet;
 use style::{Computed, length};
 
@@ -48,6 +50,8 @@ struct Draft {
 enum Item {
     Text(Draft),
     Block(BlockKind),
+    /// `data-ledger-chart`: made once every table is read.
+    Chart(table::ChartMark),
 }
 
 /// What an element hands down to what is inside it.
@@ -72,6 +76,8 @@ struct Reader {
     items: Vec<Item>,
     draft: Option<Draft>,
     report: BTreeSet<String>,
+    /// Computational tables bound by `data-ledger-table`.
+    bound: Vec<TableId>,
     /// Elements taken as the running header and footer.
     running: Vec<ego_tree::NodeId>,
 }
@@ -97,6 +103,7 @@ pub fn import(path: &Path) -> Result<Imported, FileError> {
         items: vec![],
         draft: None,
         report: BTreeSet::new(),
+        bound: vec![],
         running: vec![],
     };
     r.style_sheets(&parsed);
@@ -350,6 +357,11 @@ impl Reader {
         }
         self.not_allowed(&declared);
         let computed = cx.computed.child(name, &declared);
+        if let Some(of) = e.attr("data-ledger-chart") {
+            self.flush();
+            self.items.push(Item::Chart(table::ChartMark::read(of, e)));
+            return;
+        }
         match name {
             "br" => {
                 if let Some(d) = &mut self.draft {
@@ -360,10 +372,7 @@ impl Reader {
             "img" => return self.picture(e, &declared),
             "table" if cells_of(n).len() > 1 || cells_of(n).first().is_some_and(|r| r.len() > 1) => {
                 self.flush();
-                if let Some(table) = read_table(n, &mut self.doc) {
-                    self.items.push(Item::Block(BlockKind::Table { table }));
-                }
-                return;
+                return self.table(element, computed, cx);
             }
             _ => {}
         }
@@ -564,16 +573,21 @@ impl Reader {
         for (name, look) in &made {
             self.doc.styles.paragraph.insert(name.clone(), *look);
         }
+        self.formulas();
         for item in std::mem::take(&mut self.items) {
             let kind = match item {
                 Item::Block(kind) => kind,
                 Item::Text(d) => self.paragraph(d),
+                Item::Chart(mark) => match self.chart(mark) {
+                    Some(chart) => BlockKind::Chart { chart },
+                    None => continue,
+                },
             };
             self.push(kind);
         }
     }
 
-    fn paragraph(&self, d: Draft) -> BlockKind {
+    fn paragraph(&mut self, d: Draft) -> BlockKind {
         let name = if d.list.is_some() { NORMAL.to_string() } else { d.name };
         let look = self.doc.styles.para(&name);
         let mut runs: Vec<Run> = vec![];
@@ -593,18 +607,15 @@ impl Reader {
                 link: span.link,
                 ..TextStyle::default()
             };
-            match runs.last_mut() {
-                Some(Run::Text { text, style: last }) if *last == style => text.push_str(&span.text),
-                _ => runs.push(Run::Text { text: span.text.replace('\u{a0}', " "), style }),
-            }
+            self.fill_in(&span.text.replace('\u{a0}', " "), style, &mut runs);
         }
         let b = &d.block;
         let differs = |v: f32, from: f32| ((v - from).abs() >= 0.75).then(|| v.max(0.0).round() as u16);
         let list = d.list;
         let format = ParaFormat {
             line_pct: b.line.map(|l| (l / 1.2 * 100.0).round() as u16).filter(|p| p.abs_diff(100) > 8),
-            before_pt: differs(b.top_pt, look.space_before_pt).filter(|_| list.is_none()),
-            after_pt: differs(b.bottom_pt, look.space_after_pt).filter(|_| list.is_none()),
+            before_pt: differs(spacing(b).0, look.space_before_pt).filter(|_| list.is_none()),
+            after_pt: differs(spacing(b).1, look.space_after_pt).filter(|_| list.is_none()),
             indent_mm: if list.is_some() { None } else { differs(mm(b.left_pt), look.indent_mm).and_then(|v| whole(f32::from(v))) },
             first_mm: None,
             shading: b.fill,
@@ -625,6 +636,14 @@ impl Reader {
     }
 }
 
+/// Space above and below in Ledger's terms. A browser's line box holds space
+/// above and below the letters that Ledger's blocks do not, so it is added to
+/// the margins (which collapse in both).
+fn spacing(c: &Computed) -> (f32, f32) {
+    let leading = (c.line.unwrap_or(1.15) - 0.66).max(0.0) * c.size_pt;
+    (c.top_pt.max(0.0) + leading, c.bottom_pt.max(0.0) + leading)
+}
+
 fn para_style(c: &Computed, heading: bool) -> ParaStyle {
     ParaStyle {
         font: c.font,
@@ -632,8 +651,8 @@ fn para_style(c: &Computed, heading: bool) -> ParaStyle {
         color: c.color,
         bold: c.bold,
         italic: c.italic,
-        space_before_pt: c.top_pt.max(0.0),
-        space_after_pt: c.bottom_pt.max(0.0),
+        space_before_pt: spacing(c).0,
+        space_after_pt: spacing(c).1,
         indent_mm: mm(c.left_pt).max(0.0),
         first_line_mm: mm(c.first_pt).max(0.0),
         keep_with_next: heading,
