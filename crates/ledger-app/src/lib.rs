@@ -57,6 +57,7 @@ mod formula_bar;
 pub mod formula_edit;
 mod grid;
 mod modal;
+mod pdf_ui;
 mod outline;
 mod workspace;
 pub mod number_format;

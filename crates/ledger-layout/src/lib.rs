@@ -18,6 +18,7 @@ mod extract;
 mod running;
 pub mod fonts;
 mod hit;
+mod pdf;
 mod source;
 mod styles;
 mod table;
@@ -35,6 +36,7 @@ pub use hit::{BlockBox, CaretBox, ColBox, GlyphBox, Hit, LineBox, RowBox, TableB
 pub use table::TABLE_PT;
 pub use extract::{pdf_attachments, plain_text, table_csv};
 pub use text::str_lit;
+pub use pdf::{PdfSettings, parse_pages};
 pub use styles::styles_source;
 
 /// The helpers every generated document starts with.

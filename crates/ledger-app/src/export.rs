@@ -3,17 +3,33 @@
 
 use std::path::Path;
 
+use ledger_layout::PdfSettings;
+use ledger_model::{BlockKind, ColumnItem, Document};
+
 use crate::session::Session;
 
 /// Compile the session's document and write the PDF to `path` (through a temp file, so a
 /// failed export never leaves half a PDF). The error is one line for the status bar.
 pub fn export_pdf(session: &Session, path: &Path) -> Result<usize, String> {
+    export_pdf_with(session, path, &PdfSettings::default())
+}
+
+/// [`export_pdf`] with the options of File > PDF options (P10-S2).
+pub fn export_pdf_with(session: &Session, path: &Path, settings: &PdfSettings) -> Result<usize, String> {
+    let doc = with_alt_text(&session.doc);
     // Every table also goes into the PDF as CSV (P10-S1): the exact values for readers that cannot extract the page's text well.
-    let mut source = ledger_layout::typst_source(&session.doc, session.calc());
-    source.push_str(&ledger_layout::pdf_attachments(&session.doc, session.calc()));
+    let mut source = ledger_layout::typst_source(&doc, session.calc());
+    let title = match doc.meta.title.trim() {
+        "" => "Report",
+        t => t,
+    };
+    source.push_str(&format!("#set document(title: {})\n", ledger_layout::str_lit(title)));
+    let attachments = ledger_layout::pdf_attachments(&doc, session.calc());
+    let settings = PdfSettings { attachments: !attachments.is_empty(), ..settings.clone() };
+    source.push_str(&attachments);
     let bytes = ledger_layout::Compiler::new()
-        .pdf_with(&source, &ledger_layout::Assets::of_media(&session.doc))
-        .map_err(|errs| format!("Could not lay out the document: {}", errs.first().cloned().unwrap_or_default()))?;
+        .pdf_export(&source, &ledger_layout::Assets::of_media(&doc), &settings)
+        .map_err(|errs| format!("Could not make the PDF: {}", errs.first().cloned().unwrap_or_default()))?;
     let mut tmp = path.as_os_str().to_os_string();
     tmp.push(".tmp");
     let tmp = std::path::PathBuf::from(tmp);
@@ -40,4 +56,47 @@ pub fn export_text(session: &Session, path: &Path) -> Result<usize, String> {
     let text = ledger_layout::plain_text(&session.doc, session.calc());
     std::fs::write(path, &text).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
     Ok(text.len())
+}
+
+/// A copy of the document where every picture and chart has alternative text
+/// for the PDF's tags: its own, else the caption next to it, else its kind.
+fn with_alt_text(doc: &Document) -> Document {
+    let labels = ledger_model::captions::caption_labels(doc);
+    let caption = |i: usize| {
+        // The caption usually follows; some go above.
+        [Some(i + 1), i.checked_sub(1)].into_iter().flatten().find_map(|j| {
+            let b = doc.blocks.get(j)?;
+            let label = labels.get(&b.id)?;
+            let BlockKind::Paragraph { para } = &b.kind else { return None };
+            Some(format!("{label}: {}", ledger_model::captions::plain_text(para)))
+        })
+    };
+    let mut out = doc.clone();
+    for (i, block) in out.blocks.iter_mut().enumerate() {
+        let mut charts = Vec::new();
+        match &mut block.kind {
+            BlockKind::Image { image } if image.alt.trim().is_empty() => {
+                image.alt = caption(i).unwrap_or_else(|| "Picture".into());
+            }
+            BlockKind::Chart { chart } => charts.push(*chart),
+            BlockKind::Columns { left, right } => {
+                for side in [left, right].into_iter().flatten() {
+                    match side {
+                        ColumnItem::Chart(c) => charts.push(*c),
+                        ColumnItem::Image(image) if image.alt.trim().is_empty() => {
+                            image.alt = caption(i).unwrap_or_else(|| "Picture".into());
+                        }
+                        ColumnItem::Image(_) => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+        for id in charts {
+            if let Some(c) = out.charts.get_mut(&id).filter(|c| c.title.trim().is_empty()) {
+                c.title = caption(i).unwrap_or_else(|| "Chart".into());
+            }
+        }
+    }
+    out
 }

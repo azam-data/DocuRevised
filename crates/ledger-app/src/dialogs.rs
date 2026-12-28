@@ -59,6 +59,8 @@ pub(crate) enum Dialog {
     Unprinted,
     /// Table Design > Borders…, Fill colour… (P9-S12), shown by `cells_ui`.
     Borders(crate::cells_ui::BordersDraft),
+    /// File > PDF options… (P10-S2), shown by `pdf_ui`.
+    PdfOptions(ledger_layout::PdfSettings),
     Fill(crate::cells_ui::FillDraft),
 }
 
@@ -124,6 +126,12 @@ impl LedgerApp {
             Dialog::Names(_) => {
                 if let Some(d) = self.dialog.take() {
                     self.dialog = self.names_dialog(ctx, d);
+                }
+                return;
+            }
+            Dialog::PdfOptions(_) => {
+                if let Some(Dialog::PdfOptions(d)) = self.dialog.take() {
+                    self.dialog = self.pdf_dialog(ctx, d);
                 }
                 return;
             }

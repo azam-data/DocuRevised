@@ -247,3 +247,21 @@ fn new_from_template_and_find_dialogs() {
     assert!(h.state().session.find("Board", true).is_empty());
     assert!(!h.state().session.find("Council", true).is_empty(), "replaced, not deleted");
 }
+
+#[test]
+fn pdf_options_dialog_opens_and_refuses_a_bad_range() {
+    let mut h = harness(1400.0);
+    click(&mut h, "File");
+    click(&mut h, "Export PDF with options…");
+    h.step();
+    assert!(h.query_by_label("Accessible (PDF/UA-1)").is_some());
+    let pages = "Pages (empty for all), for example 1-3, 5";
+    h.get_by_label(pages).click();
+    h.step();
+    h.get_by_label(pages).type_text("x");
+    h.step();
+    h.step();
+    assert!(h.query_by_label_contains("Pages must look like").is_some());
+    click(&mut h, "Cancel");
+    assert!(h.query_by_label("Accessible (PDF/UA-1)").is_none());
+}

@@ -34,7 +34,8 @@ impl LedgerApp {
     /// An export first lists failing checks, totals that do not foot, errors
     /// and blank inputs; the user can go to one or export anyway.
     pub(crate) fn export_guard(&mut self, action: Action) -> bool {
-        if !matches!(action, Action::ExportPdf | Action::ExportXlsx | Action::ExportDocx | Action::ExportText) {
+        if !matches!(action, Action::ExportPdf | Action::ExportXlsx | Action::ExportDocx | Action::ExportText
+            | Action::More(crate::more_actions::More::PdfOptions)) {
             return false;
         }
         let warnings = self.session.export_warnings();
@@ -50,6 +51,9 @@ impl LedgerApp {
     pub(crate) fn export_now(&mut self, action: Action) {
         match action {
             Action::ExportPdf => self.export_pdf(),
+            Action::More(crate::more_actions::More::PdfOptions) => {
+                self.dialog = Some(crate::dialogs::Dialog::PdfOptions(self.pdf_options.clone()));
+            }
             Action::ExportXlsx => self.export_xlsx(),
             Action::ExportDocx => self.export_docx(),
             Action::ExportText => self.export_text(),
