@@ -402,3 +402,26 @@ pub fn paste(doc: &Document, ids: &mut IdGen, at: DocPos, frag: &Fragment) -> Op
     }
     Some((Command::Batch(ins.cmds), caret))
 }
+
+/// [`paste`] for text from another program: on an empty line the first
+/// paragraph keeps its own heading level, alignment and list marker.
+pub fn paste_rich(doc: &Document, ids: &mut IdGen, at: DocPos, frag: &Fragment) -> Option<(Command, DocPos)> {
+    let (mut cmd, caret) = paste(doc, ids, at, frag)?;
+    let host = &doc.blocks[doc.block_index(at.block)?];
+    let empty = para_of(&host.kind).is_some_and(|p| p.char_len() == 0);
+    if let (true, Some(Piece::Text { heading, para }), Command::Batch(cmds)) = (empty, frag.pieces.first(), &mut cmd) {
+        for c in cmds {
+            if let Command::SetBlock { id, kind } = c
+                && *id == host.id
+                && let Some(runs) = para_of(kind).map(|p| p.runs.clone())
+            {
+                let para = Paragraph { runs, ..para.clone() };
+                *kind = match heading {
+                    Some(level) => BlockKind::Heading { level: *level, para },
+                    None => BlockKind::Paragraph { para },
+                };
+            }
+        }
+    }
+    Some((cmd, caret))
+}

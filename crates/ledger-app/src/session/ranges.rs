@@ -1,9 +1,9 @@
-//! Edits on a selection that runs across blocks (P8-S3): delete, cut, copy, paste,
+//! Edits on a selection that runs across blocks (P8-S3): delete, cut, copy, paste, paste_rich,
 //! style and alignment. Each is one undo step; the commands come from
 //! `ledger_model` (`range.rs`, `fragment.rs`).
 
 use ledger_model::{
-    Alignment, Command, DocPos, DocRange, Fragment, Paragraph, Piece, StyleProp, align_range, copy_range, delete_range, paste,
+    Alignment, Command, DocPos, DocRange, Fragment, Paragraph, Piece, StyleProp, align_range, copy_range, delete_range, paste, paste_rich,
     style_range,
 };
 
@@ -42,6 +42,13 @@ impl Session {
     pub fn paste(&mut self, at: DocPos, frag: &Fragment) -> Option<DocPos> {
         let mut ids = self.doc.ids.clone();
         let (cmd, caret) = paste(&self.doc, &mut ids, at, frag)?;
+        self.apply_with_ids(cmd, ids).then_some(caret)
+    }
+
+    /// Paste what another program put on the clipboard (P12-S4).
+    pub fn paste_rich(&mut self, at: DocPos, frag: &Fragment) -> Option<DocPos> {
+        let mut ids = self.doc.ids.clone();
+        let (cmd, caret) = paste_rich(&self.doc, &mut ids, at, frag)?;
         self.apply_with_ids(cmd, ids).then_some(caret)
     }
 

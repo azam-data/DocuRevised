@@ -4,8 +4,9 @@
 //! values, under the cell's number format).
 //!
 //! Pasting back: if the system clipboard still holds the plain text Ledger put
-//! there, the own format is used (styles, tables and charts survive); anything
-//! else is pasted as plain text.
+//! there, the own format is used (styles, tables and charts survive). Else the
+//! HTML from Word, Excel or a browser, if it has any formatting (P12-S4); else
+//! the plain text.
 
 use std::fmt::Write as _;
 
@@ -52,10 +53,53 @@ pub fn copy(session: &Session, range: DocRange) -> Option<(Fragment, Copied)> {
     Some((frag, copied))
 }
 
-/// Paste at `at`: Ledger's own copy if `system_text` is still it, else the text.
-pub fn paste(session: &mut Session, board: &Clipboard, at: DocPos, system_text: &str) -> Option<DocPos> {
-    match board.fragment_for(system_text) {
-        Some(frag) => session.paste(at, &frag.clone()),
+/// The system clipboard's HTML, if it holds any.
+pub fn system_html() -> Option<String> {
+    arboard::Clipboard::new().ok()?.get().html().ok()
+}
+
+/// Letters and digits only: what two forms of the same copy agree on.
+fn letters(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+/// The HTML as a fragment, when it is worth more than the plain text: it has a
+/// table, heading, list or formatting, and its words are the ones being pasted.
+fn rich_fragment(html: &str, system_text: &str) -> Option<Fragment> {
+    let doc = ledger_io::html_paste::read(html)?;
+    let (first, last) = (doc.blocks.first()?, doc.blocks.last()?);
+    let all = DocRange::new(DocPos::new(first.id, 0), DocPos::new(last.id, usize::MAX));
+    let frag = ledger_model::copy_range(&doc, all)?;
+    let formatted = frag.pieces.iter().any(|p| match p {
+        Piece::Text { heading, para } => {
+            heading.is_some()
+                || para.list.is_some()
+                || para.align != Alignment::Left
+                || para.runs.iter().any(|r| matches!(r, Run::Text { style, .. } if *style != Default::default()))
+        }
+        _ => true,
+    });
+    // Word's list markers are in the plain text but not in the paragraphs, so
+    // look for each piece's start rather than comparing the whole.
+    let wanted = letters(system_text);
+    let same = frag.pieces.iter().all(|p| {
+        let words = match p {
+            Piece::Text { para, .. } => para.runs.iter().filter_map(|r| if let Run::Text { text, .. } = r { Some(text.as_str()) } else { None }).collect(),
+            _ => String::new(),
+        };
+        wanted.contains(&letters(&words).chars().take(30).collect::<String>())
+    });
+    (formatted && same && !wanted.is_empty()).then_some(frag)
+}
+
+/// Paste at `at`: Ledger's own copy if `system_text` is still it, else the
+/// formatted `html`, else the text.
+pub fn paste(session: &mut Session, board: &Clipboard, at: DocPos, system_text: &str, html: Option<&str>) -> Option<DocPos> {
+    if let Some(frag) = board.fragment_for(system_text) {
+        return session.paste(at, &frag.clone());
+    }
+    match html.and_then(|h| rich_fragment(h, system_text)) {
+        Some(frag) => session.paste_rich(at, &frag),
         None => session.paste_text(at, system_text),
     }
 }

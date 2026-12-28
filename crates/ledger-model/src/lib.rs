@@ -35,7 +35,7 @@ pub use document::{
     Alignment, Block, BlockKind, ColumnItem, Document, HeaderFooter, Margins, Meta, PageNumbers, PageSetup, Paper, Paragraph,
     ParaFormat, Run, Script, TextStyle,
 };
-pub use fragment::{Fragment, Piece, SidePiece, copy_range, paste};
+pub use fragment::{Fragment, Piece, SidePiece, copy_range, paste, paste_rich};
 pub use media::{ImageFormat, ImageSpec, Media, media_name};
 pub use links::Link;
 pub use shapes::{ShapeKind, ShapeSpec};
