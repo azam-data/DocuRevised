@@ -93,6 +93,10 @@ pub enum Command {
     /// Puts, replaces (`Some`) or removes (`None`) a chart's spec. Its block is
     /// inserted and removed separately.
     SetChart { id: ChartId, chart: Option<Box<ChartSpec>> },
+    /// Change the records of tracked changes (P18-S2).
+    SetTracks { delta: Box<crate::review::Delta> },
+    /// Accept or reject changes (P18-S2): parts of the document replaced at once.
+    Swap { swap: Box<crate::review::Swap> },
     /// Several commands as one undoable step, applied in order. If one fails,
     /// those already applied are undone and the document is unchanged.
     Batch(Vec<Command>),
@@ -411,6 +415,8 @@ impl Command {
                 };
                 SetCell { table, row, col, cell: old }
             }
+            SetTracks { delta } => SetTracks { delta: Box::new(delta.swap(doc)) },
+            Swap { swap } => Swap { swap: Box::new(swap.swap(doc)?) },
             Batch(cmds) => {
                 let mut inverses = Vec::with_capacity(cmds.len());
                 for cmd in cmds {
@@ -443,9 +449,11 @@ fn take_where<K: Ord + Copy, V>(
 pub const HISTORY_BYTES: usize = 64 * 1024 * 1024;
 
 fn paragraph_bytes(p: &Paragraph) -> usize {
-    32 + p
-        .runs
-        .iter()
+    32 + runs_bytes(&p.runs)
+}
+
+pub(crate) fn runs_bytes(runs: &[Run]) -> usize {
+    runs.iter()
         .map(|r| match r {
             Run::Text { text, .. } => 48 + text.len(),
             _ => 48,
@@ -453,7 +461,7 @@ fn paragraph_bytes(p: &Paragraph) -> usize {
         .sum::<usize>()
 }
 
-fn kind_bytes(kind: &BlockKind) -> usize {
+pub(crate) fn kind_bytes(kind: &BlockKind) -> usize {
     match kind {
         BlockKind::Paragraph { para } | BlockKind::Heading { para, .. } => paragraph_bytes(para),
         _ => 32,
@@ -468,7 +476,7 @@ fn cell_bytes(cell: &Cell) -> usize {
     48 + input + cell.format.as_ref().map_or(0, String::len)
 }
 
-fn table_bytes(t: &Table) -> usize {
+pub(crate) fn table_bytes(t: &Table) -> usize {
     256 + t.name.len() + 16 * (t.rows.len() + t.columns.len() + t.merges.len())
         + t.cells.values().map(|c| 24 + cell_bytes(c)).sum::<usize>()
 }
@@ -490,6 +498,8 @@ impl Command {
             SetMerges { merges, .. } => 16 * merges.len(),
             SetComment { comment, .. } => comment.as_ref().map_or(0, |c| c.text.len() + c.replies.iter().map(|r| 48 + r.text.len()).sum::<usize>()),
             SetChart { chart, .. } => chart.as_ref().map_or(0, |_| 512),
+            SetTracks { delta } => delta.approx_bytes(),
+            Swap { swap } => swap.approx_bytes(),
             Batch(list) => list.iter().map(Command::approx_bytes).sum(),
             _ => 128,
         }
@@ -526,6 +536,15 @@ impl History {
     /// Number of steps that can be undone.
     pub fn undo_steps(&self) -> usize {
         self.undo.len()
+    }
+
+    /// Record an edit that was applied outside (P18-S2): `inverse` undoes it.
+    /// `merged`: part of the last undo step, as [`History::apply_merged`].
+    pub fn applied(&mut self, inverse: Command, merged: bool) {
+        if !merged || self.undo.is_empty() {
+            self.push_undo(inverse);
+        }
+        self.clear_redo();
     }
 
     fn push_undo(&mut self, cmd: Command) {

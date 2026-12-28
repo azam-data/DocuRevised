@@ -444,6 +444,9 @@ pub struct Document {
     /// Review comments (P18-S1) by number, named by `TextStyle::comment` or a cell.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub comments: BTreeMap<u32, crate::comments::Comment>,
+    /// Tracked changes (P18-S2); `None` when tracking is off and nothing waits for an answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<Box<crate::review::Review>>,
 }
 
 impl Document {

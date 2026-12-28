@@ -21,6 +21,7 @@ mod page_layout;
 mod roll;
 mod checks;
 mod comments;
+mod review;
 mod problems;
 mod rules;
 mod filters;
@@ -287,7 +288,7 @@ impl Session {
 
     pub fn apply(&mut self, cmd: Command) -> Result<(), CommandError> {
         self.typing = None;
-        self.history.apply(&mut self.doc, cmd)?;
+        self.run(cmd, false)?;
         self.update_dirty();
         Ok(())
     }
@@ -383,11 +384,7 @@ impl Session {
         let ends_word = inserted.ends_with(char::is_whitespace);
         tb.text = text;
         let cmd = Command::SetBlock { id, kind: tb.to_kind() };
-        let result = if self.typing == Some(id) {
-            self.history.apply_merged(&mut self.doc, cmd)
-        } else {
-            self.history.apply(&mut self.doc, cmd)
-        };
+        let result = self.run(cmd, self.typing == Some(id));
         self.update_dirty();
         self.typing = if result.is_ok() && !ends_word { Some(id) } else { None };
         None
@@ -577,6 +574,7 @@ impl Session {
             || a.tables != b.tables
             || a.charts != b.charts
             || a.comments != b.comments
+            || a.review != b.review
             || a.styles != b.styles
             || a.links != b.links
             || a.names != b.names

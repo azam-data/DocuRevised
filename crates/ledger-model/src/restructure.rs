@@ -123,7 +123,7 @@ fn sides<T: Copy>(first: T, last: T, a_low: bool) -> (T, T) {
 
 /// New corners of a range along one axis once `gone` is deleted. Unchanged if
 /// a corner is already missing or no line of the range stays.
-fn shrink<T: Copy + PartialEq>(order: &[T], a: T, b: T, gone: &[T]) -> (T, T) {
+pub(crate) fn shrink<T: Copy + PartialEq>(order: &[T], a: T, b: T, gone: &[T]) -> (T, T) {
     let Some((ia, ib)) = span(order, &a, &b) else {
         return (a, b);
     };
@@ -137,7 +137,7 @@ fn shrink<T: Copy + PartialEq>(order: &[T], a: T, b: T, gone: &[T]) -> (T, T) {
 
 /// New corners of a range along one axis when `old` becomes `new`: the range's
 /// lines that are still inside its old span of positions.
-fn reorder<T: Copy + PartialEq>(old: &[T], new: &[T], moved: &[T], a: T, b: T) -> (T, T) {
+pub(crate) fn reorder<T: Copy + PartialEq>(old: &[T], new: &[T], moved: &[T], a: T, b: T) -> (T, T) {
     let Some((ia, ib)) = span(old, &a, &b) else {
         return (a, b);
     };
