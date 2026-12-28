@@ -11,6 +11,11 @@ path = "src/main.rs"
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
 # Both back ends: wgpu first, OpenGL (glow) as the fallback when wgpu cannot start.
 eframe = { version = "0.37.0", features = ["glow"] }
+# Update check (P17-S2): HTTPS with the system's certificates, and checksums.
+sha2 = "0.11"
+ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier"] }
+# Hunspell spell check in pure Rust (P16-S2); dictionaries in dict/.
+spellbook = "0.4.2"
 ttf-parser = "0.25.1"
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
 ledger-chart = { path = "../ledger-chart" }
@@ -31,6 +36,12 @@ zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 # Native crash catcher and message box (crash_win.rs); already in the tree through winit.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
+
+# macOS (P16-S3): the native menu bar and documents opened from Finder.
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.22.3", default-features = false }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSObject", "NSString", "NSURL", "NSNotification", "NSAppleEventDescriptor", "NSAppleEventManager"] }
 
 [dev-dependencies]
 pulldown-cmark = { version = "0.13", default-features = false }

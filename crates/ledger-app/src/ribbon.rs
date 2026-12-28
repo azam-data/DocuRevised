@@ -262,7 +262,8 @@ impl LedgerApp {
                     for c in &items {
                         let on = c.action == Action::ShowFormulas && self.session.show_formulas
                             || c.action == Action::More(crate::more_actions::More::Look(crate::appearance::LookCmd::HighContrast))
-                                && self.look.high_contrast;
+                                && self.look.high_contrast
+                            || c.action == Action::More(crate::more_actions::More::Spell(crate::spell_ui::SpellCmd::Language(self.session.doc.language)));
                         button(ui, c, look, on, &Self::shortcut_text(&ctx, c.action), actions);
                     }
                     if tab == Tab::View && g == "Zoom" {
@@ -290,10 +291,12 @@ impl LedgerApp {
 
     fn backstage(&mut self, ui: &mut Ui, all: &[Cmd], look: &Look, actions: &mut Vec<Action>) {
         let ctx = ui.ctx().clone();
-        for g in ["Document", "Save", "Export", "Import", "Exit"] {
+        for g in ["Document", "Save", "Export", "Import", "Help", "Exit"] {
             ui.vertical(|ui| {
                 for c in all.iter().filter(|c| c.tab == Tab::File && c.group == g) {
-                    button(ui, c, look, false, &Self::shortcut_text(&ctx, c.action), actions);
+                    let on = c.action == Action::More(crate::more_actions::More::Help(crate::update_ui::HelpCmd::AtStart))
+                        && self.updates.at_start();
+                    button(ui, c, look, on, &Self::shortcut_text(&ctx, c.action), actions);
                 }
                 if g == "Document" {
                     crate::autosave::recent_menu(ui, self.autosave.as_ref().map(|a| &a.recent), actions);

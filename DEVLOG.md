@@ -2,6 +2,59 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P17-S2 Update notice
+
+Result: File > Help: check for updates, check at start (off by default, at most daily) and copy the crash report. A portable Windows copy can download the release, check its SHA-256 sum and replace itself; other copies open the download page.
+
+| Item | Result |
+| --- | --- |
+| Newer version offered; damaged download changes nothing | pass (fake network) |
+| Against a real GitHub release | **not run**: there is no release yet |
+
+Findings: the sums catch a damaged download, not a forged release, since nothing is signed. Phases 16 and 17 complete; that is the end of the roadmap.
+
+## 2026-12-28 · P17-S1 Release pipeline
+
+Result: pushing a `v<version>` tag runs all of CI, builds every platform and publishes a GitHub Release with SHA-256 sums. Windows also gets a per-user installer (no admin) that opens `.ldg` files. `CHANGELOG.md`, `docs/RELEASE.md`. No tag was pushed.
+
+| Item | Result |
+| --- | --- |
+| Installer builds, installs and uninstalls on windows-latest | CI |
+| Release workflow run | **not run**: needs the owner's tag |
+
+Findings: WiX 4 instead of `cargo-wix` (per-user scope is direct). Nothing is code signed.
+
+## 2026-12-28 · P16-S4 Linux
+
+Result: an AppImage, a `.desktop` file, the `.ldg` file type and `install.sh` (per user, no root) in the Linux build; the window's app id matches the desktop file. Wayland, X11 and the portal file dialogs were already on.
+
+| Item | Result |
+| --- | --- |
+| AppImage builds and opens a window in CI | CI |
+| GNOME and KDE desktops by hand | **not run** |
+
+## 2026-12-28 · P16-S3 macOS
+
+Result: `Ledger.app` with the `.ldg` file type (`scripts/macos_bundle.sh`), a native menu bar, documents opened from Finder (asking about unsaved changes first), Ctrl+Tab for the data view, and a `macos` CI job that runs the tests and opens a document through the app.
+
+| Item | Result |
+| --- | --- |
+| Tests and Finder open on macos-latest | CI |
+| A real Mac, VoiceOver | **not run** |
+
+Findings: unsigned (no Apple developer account), so the first start needs right-click > Open. "Quit" from the Dock skips the unsaved changes question; autosave recovery covers it. Settings and logs go to `~/Library/Application Support/Ledger`.
+
+## 2026-12-28 · P16-S2 Spell check
+
+Result: misspelled words have a red wavy underline on the page. Right-click gives suggestions, Ignore word and Add to dictionary (`words.txt` in the profile folder). Review tab: next misspelling, English (UK, the default), English (US) or none, saved per document.
+
+| Item | Result |
+| --- | --- |
+| UK and US spelling, added words kept, correction is one undo step | pass |
+| Language saved in the `.ldg` | pass |
+
+Findings: `spellbook` reads the SCOWL Hunspell dictionaries, built into the executable (about 1.1 MB). Paragraphs and headings are checked; table cells, footnotes and the classic block column are not.
+
 ## 2026-12-28 · P16-S1 Accessibility
 
 Result: View > Appearance sets the interface size (90% to 175%) and a high-contrast theme, kept in the profile folder. `tests/access.rs` checks that every control on every ribbon tab, the classic menus, the main dialogs and side panes has a name.

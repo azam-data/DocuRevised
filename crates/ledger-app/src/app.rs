@@ -74,10 +74,15 @@ pub(crate) enum Next {
     ImportDocx,
     /// File > Import HTML template (P12-S5).
     ImportHtml,
+    /// A file handed over by the system (P16-S3).
+    OpenFile,
     Quit,
 }
 
 const CTRL_ALT: Modifiers = Modifiers::COMMAND.plus(Modifiers::ALT);
+
+/// Ctrl+Tab. On macOS too: Cmd+Tab belongs to the app switcher.
+const TAB_SWITCH: Modifiers = if cfg!(target_os = "macos") { Modifiers::CTRL } else { Modifiers::COMMAND };
 
 const SHORTCUTS: [(Action, Modifiers, Key); 27] = [
     // Most specific first: Ctrl+Shift+S before Ctrl+S, Ctrl+Shift+Z before Ctrl+Z,
@@ -108,7 +113,7 @@ const SHORTCUTS: [(Action, Modifiers, Key); 27] = [
     (Action::Justify, Modifiers::COMMAND, Key::J),
     (Action::PageBreak, Modifiers::COMMAND, Key::Enter),
     (Action::More(crate::more_actions::More::Link), Modifiers::COMMAND, Key::K),
-    (Action::More(crate::more_actions::More::DataView), Modifiers::COMMAND, Key::Tab),
+    (Action::More(crate::more_actions::More::DataView), TAB_SWITCH, Key::Tab),
 ];
 
 pub struct LedgerApp {
@@ -133,6 +138,8 @@ pub struct LedgerApp {
     pub(crate) autosave: Option<crate::autosave::Autosave>,
     pub(crate) ribbon: crate::ribbon::Ribbon,
     pub(crate) look: crate::appearance::Appearance,
+    pub(crate) incoming: crate::incoming::Incoming,
+    pub(crate) updates: crate::update_ui::Updates,
 }
 
 impl LedgerApp {
@@ -154,6 +161,8 @@ impl LedgerApp {
             autosave: None,
             ribbon: Default::default(),
             look: Default::default(),
+            incoming: Default::default(),
+            updates: Default::default(),
         }
     }
 
@@ -190,6 +199,8 @@ impl LedgerApp {
                 self.dialog = Some(Dialog::InUse(path, who));
             }
         }
+        self.open_incoming(&ctx);
+        self.poll_updates();
         self.dialogs(&ctx);
         if let Some(auto) = &mut self.autosave {
             auto.tick(&ctx, &self.session);
@@ -577,7 +588,7 @@ impl LedgerApp {
     }
 
     /// `Ok`: go ahead. `Err`: ask about unsaved changes first.
-    fn guard(&mut self, ctx: &egui::Context, next: Result<Next, Next>) {
+    pub(crate) fn guard(&mut self, ctx: &egui::Context, next: Result<Next, Next>) {
         match next {
             Ok(n) => self.continue_with(ctx, n),
             Err(n) => self.dialog = Some(Dialog::UnsavedChanges(n)),
@@ -601,6 +612,7 @@ impl LedgerApp {
             Next::OpenRecent(i) => self.open_recent(i),
             Next::ImportDocx => self.import_docx(),
             Next::ImportHtml => self.import_html(),
+            Next::OpenFile => self.open_given(),
             Next::Quit => {
                 self.quitting = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);

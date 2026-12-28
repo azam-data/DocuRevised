@@ -235,7 +235,16 @@ impl Preview {
             self.leave_cells(ed, &mut ops);
             self.click(session, ed, hit, false, 1, ui.input(|i| i.time));
         }
-        self.context_menu(resp);
+        if resp.secondary_clicked() {
+            self.misspelled = resp
+                .interact_pointer_pos()
+                .and_then(at)
+                .filter(|(_, hit)| matches!(hit, Hit::Text { .. }) && !session.is_read_only())
+                .and_then(|(_, hit)| crate::spell_ui::at(self, session, self.pos_of(session, hit)));
+        }
+        if let Some((found, choice)) = self.context_menu(resp) {
+            crate::spell_ui::apply(self, session, &found, choice);
+        }
         if resp.has_focus() {
             let typed = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. } | egui::Event::Text(_))));
             if self.cells.is_some() {
@@ -269,10 +278,18 @@ impl Preview {
 
     /// The right-click menu on the page: Cut, Copy, Paste, Select all. The
     /// commands run with the next keys, so they act on the page selection.
-    fn context_menu(&mut self, resp: &Response) {
+    fn context_menu(&mut self, resp: &Response) -> Option<(crate::spell_ui::Misspelled, crate::spell_ui::Choice)> {
         let has_sel = self.cells.is_none() && self.sel.is_some_and(|s| !s.is_collapsed());
         let on_text = self.cells.is_none() && self.sel.is_some();
-        resp.context_menu(|ui| {
+        let found = self.misspelled.take();
+        let mut picked = None;
+        let open = resp.context_menu(|ui| {
+            if let Some(f) = &found
+                && let Some(c) = crate::spell_ui::menu(ui, f)
+            {
+                picked = Some(c);
+                ui.close();
+            }
             let mut run = |ui: &mut Ui, label: &str, enabled: bool, input: Option<Input>| {
                 if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
                     match input {
@@ -290,6 +307,15 @@ impl Preview {
             ui.separator();
             run(ui, "Select all", true, Some(Input::SelectAll));
         });
+        match picked {
+            Some(c) => found.map(|f| (f, c)),
+            None => {
+                if open.is_some() {
+                    self.misspelled = found;
+                }
+                None
+            }
+        }
     }
 
     /// A press on a cell: select it, or point at it while a formula is typed.

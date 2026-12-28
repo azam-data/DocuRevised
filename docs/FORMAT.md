@@ -71,6 +71,8 @@ A file with `format_version` above this build's but `minimum_reader_version` not
 | `styles` | `{paragraph, character}` | named styles; omitted while they are the built-in ones (P9-S1, optional) | 3 |
 | `links` | object: number (as a string) -> `{"web": "https://…"}`, `{"file": "C:\\path"}` or `{"heading": block id}` | hyperlink targets named by text runs; only used ones are written (P9-S11, optional) | 3 |
 
+`language` (P16-S2, optional, no version bump): the spell check language, `"en-US"` or `"none"`; absent means `"en-GB"`.
+
 ### Block
 
 Common: `id` (number). The rest depends on `type`:

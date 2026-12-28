@@ -92,6 +92,10 @@ pub enum More {
     DataView,
     /// Interface size and high contrast (P16-S1).
     Look(crate::appearance::LookCmd),
+    /// Spell check (P16-S2).
+    Spell(crate::spell_ui::SpellCmd),
+    /// Updates and crash reports (P17-S2).
+    Help(crate::update_ui::HelpCmd),
     /// Cell formatting buttons (P9-S12).
     Cell(crate::cells_ui::CellCmd),
 }
@@ -121,6 +125,9 @@ impl More {
             More::Comment(c) => c != crate::comments_ui::CommentCmd::New || s.writable,
             More::Review(c) => s.writable || !c.edits(),
             More::Problems | More::Look(_) => true,
+            More::Spell(crate::spell_ui::SpellCmd::Next) => true,
+            More::Spell(_) => s.writable,
+            More::Help(_) => true,
             More::Names => s.writable,
             More::Rules => s.in_grid,
             More::SheetView => s.in_grid || s.on_table,
@@ -166,6 +173,8 @@ impl LedgerApp {
             More::Unprinted => return self.dialog = Some(Dialog::Unprinted),
             More::DataView => return self.toggle_data_view(),
             More::Look(c) => return self.look.run(c),
+            More::Spell(c) => return self.spell_command(c),
+            More::Help(c) => return self.help_command(ctx, c),
             _ => {}
         }
         if self.session.is_read_only() {
@@ -227,7 +236,7 @@ impl LedgerApp {
             More::TogglePrint => self.toggle_table_print(),
             More::Names => self.dialog = Some(Dialog::Names(self.names_draft())),
             More::Rules => self.dialog = Some(Dialog::Rules(self.rules_draft())),
-            More::ImportDocx | More::ImportHtml | More::NewFromTemplate | More::SaveTemplate | More::FindReplace | More::Problems | More::Trace | More::SheetView | More::Unprinted | More::DataView | More::Look(_) | More::Comment(_) | More::Review(_) => {}
+            More::ImportDocx | More::ImportHtml | More::NewFromTemplate | More::SaveTemplate | More::FindReplace | More::Problems | More::Trace | More::SheetView | More::Unprinted | More::DataView | More::Look(_) | More::Spell(_) | More::Help(_) | More::Comment(_) | More::Review(_) => {}
             More::Direct(d) => {
                 self.direct(d);
                 self.keep_caret();

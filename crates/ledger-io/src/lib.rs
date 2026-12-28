@@ -250,6 +250,8 @@ struct DocumentFile {
     /// Changes waiting to be accepted or rejected (P18-S2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     review: Option<Box<ledger_model::review::Review>>,
+    #[serde(default, skip_serializing_if = "is_default_language")]
+    language: ledger_model::Language,
 }
 
 pub fn backup_path(path: &Path) -> PathBuf {
@@ -438,6 +440,7 @@ fn encode(doc: &Document, extras: &Extras) -> Result<Vec<u8>, FileError> {
         tab_colors: doc.tab_colors.clone(),
         comments: doc.comments.clone(),
         review: doc.review.clone(),
+        language: doc.language,
     };
     put("document.json", &json(&document, extras.fields.get("document.json"))?)?;
     for (id, table) in &doc.tables {
@@ -582,6 +585,7 @@ pub fn open_reader<R: Read + io::Seek>(source: R) -> Result<Opened, FileError> {
         tab_colors: doc_file.tab_colors,
         comments: doc_file.comments,
         review: doc_file.review,
+        language: doc_file.language,
         media,
         ..Default::default()
     };
@@ -624,3 +628,7 @@ pub fn read_manifest(path: &Path) -> Result<Manifest, FileError> {
     entry.read_to_end(&mut buf)?;
     Ok(serde_json::from_slice(&buf)?)
 }
+fn is_default_language(l: &ledger_model::Language) -> bool {
+    *l == ledger_model::Language::default()
+}
+

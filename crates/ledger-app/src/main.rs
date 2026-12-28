@@ -85,6 +85,8 @@ fn choose_renderers(previous_log: &str) -> Vec<Renderer> {
 /// before the app is created (no adapter, driver refuses, panic in set-up) is
 /// logged and the next one is tried; once the app has run, its result is final.
 fn run(previous_log: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    ledger_app::macos::watch_open_events();
     let session = catch_unwind(start_session).map_err(|p| crash::last_panic().unwrap_or_else(|| crash::panic_message(&*p)))?;
     crash::step("document ready");
     let title = session.window_title();
@@ -97,6 +99,8 @@ fn run(previous_log: &str) -> Result<(), String> {
             renderer,
             viewport: eframe::egui::ViewportBuilder::default()
                 .with_title(title.clone())
+                // Matches packaging/linux/ledger.desktop (Wayland and X11).
+                .with_app_id("ledger")
                 .with_inner_size([1000.0, 800.0])
                 .with_min_inner_size([480.0, 320.0]),
             ..Default::default()
@@ -124,6 +128,8 @@ fn run(previous_log: &str) -> Result<(), String> {
                     {
                         app.enable_autosave(&profile);
                     }
+                    #[cfg(target_os = "macos")]
+                    ledger_app::macos::install_menu(&cc.egui_ctx);
                     cc.egui_ctx.request_repaint();
                     let smoke = std::env::args().nth(1).as_deref() == Some("--smoke-test");
                     Ok(Box::new(Started { app, frames: 0, smoke }))
@@ -192,6 +198,8 @@ impl eframe::App for Started {
                 ui.ctx().request_repaint();
             }
         }
+        #[cfg(target_os = "macos")]
+        ledger_app::macos::deliver(&mut self.app, ui.ctx());
         self.app.ui(ui, frame);
     }
 

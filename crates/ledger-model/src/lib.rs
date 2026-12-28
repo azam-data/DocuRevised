@@ -34,7 +34,7 @@ pub use contents::ContentsKind;
 pub use chart::{ChartKind, ChartRange, ChartSpec, LegendPos, LimitLine};
 pub use command::{Command, CommandError, History, valid_name as valid_table_name};
 pub use document::{
-    Alignment, Block, BlockKind, ColumnItem, Document, HeaderFooter, Margins, Meta, PageNumbers, PageSetup, Paper, Paragraph,
+    Alignment, Block, BlockKind, ColumnItem, Document, HeaderFooter, Language, Margins, Meta, PageNumbers, PageSetup, Paper, Paragraph,
     ParaFormat, Run, Script, TextStyle,
 };
 pub use fragment::{Fragment, Piece, SidePiece, copy_range, paste, paste_rich};
