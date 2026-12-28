@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P14-S2 Excel export completeness
+
+Result: the .xlsx export now has column widths from the table's own widths, lakh/crore grouping, thousand and million units, chart limit lines and named ranges (conditional formats were already there).
+
+| Item | Result |
+| --- | --- |
+| Names, limit line, widths and unit scaling in the workbook | pass |
+| LibreOffice shows lakh grouping and million figures | pass |
+| Real Excel | **not run**: run `scripts/office_check.ps1` |
+
+Findings: Excel cannot divide by lakh or crore, so those units keep the full figure. A negative figure has Excel's own grouping. A limit line is a helper column beside the table; bar and pie charts have none.
+
 ## 2026-12-28 · P14-S1 Real-Office check
 
 Result: `scripts/office_check.ps1` opens Ledger's exports in Excel and Word on a Windows PC and compares every formula cell. `ledger --office-corpus <folder>` writes the files. CI job `office` opens them in LibreOffice.
