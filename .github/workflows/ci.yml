@@ -25,6 +25,20 @@ jobs:
       - run: cargo clippy -q --all-targets --locked -- -D warnings
       - run: xvfb-run -a cargo test -q --locked
 
+  # The LaTeX export (P13-S3): XeLaTeX compiles the sample and stress documents
+  # with no error or overfull box, and their table rows read as in Ledger's PDF.
+  latex:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+      - name: TeX Live and poppler
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends texlive-xetex texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-plain-generic poppler-utils
+      - run: cargo test -q --locked -p ledger-latex
+        env:
+          LEDGER_XELATEX: "1"
+
   # The portable Windows build: compile it the same way (static C runtime, release,
   # GUI subsystem) and check it opens a window, paints and closes on its own.
   windows-smoke:

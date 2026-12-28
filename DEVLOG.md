@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P13-S3 LaTeX compile check in CI
+
+Result: a `latex` CI job compiles the sample, a stress document and a table document with XeLaTeX. Phase 13 complete.
+
+| Item | Result |
+| --- | --- |
+| No LaTeX error, overfull box, missing character or unresolved reference | pass |
+| Every table row on one line, cells in order, in both the LaTeX PDF and Ledger's | pass |
+
+Findings: TeX Live from apt on Ubuntu 24.04 (the 22.04 one has an old `tabularray`), so Tectonic was not needed. MiKTeX on Windows not tried.
+
 ## 2026-12-28 · P13-S2 LaTeX tables and charts
 
 Result: tables are `longtblr` with the column widths Typst measured; charts, shapes and SVG pictures are one-page PDFs in `figures/`.

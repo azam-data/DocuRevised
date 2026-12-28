@@ -102,9 +102,10 @@ fn the_export_is_a_folder_with_fonts() {
     assert_eq!(names.iter().filter(|n| n.starts_with("fonts/Libertinus")).count(), 4);
 }
 
-/// Compiles the export with XeLaTeX. Needs TeX Live: set `LEDGER_XELATEX=1`
-/// (CI does, P13-S3).
-pub fn compile(doc: &Document, name: &str) -> Option<std::path::PathBuf> {
+/// Compiles the export with XeLaTeX, twice; fails on any error, overfull box
+/// or unresolved reference. Needs TeX Live and poppler: set `LEDGER_XELATEX=1`
+/// (the `latex` job of CI does, P13-S3).
+fn compile(doc: &Document, name: &str) -> Option<std::path::PathBuf> {
     std::env::var_os("LEDGER_XELATEX")?;
     let dir = std::env::temp_dir().join(format!("ledger-latex-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -116,17 +117,61 @@ pub fn compile(doc: &Document, name: &str) -> Option<std::path::PathBuf> {
             .output()
             .expect("xelatex");
         let log = String::from_utf8_lossy(&run.stdout);
-        assert!(run.status.success(), "{name}: {}", &log[log.len().saturating_sub(3000)..]);
+        assert!(run.status.success(), "{name}: {}", log.lines().rev().take(40).collect::<Vec<_>>().join("\n"));
+    }
+    let log = String::from_utf8_lossy(&std::fs::read(dir.join("report.log")).unwrap()).into_owned();
+    for bad in ["Overfull", "undefined references", "Reference `", "Missing character"] {
+        assert!(!log.contains(bad), "{name}: {bad}\n{log}");
     }
     Some(dir)
 }
 
-#[test]
-fn xelatex_compiles_the_export() {
-    for (name, doc) in [("sample", ledger_model::sample::document()), ("stress", stress())] {
-        if let Some(dir) = compile(&doc, name) {
-            println!("{}", dir.display());
+/// The lines of `pdftotext -layout`, without spaces.
+fn pdf_lines(pdf: &std::path::Path) -> Vec<String> {
+    let run = std::process::Command::new("pdftotext").args(["-layout"]).arg(pdf).arg("-").output().expect("pdftotext");
+    assert!(run.status.success(), "pdftotext {}", pdf.display());
+    String::from_utf8_lossy(&run.stdout).lines().map(squash).collect()
+}
+
+fn squash(s: &str) -> String {
+    s.chars().filter(|c| !c.is_whitespace()).collect::<String>().replace('\u{2019}', "'")
+}
+
+/// Every table row reads on one line, cells in order.
+fn assert_rows(doc: &Document, lines: &[String], what: &str) {
+    let calc = synced(doc);
+    for t in doc.tables.values().filter(|t| calc.prints_table(t.id)) {
+        if !doc.blocks.iter().any(|b| matches!(b.kind, BlockKind::Table { table } if table == t.id)) {
+            continue;
         }
+        for row in t.rows.iter().filter(|r| calc.prints_row(t.id, **r)) {
+            let cells: Vec<String> =
+                t.columns.iter().map(|c| squash(&ledger_calc::show::cell_shown(&calc, t, *row, c.id))).filter(|s| !s.is_empty()).collect();
+            let found = lines.iter().any(|line| {
+                let mut rest = line.as_str();
+                cells.iter().all(|c| rest.find(c.as_str()).map(|i| rest = &rest[i + c.len()..]).is_some())
+            });
+            assert!(found, "{what}: table {} has no line with {cells:?}\n{}", t.name, lines.join("\n"));
+        }
+    }
+}
+
+/// Table rows read the same from the LaTeX PDF as from Ledger's own.
+fn compile_and_compare(doc: &Document, name: &str) {
+    let Some(dir) = compile(doc, name) else { return };
+    assert_rows(doc, &pdf_lines(&dir.join("report.pdf")), "LaTeX PDF");
+    let calc = synced(doc);
+    let pdf = ledger_layout::Compiler::new()
+        .pdf_with(&ledger_layout::typst_source(doc, &calc), &ledger_layout::Assets::of_media(doc))
+        .expect("Typst compiles");
+    std::fs::write(dir.join("ledger.pdf"), pdf).unwrap();
+    assert_rows(doc, &pdf_lines(&dir.join("ledger.pdf")), "Ledger PDF");
+}
+
+#[test]
+fn xelatex_compiles_the_sample_and_stress_documents() {
+    for (name, doc) in [("sample", ledger_model::sample::document()), ("stress", stress()), ("tables", tables_stress())] {
+        compile_and_compare(&doc, name);
     }
 }
 
@@ -188,10 +233,3 @@ fn tables_become_longtblr_with_measured_widths() {
     assert!(figures.iter().all(|(_, b)| b.starts_with(b"%PDF")));
 }
 
-#[test]
-fn xelatex_compiles_tables_and_figures_without_overfull_tables() {
-    let Some(dir) = compile(&tables_stress(), "tables") else { return };
-    let log = std::fs::read_to_string(dir.join("report.log")).unwrap_or_default();
-    assert!(!log.contains("Overfull"), "{log}");
-    println!("{}", dir.display());
-}
