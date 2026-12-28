@@ -129,3 +129,69 @@ fn xelatex_compiles_the_export() {
         }
     }
 }
+
+/// Merged headers, totals, lines and fills, a chart, a shape and two columns.
+fn tables_stress() -> Document {
+    use ledger_model::{Cell, CellBorders, CellInput, Column, ColumnItem, Edge, LineStyle, Merge, Table, TableKind};
+    let mut d = ledger_model::sample::document();
+    let id = d.ids.table();
+    let cols: Vec<Column> = (0..4).map(|_| Column::new(d.ids.col())).collect();
+    let rows: Vec<_> = (0..80).map(|_| d.ids.row()).collect();
+    let mut cells = std::collections::BTreeMap::new();
+    for (r, row) in rows.iter().enumerate() {
+        for (c, col) in cols.iter().enumerate() {
+            let input = match (r, c) {
+                (0, 1) => CellInput::Text("Outflow & more 100%".into()),
+                (0, _) => CellInput::Blank,
+                (_, 0) => CellInput::Text(format!("Item_{r} [x]")),
+                _ => CellInput::Number((r * 1000 + c) as f64),
+            };
+            cells.insert((*row, col.id), Cell::new(input));
+        }
+    }
+    let edge = Edge { style: LineStyle::Double, eighths: 6, color: ledger_model::Rgb(200, 0, 0) };
+    let cell = cells.get_mut(&(rows[3], cols[2].id)).unwrap();
+    cell.borders = CellBorders { bottom: Some(edge), left: Some(Edge { style: LineStyle::Dashed, ..edge }), ..CellBorders::default() };
+    cell.fill = Some(ledger_model::Rgb(255, 230, 150));
+    let merges = vec![Merge { row: rows[0], col: cols[1].id, span: 3 }];
+    let mut t = Table { id, name: "Flows".into(), kind: TableKind::Computational, rows, columns: cols, header_rows: 1, style: Default::default(), merges, cells };
+    t.style.total_row = true;
+    t.style.total_col = true;
+    t.style.unit = Some("figures in taka".into());
+    let block = d.ids.block();
+    d.tables.insert(id, t);
+    d.blocks.push(Block { id: block, kind: BlockKind::Table { table: id } });
+    let shape = ledger_model::ShapeSpec {
+        kind: ledger_model::ShapeKind::Callout,
+        width_pct: 60,
+        height_mm: 20,
+        fill: Some(ledger_model::Rgb(220, 230, 250)),
+        outline: Some(ledger_model::Rgb(30, 60, 120)),
+        text: "Note this".into(),
+        align: ledger_model::Alignment::Center,
+    };
+    push(&mut d, BlockKind::Shape { shape });
+    let chart = *d.charts.keys().next().unwrap();
+    push(&mut d, BlockKind::Columns { left: Some(ColumnItem::Chart(chart)), right: Some(ColumnItem::Chart(chart)) });
+    d
+}
+
+#[test]
+fn tables_become_longtblr_with_measured_widths() {
+    let d = tables_stress();
+    let out = ledger_latex::export(&d, &synced(&d));
+    for want in [r"\begin{longtblr}", "rowhead = 1", "wd=", r"\SetCell[c=3]{halign=c", "figures in taka", r"\includegraphics[width=1\linewidth]{figures/"] {
+        assert!(out.tex.contains(want), "missing {want}\n{}", out.tex);
+    }
+    let figures: Vec<_> = out.files.iter().filter(|(n, _)| n.starts_with("figures/")).collect();
+    assert_eq!(figures.len(), 4, "sample chart, shape and two halves");
+    assert!(figures.iter().all(|(_, b)| b.starts_with(b"%PDF")));
+}
+
+#[test]
+fn xelatex_compiles_tables_and_figures_without_overfull_tables() {
+    let Some(dir) = compile(&tables_stress(), "tables") else { return };
+    let log = std::fs::read_to_string(dir.join("report.log")).unwrap_or_default();
+    assert!(!log.contains("Overfull"), "{log}");
+    println!("{}", dir.display());
+}

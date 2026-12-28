@@ -15,6 +15,10 @@ pub(crate) struct Ctx<'a> {
     pub calc: &'a Calc,
     /// Caption labels, "Table 2".
     pub labels: HashMap<BlockId, String>,
+    /// Column widths Typst gave each table block.
+    pub tables: HashMap<BlockId, crate::tables::Measured>,
+    /// The path of each block's figure inside the folder, by block and side.
+    pub figures: HashMap<(BlockId, u8), String>,
 }
 
 /// The LaTeX label of a block.

@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P13-S2 LaTeX tables and charts
+
+Result: tables are `longtblr` with the column widths Typst measured; charts, shapes and SVG pictures are one-page PDFs in `figures/`.
+
+| Item | Result |
+| --- | --- |
+| Header rows repeat, merged headers, totals, fills, edge lines, unit caption | pass (checked on the page image) |
+| 80-row table, sample tables, chart, shape, two charts side by side compile, no overfull box | pass |
+
+Findings: a fitted column is exactly as wide as its longest text, so the padding, not the column, makes room for the rules.
+
 ## 2026-12-28 · P13-S1 LaTeX export: text, structure and pages
 
 Result: File > Export LaTeX writes `report.tex`, `fonts/`, `media/` and a README. New `ledger-latex` crate.
