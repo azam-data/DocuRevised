@@ -49,6 +49,12 @@ struct Texture {
 
 #[derive(Default)]
 pub struct Preview {
+    /// Spell check (P16-S2): the word lists, the mistakes by block for one
+    /// state of the document, and the word under the last right-click.
+    pub(crate) speller: crate::spell::Speller,
+    #[allow(clippy::type_complexity)]
+    pub(crate) spelled: ((u64, u64), HashMap<u64, Vec<(usize, usize)>>),
+    pub(crate) misspelled: Option<crate::spell_ui::Misspelled>,
     pub open: bool,
     zoom: f32,
     workers: Option<Workers>,
@@ -521,6 +527,11 @@ impl Preview {
                         let key = (Arc::as_ptr(layout) as usize, i);
                         let lines = self.lines.entry(key).or_insert_with(|| Arc::new(layout.text_lines(i))).clone();
                         page_input::text_nodes(ui, session, &lines, d, rect, scale);
+                        let mut ids: Vec<u64> = lines.iter().map(|l| l.block).collect();
+                        ids.dedup();
+                        if !original {
+                            crate::spell_ui::paint(ui, self, session, &ids, layout, i, rect, scale);
+                        }
                         let boxes = self.tables.entry(key).or_insert_with(|| Arc::new(layout.tables(i))).clone();
                         crate::comments_ui::paint_on_page(ui, session, &commented, self.current_comment, layout, i, &boxes, rect, scale);
                         if !boxes.is_empty() {

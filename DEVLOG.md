@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P16-S2 Spell check
+
+Result: misspelled words have a red wavy underline on the page. Right-click gives suggestions, Ignore word and Add to dictionary (`words.txt` in the profile folder). Review tab: next misspelling, English (UK, the default), English (US) or none, saved per document.
+
+| Item | Result |
+| --- | --- |
+| UK and US spelling, added words kept, correction is one undo step | pass |
+| Language saved in the `.ldg` | pass |
+
+Findings: `spellbook` reads the SCOWL Hunspell dictionaries, built into the executable (about 1.1 MB). Paragraphs and headings are checked; table cells, footnotes and the classic block column are not.
+
 ## 2026-12-28 · P16-S1 Accessibility
 
 Result: View > Appearance sets the interface size (90% to 175%) and a high-contrast theme, kept in the profile folder. `tests/access.rs` checks that every control on every ribbon tab, the classic menus, the main dialogs and side panes has a name.

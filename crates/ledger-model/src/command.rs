@@ -52,6 +52,8 @@ pub enum Command {
     SetComment { id: u32, comment: Option<Box<crate::comments::Comment>> },
     /// Replace the document's paragraph and character styles (P9-S1).
     SetStyles { styles: Box<StyleSheet> },
+    /// Set the spell check language (P16-S2).
+    SetLanguage { language: crate::Language },
     /// Add, change or (`None`) remove a named range (P11-S6).
     SetName { name: String, target: Option<String> },
     /// Replace the conditional formatting rules (P11-S7).
@@ -145,6 +147,7 @@ impl Command {
                 SetComment { id, comment: old.map(Box::new) }
             }
             SetStyles { styles } => SetStyles { styles: Box::new(std::mem::replace(&mut doc.styles, *styles)) },
+            SetLanguage { language } => SetLanguage { language: std::mem::replace(&mut doc.language, language) },
             SetName { name, target } => {
                 let old = match target {
                     Some(target) => {

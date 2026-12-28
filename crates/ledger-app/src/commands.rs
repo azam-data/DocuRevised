@@ -192,6 +192,8 @@ pub fn all() -> Vec<Cmd> {
     use crate::more_actions::More as M;
     use crate::comments_ui::CommentCmd as Co;
     use crate::appearance::LookCmd as L;
+    use crate::spell_ui::SpellCmd as Sp;
+    use ledger_model::Language;
     use crate::review_ui::{ReviewCmd as Rv, ReviewView as V};
     use crate::cells_ui::CellCmd as C;
     use crate::cell_format::{EdgeSet as E, NumStep as N};
@@ -355,6 +357,10 @@ pub fn all() -> Vec<Cmd> {
         cmd(More(M::RollIssues), "Roll-forward checklist…", "Chk", Review, "Monthly"),
         cmd(More(M::Compare), "Compare with last month…", "Cmp", Review, "Monthly"),
         cmd(More(M::Problems), "Problems", "!", Review, "Errors"),
+        cmd(More(M::Spell(Sp::Next)), "Next misspelling", "Sp", Review, "Spelling"),
+        cmd(More(M::Spell(Sp::Language(Language::EnglishUk))), "English (UK)", "UK", Review, "Spelling"),
+        cmd(More(M::Spell(Sp::Language(Language::EnglishUs))), "English (US)", "US", Review, "Spelling"),
+        cmd(More(M::Spell(Sp::Language(Language::Off))), "No spell check", "No", Review, "Spelling"),
         cmd(More(M::Review(Rv::Track)), "Track changes", "Tc", Review, "Changes"),
         cmd(More(M::Review(Rv::Previous)), "Previous change", "P<", Review, "Changes"),
         cmd(More(M::Review(Rv::Next)), "Next change", "N>", Review, "Changes"),

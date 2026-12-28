@@ -405,6 +405,24 @@ pub struct Block {
     pub kind: BlockKind,
 }
 
+/// A document's spell check language (P16-S2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum Language {
+    #[default]
+    #[serde(rename = "en-GB")]
+    EnglishUk,
+    #[serde(rename = "en-US")]
+    EnglishUs,
+    #[serde(rename = "none")]
+    Off,
+}
+
+impl Language {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Document {
     pub meta: Meta,
@@ -450,6 +468,9 @@ pub struct Document {
     /// Tracked changes (P18-S2); `None` when tracking is off and nothing waits for an answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<Box<crate::review::Review>>,
+    /// The language spell check reads the text in (P16-S2).
+    #[serde(default, skip_serializing_if = "Language::is_default")]
+    pub language: Language,
     /// Who and when for the marks of a marked-up document; never saved.
     #[serde(skip)]
     pub markup: Vec<(String, String)>,

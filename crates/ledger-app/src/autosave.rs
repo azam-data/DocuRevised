@@ -80,6 +80,7 @@ impl crate::app::LedgerApp {
     pub fn enable_autosave(&mut self, profile: &Path) {
         let Some((auto, found)) = Autosave::start(profile) else { return };
         self.autosave = Some(auto);
+        self.preview.speller = crate::spell::Speller::load(profile);
         self.look = crate::appearance::Appearance::load(profile);
         self.session.fallback_dir = Some(profile.join("saved-copies"));
         if !found.is_empty() {
