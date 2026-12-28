@@ -42,6 +42,7 @@ mod docx_running;
 mod docx_format;
 mod docx_cells;
 mod docx_changes;
+pub mod office_corpus;
 mod docx_comments;
 pub mod cell_format;
 pub mod cells_ui;

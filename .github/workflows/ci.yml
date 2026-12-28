@@ -39,6 +39,20 @@ jobs:
         env:
           LEDGER_XELATEX: "1"
 
+  # The exports of the real-Office check open in LibreOffice (P14-S1); Excel and
+  # Word themselves are checked on the owner's PC with scripts/office_check.ps1.
+  office:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+      - name: LibreOffice and the libraries the app crate links
+        run: sudo apt-get update && sudo apt-get install -y libreoffice-calc libreoffice-writer libxkbcommon-x11-0 libegl1
+      - run: cargo test -q --locked -p ledger-app --test office
+        env:
+          LEDGER_SOFFICE: "1"
+
   # Speed budgets on big documents (P15-S1): fails at twice a budget (docs/PERF.md).
   speed:
     runs-on: ubuntu-22.04

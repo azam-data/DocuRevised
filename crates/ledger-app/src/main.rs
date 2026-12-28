@@ -11,6 +11,19 @@ use eframe::Renderer;
 use ledger_app::{LedgerApp, NativePicker, Session, crash};
 
 fn main() -> ExitCode {
+    // `ledger --office-corpus <folder>` writes the files scripts/office_check.ps1 opens (P14-S1).
+    let args: Vec<_> = std::env::args_os().skip(1).take(2).collect();
+    if let [flag, folder] = args.as_slice()
+        && flag == "--office-corpus"
+    {
+        return match ledger_app::office_corpus::write(std::path::Path::new(folder)) {
+            Ok(_) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let previous = crash::begin_start_log();
     crash::install_panic_hook();
     #[cfg(windows)]
