@@ -22,6 +22,17 @@ impl Session {
         *self = Self { zoom: self.zoom, show_formulas: self.show_formulas, fallback_dir: self.fallback_dir.clone(), ..Self::with_document(doc) };
     }
 
+    /// Replace the session with the Word file at `path`, as an unsaved new
+    /// document. Gives the import report.
+    pub fn import_docx(&mut self, path: &Path) -> Result<Vec<String>, FileError> {
+        let imported = ledger_io::docx_import::import(path)?;
+        self.replace_with(imported.doc);
+        // Nothing on disk holds it yet.
+        self.saved = Document::default();
+        self.dirty = true;
+        Ok(imported.report)
+    }
+
     pub fn open(&mut self, path: &Path) -> Result<(), FileError> {
         self.open_with(path, false, false)
     }

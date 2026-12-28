@@ -69,6 +69,8 @@ pub(crate) enum Next {
     Open,
     OpenSample,
     OpenRecent(usize),
+    /// File > Import Word document (P12-S1).
+    ImportDocx,
     Quit,
 }
 
@@ -581,6 +583,7 @@ impl LedgerApp {
                 }
             }
             Next::OpenRecent(i) => self.open_recent(i),
+            Next::ImportDocx => self.import_docx(),
             Next::Quit => {
                 self.quitting = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);

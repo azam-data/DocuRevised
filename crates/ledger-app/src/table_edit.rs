@@ -285,15 +285,24 @@ impl Session {
         }
         if props.kind != t.kind {
             for (&(row, col), cell) in &t.cells {
+                let mut format = None;
                 let input = match props.kind {
                     TableKind::Presentation => Some(CellInput::Text(edit_text(&self.doc, table, &cell.input))),
                     TableKind::Computational => match &cell.input {
-                        CellInput::Text(s) => input_for(&self.doc, table, TableKind::Computational, s),
+                        CellInput::Text(s) => match ledger_numfmt::read_shown(s) {
+                            // "(1,234)" and "12.5%" become numbers that look the same.
+                            Some((n, code)) => {
+                                format = Some(code);
+                                Some(CellInput::Number(n))
+                            }
+                            None => input_for(&self.doc, table, TableKind::Computational, s),
+                        },
                         other => Some(other.clone()),
                     },
                 };
                 if input.as_ref() != Some(&cell.input) {
-                    let cell = input.map(|input| Cell { input, ..cell.clone() });
+                    let format = format.or_else(|| cell.format.clone());
+                    let cell = input.map(|input| Cell { input, format, ..cell.clone() });
                     cmds.push(Command::SetCell { table, row, col, cell });
                 }
             }

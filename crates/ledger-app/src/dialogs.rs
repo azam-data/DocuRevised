@@ -33,6 +33,8 @@ pub(crate) enum Dialog {
     /// File > New period, then the issues or changes list (P9-S7).
     Roll(crate::roll_ui::RollDraft),
     List(crate::roll_ui::ListDraft),
+    /// What a Word import changed or left out (P12-S1).
+    ImportReport(Vec<String>),
     /// Find and replace; New from template (P9-S9).
     Find(crate::find_ui::FindDraft),
     Template(crate::find_ui::TemplateDraft),
@@ -428,6 +430,7 @@ impl LedgerApp {
                     return;
                 }
             }
+            Dialog::ImportReport(lines) => close = crate::import_ui::report(ctx, lines),
             Dialog::UnsavedChanges(next) => {
                 let next = *next;
                 let mut choice = None;
