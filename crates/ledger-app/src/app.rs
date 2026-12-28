@@ -24,6 +24,7 @@ pub enum Action {
     ExportXlsx,
     ExportDocx,
     ExportText,
+    ExportMarkdown,
     ImportXlsx,
     /// Open entry `n` of File > Recent files.
     OpenRecent(usize),
@@ -251,6 +252,7 @@ impl LedgerApp {
                 item(ui, "Export Excel…", Action::ExportXlsx, true, actions);
                 item(ui, "Export Word…", Action::ExportDocx, true, actions);
                 item(ui, "Export text…", Action::ExportText, true, actions);
+                item(ui, "Export Markdown…", Action::ExportMarkdown, true, actions);
                 item(ui, "Import Excel sheets…", Action::ImportXlsx, !self.session.is_read_only(), actions);
                 ui.separator();
                 item(ui, "Quit", Action::Quit, true, actions);
@@ -401,6 +403,7 @@ impl LedgerApp {
             Action::ExportXlsx => self.export_xlsx(),
             Action::ExportDocx => self.export_docx(),
             Action::ExportText => self.export_text(),
+            Action::ExportMarkdown => self.export_markdown(),
             Action::ImportXlsx => {
                 if let Some(path) = self.picker.pick_xlsx() {
                     self.choose_sheets(&path);
@@ -632,6 +635,16 @@ impl LedgerApp {
         let suggested = format!("{}.txt", file_stem_for(&self.session.doc.meta.title));
         let Some(path) = self.picker.pick_text_save(&suggested) else { return };
         self.session.notice = Some(match crate::export::export_text(&self.session, &path) {
+            Ok(_) => crate::session::Notice::Info(format!("Exported {}", path.display())),
+            Err(e) => crate::session::Notice::Error(e),
+        });
+    }
+
+    /// File > Export Markdown: `report.md` and its pictures.
+    pub(crate) fn export_markdown(&mut self) {
+        let suggested = format!("{}.md", file_stem_for(&self.session.doc.meta.title));
+        let Some(path) = self.picker.pick_markdown_save(&suggested) else { return };
+        self.session.notice = Some(match crate::export::export_markdown(&self.session, &path) {
             Ok(_) => crate::session::Notice::Info(format!("Exported {}", path.display())),
             Err(e) => crate::session::Notice::Error(e),
         });

@@ -58,6 +58,34 @@ pub fn export_text(session: &Session, path: &Path) -> Result<usize, String> {
     Ok(text.len())
 }
 
+/// Export the document as Markdown (P13-S4): `report.md` and, when it has
+/// pictures or charts, `report_files/` beside it. Returns the files written.
+pub fn export_markdown(session: &Session, path: &Path) -> Result<usize, String> {
+    let stem = path.file_stem().map_or_else(|| "report".into(), |s| s.to_string_lossy().into_owned());
+    // Spaces would break a Markdown link.
+    let folder = format!("{}_files", stem.replace([' ', '(', ')'], "_"));
+    let md = ledger_layout::markdown(&session.doc, session.calc(), &folder);
+    let dir = path.with_file_name(&folder);
+    let fail = |p: &Path, e: std::io::Error| format!("Could not write {}: {e}", p.display());
+    if !md.assets.is_empty() {
+        std::fs::create_dir_all(&dir).map_err(|e| fail(&dir, e))?;
+    }
+    for asset in &md.assets {
+        let bytes = match &asset.source {
+            ledger_layout::AssetSource::Media(name) => session.doc.media.get(name).map(|m| m.0.to_vec()),
+            ledger_layout::AssetSource::Chart(id) => session.doc.charts.get(id).and_then(|c| {
+                let svg = ledger_chart::chart_svg(&session.doc, session.calc(), c);
+                crate::chart_view::png(&svg, 1600)
+            }),
+        };
+        let file = dir.join(&asset.name);
+        let bytes = bytes.ok_or_else(|| format!("Could not make {}", asset.name))?;
+        std::fs::write(&file, bytes).map_err(|e| fail(&file, e))?;
+    }
+    std::fs::write(path, &md.text).map_err(|e| fail(path, e))?;
+    Ok(md.assets.len() + 1)
+}
+
 /// A copy of the document where every picture and chart has alternative text
 /// for the PDF's tags: its own, else the caption next to it, else its kind.
 fn with_alt_text(doc: &Document) -> Document {

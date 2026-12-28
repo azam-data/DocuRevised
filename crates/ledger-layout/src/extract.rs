@@ -9,7 +9,7 @@ use crate::text::str_lit;
 
 /// The cells of `t` as shown, with the alignment of each: one entry per row and
 /// column. A cell covered by a merge is empty. Returns `(text, align, span)`.
-fn shown_rows(calc: &Calc, t: &Table) -> Vec<Vec<(String, HAlign, usize)>> {
+pub(crate) fn shown_rows(calc: &Calc, t: &Table) -> Vec<Vec<(String, HAlign, usize)>> {
     let spans = t.merged_spans();
     t.rows
         .iter()

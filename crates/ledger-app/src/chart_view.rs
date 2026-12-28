@@ -33,6 +33,16 @@ fn fontdb() -> Arc<resvg::usvg::fontdb::Database> {
 
 /// Rasterise `svg` to `px_width` pixels wide. `None` if it does not parse.
 pub fn rasterize(svg: &str, px_width: u32) -> Option<ColorImage> {
+    let pm = pixmap(svg, px_width)?;
+    Some(ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data()))
+}
+
+/// The drawing as a PNG file (Markdown export).
+pub fn png(svg: &str, px_width: u32) -> Option<Vec<u8>> {
+    pixmap(svg, px_width)?.encode_png().ok()
+}
+
+fn pixmap(svg: &str, px_width: u32) -> Option<resvg::tiny_skia::Pixmap> {
     let opt = resvg::usvg::Options { fontdb: fontdb(), ..Default::default() };
     let tree = resvg::usvg::Tree::from_str(svg, &opt).ok()?;
     let size = tree.size();
@@ -40,7 +50,7 @@ pub fn rasterize(svg: &str, px_width: u32) -> Option<ColorImage> {
     let (w, h) = (px_width.max(1), (size.height() * scale).ceil().max(1.0) as u32);
     let mut pm = resvg::tiny_skia::Pixmap::new(w, h)?;
     resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pm.as_mut());
-    Some(ColorImage::from_rgba_premultiplied([w as usize, h as usize], pm.data()))
+    Some(pm)
 }
 
 #[derive(Clone, Default)]

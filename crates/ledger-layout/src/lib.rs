@@ -18,6 +18,7 @@ mod extract;
 mod running;
 pub mod fonts;
 mod hit;
+mod markdown;
 mod pdf;
 mod source;
 mod styles;
@@ -37,6 +38,7 @@ pub use table::TABLE_PT;
 pub use extract::{pdf_attachments, plain_text, table_csv};
 pub use text::str_lit;
 pub use pdf::{PdfSettings, parse_pages};
+pub use markdown::{Asset, AssetSource, Markdown, markdown};
 pub use styles::styles_source;
 
 /// The helpers every generated document starts with.

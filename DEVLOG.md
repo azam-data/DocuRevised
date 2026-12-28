@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · Markdown export (P13-S4, pulled into Phase 10)
+
+Result: File > Export Markdown writes `name.md`, with charts as PNG and pictures in `name_files/`. New `ledger-layout/src/markdown.rs`.
+
+| Item | Result |
+| --- | --- |
+| Sample golden, parsed back with `pulldown-cmark`: same headings, tables and rows; no formulas | pass |
+| Markup-like text stays text; bold and footnotes read back; chart PNG written | pass |
+
+Findings: merged headers fold into one row ("Outflow / Total"). Markdown has no pages, so page references show the label.
+
 ## 2026-12-28 · P10-S2 Tagged PDF and standards
 
 Result: exports have a title and a creation date. File > Export PDF with options adds PDF/A (2b, or 3b when tables are attached), PDF/UA-1 and a page range; pictures and charts without text get their caption as alternative text.
