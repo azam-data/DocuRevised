@@ -79,10 +79,12 @@ impl LedgerApp {
 }
 
 /// The report window; true when it is closed.
-pub(crate) fn report(ctx: &egui::Context, lines: &[String]) -> bool {
+pub(crate) fn report(ctx: &egui::Context, title: &str, lead: &str, lines: &[String]) -> bool {
     let mut close = false;
-    crate::modal::show(ctx, "import_report", "Import report", |ui| {
-        ui.label("Imported. These things changed or were left out:");
+    crate::modal::show(ctx, "import_report", title, |ui| {
+        if !lead.is_empty() {
+            ui.label(lead);
+        }
         ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
             for line in lines {
                 ui.label(format!("• {line}"));

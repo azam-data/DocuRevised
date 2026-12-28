@@ -22,6 +22,10 @@ pub trait FilePicker {
     fn pick_text_save(&mut self, _suggested_name: &str) -> Option<PathBuf> {
         None
     }
+    /// A workbook or CSV file to link a table to (P12-S3); `None` cancels.
+    fn pick_data(&mut self) -> Option<PathBuf> {
+        None
+    }
     /// The Word document to import (P12-S1); `None` cancels.
     fn pick_docx(&mut self) -> Option<PathBuf> {
         None
@@ -70,6 +74,10 @@ impl FilePicker for NativePicker {
 
     fn pick_docx_save(&mut self, suggested_name: &str) -> Option<PathBuf> {
         rfd::FileDialog::new().add_filter("Word document", &["docx"]).set_file_name(suggested_name).save_file()
+    }
+
+    fn pick_data(&mut self) -> Option<PathBuf> {
+        rfd::FileDialog::new().add_filter("Excel or CSV", &["xlsx", "xlsm", "xls", "ods", "csv", "tsv", "txt"]).pick_file()
     }
 
     fn pick_docx(&mut self) -> Option<PathBuf> {

@@ -11,6 +11,7 @@ mod extras;
 pub mod lock;
 mod resilient;
 pub mod xlsx_export;
+pub mod source;
 pub mod xlsx_formulas;
 mod xlsx_rules;
 pub mod xlsx_import;
@@ -39,7 +40,8 @@ use zip::write::SimpleFileOptions;
 /// 7: row filters (P11-S8).
 /// 8: tables that are not printed (P11-S9).
 /// 9: data tables without a place on the page, and their tabs (P11-S10).
-pub const FORMAT_VERSION: u32 = 9;
+/// 10: links to the files tables are refreshed from (P12-S3).
+pub const FORMAT_VERSION: u32 = 10;
 /// Oldest app format that can still read what this build writes.
 pub const MINIMUM_READER_VERSION: u32 = 3;
 /// Oldest format this build can migrate from.
@@ -213,6 +215,9 @@ struct DocumentFile {
     /// Row filters (P11-S8).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     filters: std::collections::BTreeMap<ledger_model::TableId, ledger_model::TableFilter>,
+    /// Where tables are refreshed from (P12-S3).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    sources: std::collections::BTreeMap<ledger_model::TableId, ledger_model::SourceLink>,
     /// Tables that are not printed (P11-S9).
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     unprinted: std::collections::BTreeSet<ledger_model::TableId>,
@@ -403,6 +408,7 @@ fn encode(doc: &Document, extras: &Extras) -> Result<Vec<u8>, FileError> {
         names: doc.names.clone(),
         rules: doc.rules.clone(),
         filters: doc.filters.clone(),
+        sources: doc.sources.clone(),
         unprinted: doc.unprinted.clone(),
         tab_order: doc.tab_order.clone(),
         tab_colors: doc.tab_colors.clone(),
@@ -544,6 +550,7 @@ pub fn open_reader<R: Read + io::Seek>(source: R) -> Result<Opened, FileError> {
         names: doc_file.names,
         rules: doc_file.rules,
         filters: doc_file.filters,
+        sources: doc_file.sources,
         unprinted: doc_file.unprinted,
         tab_order: doc_file.tab_order,
         tab_colors: doc_file.tab_colors,

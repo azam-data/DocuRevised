@@ -70,6 +70,7 @@ pub enum Command {
     /// Put an existing table on the page, or take its block away again.
     PlaceTable { index: usize, block: BlockId, id: TableId },
     UnplaceTable { id: TableId },
+    SetSource { table: TableId, source: Option<Box<crate::SourceLink>> },
     SetTabs { order: Vec<TableId>, colors: std::collections::BTreeMap<TableId, crate::Rgb> },
     RenameTable { id: TableId, name: String },
     SetTableProps { id: TableId, kind: TableKind, header_rows: u32 },
@@ -263,6 +264,16 @@ impl Command {
                     .ok_or(CommandError::NoTable(id))?;
                 let block = doc.blocks.remove(index).id;
                 PlaceTable { index, block, id }
+            }
+            SetSource { table, source } => {
+                if !doc.tables.contains_key(&table) {
+                    return Err(CommandError::NoTable(table));
+                }
+                let old = match source {
+                    Some(s) => doc.sources.insert(table, *s),
+                    None => doc.sources.remove(&table),
+                };
+                SetSource { table, source: old.map(Box::new) }
             }
             SetTabs { order, colors } => SetTabs {
                 order: std::mem::replace(&mut doc.tab_order, order),

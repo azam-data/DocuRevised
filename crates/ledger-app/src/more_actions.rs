@@ -47,6 +47,9 @@ pub enum More {
     /// Finance checks (P9-S8): mark check cells; the document's display unit.
     CheckCell,
     DocUnit(ledger_model::DisplayUnit),
+    /// Link the table to a file, and refresh linked tables (P12-S3).
+    LinkFile,
+    RefreshData,
     /// File > Import Word document (P12-S1).
     ImportDocx,
     /// Templates and find and replace (P9-S9).
@@ -111,6 +114,8 @@ impl More {
             More::TogglePrint => (s.in_grid || s.on_table) && s.writable,
             More::Unprinted | More::DataView => true,
             More::Trace => s.in_grid,
+            More::LinkFile => s.writable && s.on_table,
+            More::RefreshData => s.writable,
         }
     }
 
@@ -192,6 +197,8 @@ impl LedgerApp {
             More::Footnote => self.dialog = self.footnote_draft().map(Dialog::Footnote),
             More::Contents(kind) => self.insert_contents(kind),
             More::SectionBreak => self.insert_section_break(),
+            More::LinkFile => self.dialog = self.link_file_draft(),
+            More::RefreshData => self.refresh_linked(),
             More::NewPeriod => self.dialog = self.new_period_draft().map(Dialog::Roll),
             More::RollIssues => self.dialog = Some(Dialog::List(crate::roll_ui::ListDraft::issues(self.session.roll_issues()))),
             More::Compare => self.dialog = self.compare_draft().map(Dialog::List),

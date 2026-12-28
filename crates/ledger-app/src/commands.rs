@@ -297,6 +297,8 @@ pub fn all() -> Vec<Cmd> {
         cmd(More(M::SheetView), "Sheet view", "Sh", TableDesign, "View"),
         cmd(More(M::TogglePrint), "Show in print", "Pr", TableDesign, "View"),
         cmd(More(M::Rules), "Conditional format…", "Cf", TableDesign, "Format"),
+        cmd(More(M::LinkFile), "Link to file…", "Lk", TableDesign, "Data"),
+        cmd(More(M::RefreshData), "Refresh data", "Rf", References, "Data"),
         cmd(TableStyle, "Table style…", "St", TableDesign, "Format"),
         cmd(TableProperties, "Table properties…", "Tp", TableDesign, "Format"),
         cmd(More(M::Names), "Names…", "Nm", References, "Formulas"),
