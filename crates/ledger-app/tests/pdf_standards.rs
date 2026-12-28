@@ -72,11 +72,16 @@ fn archive_and_accessible_standards_accept_the_sample_and_the_memo() {
     let dir = tempfile::tempdir().unwrap();
     for (name, doc) in [("sample", sample::document()), ("memo", templates::board_memo())] {
         let s = Session::with_document(doc);
-        for (tag, settings) in [("a", PdfSettings { archive: true, ..Default::default() }), ("ua", PdfSettings { accessible: true, ..Default::default() })] {
+        for (tag, settings) in [
+            ("a", PdfSettings { archive: true, ..Default::default() }),
+            ("ua", PdfSettings { accessible: true, ..Default::default() }),
+            ("a-md", PdfSettings { archive: true, markdown: true, ..Default::default() }),
+            ("ua-md", PdfSettings { accessible: true, markdown: true, ..Default::default() }),
+        ] {
             let pdf = dir.path().join(format!("{name}-{tag}.pdf"));
             export_pdf_with(&s, &pdf, &settings).unwrap_or_else(|e| panic!("{name} {tag}: {e}"));
             // The sample and memo have tables, so their PDF/A is A-3b.
-            verapdf(&pdf, if tag == "a" { "3b" } else { "ua1" });
+            verapdf(&pdf, if tag.starts_with("a") { "3b" } else { "ua1" });
         }
     }
 }

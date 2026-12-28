@@ -18,13 +18,25 @@ pub fn export_pdf(session: &Session, path: &Path) -> Result<usize, String> {
 pub fn export_pdf_with(session: &Session, path: &Path, settings: &PdfSettings) -> Result<usize, String> {
     let doc = with_alt_text(&session.doc);
     // Every table also goes into the PDF as CSV (P10-S1): the exact values for readers that cannot extract the page's text well.
-    let mut source = ledger_layout::typst_source(&doc, session.calc());
+    let mut source = if settings.markdown {
+        ledger_layout::typst_source_marked(&doc, session.calc())
+    } else {
+        ledger_layout::typst_source(&doc, session.calc())
+    };
     let title = match doc.meta.title.trim() {
         "" => "Report",
         t => t,
     };
     source.push_str(&format!("#set document(title: {})\n", ledger_layout::str_lit(title)));
-    let attachments = ledger_layout::pdf_attachments(&doc, session.calc());
+    let mut attachments = ledger_layout::pdf_attachments(&doc, session.calc());
+    if settings.markdown {
+        // The exact Markdown too: the text layer is only as good as the reader's text extraction.
+        let md = ledger_layout::markdown(&doc, session.calc(), "report_files").text;
+        attachments.push_str(&format!(
+            "#pdf.attach(\"report.md\", bytes({}), mime-type: \"text/markdown\", relationship: \"alternative\", description: \"The document as Markdown\")\n",
+            ledger_layout::str_lit(&md)
+        ));
+    }
     let settings = PdfSettings { attachments: !attachments.is_empty(), ..settings.clone() };
     source.push_str(&attachments);
     let bytes = ledger_layout::Compiler::new()

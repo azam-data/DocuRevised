@@ -13,6 +13,20 @@
 #let ledger-ok = rgb(20, 130, 60)
 // A template's prompt in an empty paragraph (P9-S9).
 #let ledger-prompt(t) = text(fill: ledger-faint, style: "italic", t)
+// Markdown text layer (P10-S3, D9): marks in transparent text, so text taken
+// from the PDF reads as Markdown. Artifacts: screen readers and the tag tree
+// skip them. They take no width: `o` ends where it stands, `c` starts there.
+// Smaller and narrowed so they overlap the words around them as little as
+// possible; at other sizes pdftotext puts some on a line of their own (8pt
+// read every table of the sample cleanly; 6pt and full size did not).
+#let ledger-md-text(t) = text(size: 8pt, fill: rgb(0, 0, 0, 0), t)
+#let ledger-md-o(t) = context pdf.artifact(box(width: 0pt, place(bottom + right, scale(x: 40%, origin: right, ledger-md-text(t)))))
+#let ledger-md-c(t) = pdf.artifact(box(width: 0pt, place(bottom + left, scale(x: 40%, origin: left, ledger-md-text(t)))))
+// The `|---|` line under a table's header, in the gap between the rows.
+#let ledger-md-rule(n, dy) = pdf.artifact(place(bottom + left, dy: dy, box(width: 100cm, text(fill: rgb(0, 0, 0, 0), "|" + "---|" * n))))
+// A bullet as a shape, so only the mark's "-" is text.
+#let ledger-md-bullet = [#pdf.artifact(box(baseline: -0.25em, circle(radius: 1.3pt, fill: black)))#h(1fr)#ledger-md-o("- ")]
+
 #let ledger-line = 0.5pt + luma(150)
 #let ledger-heavy = 0.9pt + luma(90)
 
@@ -58,6 +72,7 @@
   key: none,
   row-ids: (),
   col-ids: (),
+  md: false,
 ) = layout(avail => {
   let n = widths.len()
   let nrows = rows.len()
@@ -101,6 +116,7 @@
     ..c.at(4, default: (:)),
     {
       if x == 0 { marks(y) }
+      if md and x == 0 and y == header - 1 { ledger-md-rule(n, 0.65em) }
       for (side, s) in c.at(5, default: (:)) {
         let dy = if side == "top" { -iy + 2pt } else { iy - 2pt }
         place(if side == "top" { top + left } else { bottom + left }, dx: -ix, dy: dy, line(length: 100% + 2 * ix, stroke: s))
@@ -108,7 +124,10 @@
       let flag = c.at(3, default: false)
       let body = if flag == true { text(fill: ledger-error, c.at(0)) } else if flag == "ok" { text(fill: ledger-ok, c.at(0)) } else if type(flag) == str { text(fill: rgb(flag), c.at(0)) } else { c.at(0) }
       let body = if c.at(1) == "r" { box(body) } else { body }
+      // The hidden letter gives an empty cell a text line for its mark to sit on.
+      if md { ledger-md-o("| "); box(width: 0pt, hide[x]) }
       if bold { strong(body) } else { body }
+      if md and x + span(c) == n { ledger-md-c(" |") }
     },
   )
   // A cell is bold in a totals row or column (the last one).

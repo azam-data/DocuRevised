@@ -46,16 +46,25 @@ pub const PRELUDE: &str = include_str!("prelude.typ");
 
 /// The whole document as Typst source. `calc` must be synced with `doc`.
 pub fn typst_source(doc: &Document, calc: &Calc) -> String {
+    source_with(doc, calc, &Ctx::new(doc))
+}
+
+/// [`typst_source`] with the invisible Markdown marks of the PDF's text layer
+/// (P10-S3).
+pub fn typst_source_marked(doc: &Document, calc: &Calc) -> String {
+    source_with(doc, calc, &Ctx { marks: true, ..Ctx::new(doc) })
+}
+
+fn source_with(doc: &Document, calc: &Calc, ctx: &Ctx) -> String {
     let mut out = String::with_capacity(4096);
     out.push_str(PRELUDE);
     out.push('\n');
     let fields = running::Fields::of(doc);
     out.push_str(&page_setup_full(&doc.page, &fields, None));
     out.push_str(&styles_source(&doc.styles));
-    let ctx = Ctx::new(doc);
     for block in &doc.blocks {
         out.push('\n');
-        out.push_str(&block_part(doc, calc, &ctx, block).0);
+        out.push_str(&block_part(doc, calc, ctx, block).0);
         if let Some(rules) = running::section_rules(&block.kind, &fields, None) {
             out.push_str(&rules);
         }
@@ -143,11 +152,13 @@ pub(crate) struct Ctx {
     pub markers: std::collections::HashMap<ledger_model::BlockId, ledger_model::lists::Marker>,
     /// Caption labels, "Table 2" (P9-S4).
     pub labels: std::collections::HashMap<ledger_model::BlockId, String>,
+    /// Add the Markdown text layer's marks (P10-S3); export only.
+    pub marks: bool,
 }
 
 impl Ctx {
     pub fn new(doc: &Document) -> Self {
-        Self { markers: ledger_model::lists::markers(doc), labels: ledger_model::captions::caption_labels(doc) }
+        Self { markers: ledger_model::lists::markers(doc), labels: ledger_model::captions::caption_labels(doc), marks: false }
     }
 
     /// The part of the context block `id` shows: its list marker, its caption label.
@@ -171,7 +182,7 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) 
     // `wrap` holds `\0` where the body goes; the map is shifted by what comes before it.
     let text_block = |wrap: String, runs: &[ledger_model::Run], map: &mut Vec<Piece>| {
         let mut body_map = Vec::new();
-        let body = text::mapped_runs(doc, calc, &|t| ctx.ref_text(doc, t), block.id.0, runs, &mut body_map);
+        let body = text::mapped_runs(doc, calc, &|t| ctx.ref_text(doc, t), block.id.0, runs, ctx.marks, &mut body_map);
         let (pre, post) = wrap.split_once('\0').expect("placeholder");
         map.extend(body_map.into_iter().map(|p| Piece { at: p.at + pre.len(), ..p }));
         format!("{pre}{body}{post} {label}")
@@ -195,7 +206,8 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) 
             let mut s = text_block(par, &para.runs, &mut map);
             // A list item: its marker in a hanging column, indented by level (P9-S2).
             if let (Some(item), Some(marker)) = (para.list, ctx.markers.get(&block.id).map(|m| m.text.as_str())) {
-                let pre = format!("#ledger-li({}, {}, [", item.level.min(ledger_model::lists::MAX_LEVEL), str_lit(marker));
+                let marker = if ctx.marks && item.kind == ledger_model::ListKind::Bullet { "ledger-md-bullet".to_string() } else { str_lit(marker) };
+                let pre = format!("#ledger-li({}, {marker}, [", item.level.min(ledger_model::lists::MAX_LEVEL));
                 for p in &mut map {
                     p.at += pre.len();
                 }
@@ -214,13 +226,15 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) 
             }
         }
         BlockKind::Heading { level, para } => {
-            let h = format!("heading(level: {})[\0]", level.clamp(&1, &6));
+            let level = level.clamp(&1, &6);
+            let mark = if ctx.marks { format!("#ledger-md-o(\"{} \")", "#".repeat(usize::from(*level))) } else { String::new() };
+            let h = format!("heading(level: {level})[{mark}\0]");
             text_block(aligned(para.align, &h), &para.runs, &mut map)
         }
         BlockKind::Table { table } if !calc.prints_table(*table) => String::new(),
         BlockKind::Table { table } => match doc.tables.get(table) {
             Some(t) if !t.rows.is_empty() && !t.columns.is_empty() => {
-                format!("{} {label}", table::mapped_table(calc, t, block.id.0, &mut map))
+                format!("{} {label}", table::mapped_table(calc, t, block.id.0, ctx.marks, &mut map))
             }
             _ => format!("// table {} is missing or empty", table.0),
         },
