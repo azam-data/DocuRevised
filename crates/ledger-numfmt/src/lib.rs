@@ -263,3 +263,68 @@ pub fn parse_plain_number(t: &str) -> Option<f64> {
     }
     t.replace(',', "").parse::<f64>().ok().filter(|n| n.is_finite())
 }
+
+/// A number as a report prints it, with the format code that shows it the same
+/// way: `1,234.50`, `(1,234)`, `12.5%`, `1,23,456` (lakh), a dash for zero.
+pub fn read_shown(t: &str) -> Option<(f64, String)> {
+    let t = t.trim();
+    if matches!(t, "-" | "–" | "—") {
+        return Some((0.0, "#,##0;-#,##0;\"-\"".into()));
+    }
+    let (t, paren) = match t.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
+        Some(inner) => (inner.trim(), true),
+        None => (t, false),
+    };
+    let (t, percent) = match t.strip_suffix('%') {
+        Some(inner) => (inner.trim_end(), true),
+        None => (t, false),
+    };
+    if t.contains(['e', 'E']) || (paren && t.starts_with(['-', '+'])) {
+        return None;
+    }
+    // A code like "007" or an account number with a leading zero is text.
+    let digits = t.trim_start_matches(['-', '+']);
+    if digits.len() > 1 && digits.starts_with('0') && !digits.starts_with("0.") {
+        return None;
+    }
+    let mut n = parse_plain_number(t)?;
+    let places = t.split_once('.').map_or(0, |(_, f)| f.len());
+    let int = digits.split('.').next().unwrap_or("");
+    let groups: Vec<&str> = int.split(',').collect();
+    let mut code = String::from(if groups.len() == 1 {
+        "0"
+    } else if groups.len() > 2 && groups[1..groups.len() - 1].iter().all(|g| g.len() == 2) {
+        "#,##,##0"
+    } else {
+        "#,##0"
+    });
+    if places > 0 {
+        code.push('.');
+        code.push_str(&"0".repeat(places));
+    }
+    if percent {
+        n /= 100.0;
+        code.push('%');
+    }
+    if paren {
+        n = -n;
+        code = format!("{code};({code})");
+    }
+    Some((n, code))
+}
+
+#[cfg(test)]
+mod read_shown_tests {
+    use super::*;
+
+    #[test]
+    fn numbers_keep_their_look() {
+        for s in ["1,234.50", "(1,234)", "12.5%", "1,23,456", "-42", "0.75"] {
+            let (n, code) = read_shown(s).unwrap();
+            assert_eq!(format_number(n, &code).trim(), s, "{code}");
+        }
+        assert_eq!(read_shown("007"), None);
+        assert_eq!(read_shown("Loans"), None);
+        assert_eq!(read_shown("30-06"), None);
+    }
+}

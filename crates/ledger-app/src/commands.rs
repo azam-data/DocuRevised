@@ -203,6 +203,7 @@ pub fn all() -> Vec<Cmd> {
         cmd(ExportDocx, "Export Word…", "DOC", File, "Export"),
         cmd(ExportText, "Export text…", "TXT", File, "Export"),
         cmd(ImportXlsx, "Import Excel sheets…", "Im", File, "Import"),
+        cmd(More(M::ImportDocx), "Import Word document…", "Wd", File, "Import"),
         cmd(More(M::NewPeriod), "New period from this file…", "Nx", File, "Document"),
         cmd(More(M::NewFromTemplate), "New from template…", "Tpl", File, "Document"),
         cmd(More(M::SaveTemplate), "Save as template…", "Tpl", File, "Save"),

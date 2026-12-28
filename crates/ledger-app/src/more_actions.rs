@@ -47,6 +47,8 @@ pub enum More {
     /// Finance checks (P9-S8): mark check cells; the document's display unit.
     CheckCell,
     DocUnit(ledger_model::DisplayUnit),
+    /// File > Import Word document (P12-S1).
+    ImportDocx,
     /// Templates and find and replace (P9-S9).
     NewFromTemplate,
     SaveTemplate,
@@ -95,7 +97,7 @@ impl More {
             More::NewPeriod | More::RollIssues | More::Compare => s.writable,
             More::RollClear | More::CheckCell => s.in_grid,
             More::DocUnit(_) => s.writable,
-            More::NewFromTemplate | More::SaveTemplate | More::FindReplace => true,
+            More::ImportDocx | More::NewFromTemplate | More::SaveTemplate | More::FindReplace => true,
             More::Direct(_) | More::FontDialog | More::ParaDialog => s.in_text,
             More::Link | More::RemoveLink | More::Symbol => s.in_text,
             More::OpenLink => s.in_text || !s.writable,
@@ -126,6 +128,8 @@ impl LedgerApp {
     pub(crate) fn more(&mut self, ctx: &egui::Context, m: More) {
         match m {
             More::OpenLink => return self.open_link(ctx),
+            More::ImportDocx if self.session.is_dirty() => return self.dialog = Some(Dialog::UnsavedChanges(crate::app::Next::ImportDocx)),
+            More::ImportDocx => return self.continue_with(ctx, crate::app::Next::ImportDocx),
             More::NewFromTemplate if self.session.is_dirty() => {
                 self.session.notice = Some(crate::session::Notice::Error("Save or close this document first.".into()));
                 return;
@@ -196,7 +200,7 @@ impl LedgerApp {
             More::TogglePrint => self.toggle_table_print(),
             More::Names => self.dialog = Some(Dialog::Names(self.names_draft())),
             More::Rules => self.dialog = Some(Dialog::Rules(self.rules_draft())),
-            More::NewFromTemplate | More::SaveTemplate | More::FindReplace | More::Problems | More::Trace | More::SheetView | More::Unprinted | More::DataView => {}
+            More::ImportDocx | More::NewFromTemplate | More::SaveTemplate | More::FindReplace | More::Problems | More::Trace | More::SheetView | More::Unprinted | More::DataView => {}
             More::Direct(d) => {
                 self.direct(d);
                 self.keep_caret();

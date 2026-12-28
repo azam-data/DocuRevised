@@ -11,6 +11,7 @@ ledger-calc = { version = "0.1.0", path = "../ledger-calc" }
 ledger-chart = { version = "0.1.0", path = "../ledger-chart" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+roxmltree = "0.21.2"
 thiserror = "2.0.21"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 chrono = "0.4.45"

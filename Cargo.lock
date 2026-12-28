@@ -2809,6 +2809,7 @@ dependencies = [
  "ledger-chart",
  "ledger-model",
  "ledger-numfmt",
+ "roxmltree 0.21.2",
  "rust_xlsxwriter",
  "serde",
  "serde_json",

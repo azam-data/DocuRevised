@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P12-S1 Word import
+
+Result: done. File > Import Word document opens a .docx as a new unsaved document: headings and styles, lists, tables (presentation, numbers kept as typed), pictures, footnotes, sections, header, footer, watermark, contents and links. A report lists what changed or was left out. "Make computational" now reads "(1,234)", "12.5%" and lakh numbers with a matching format.
+
+| Acceptance | Result |
+| --- | --- |
+| A Word report comes in with its structure, lays out, saves | pass (`ledger-app/tests/word_import.rs`) |
+| Ledger's own Word export imports again | pass |
+
+Findings: not tried on a file made by real Word; the owner's report is the real test. Charts wait for P12-S4.
+
 ## 2026-12-27 · P11-S10 Data view
 
 Result: done; Phase 11 complete. View > Data view (Ctrl+Tab): every table as a sheet tab; add, rename, colour, reorder, delete (says who uses it first); "Place on page"; "Go to" a referenced data table; formulas take clicks from another tab. File format 9.

@@ -13,6 +13,7 @@ mod resilient;
 pub mod xlsx_export;
 mod xlsx_rules;
 pub mod xlsx_import;
+pub mod docx_import;
 
 use std::collections::BTreeMap;
 use std::fs::{self, File};
