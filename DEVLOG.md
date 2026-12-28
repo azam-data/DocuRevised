@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P17-S2 Update notice
+
+Result: File > Help: check for updates, check at start (off by default, at most daily) and copy the crash report. A portable Windows copy can download the release, check its SHA-256 sum and replace itself; other copies open the download page.
+
+| Item | Result |
+| --- | --- |
+| Newer version offered; damaged download changes nothing | pass (fake network) |
+| Against a real GitHub release | **not run**: there is no release yet |
+
+Findings: the sums catch a damaged download, not a forged release, since nothing is signed. Phases 16 and 17 complete; that is the end of the roadmap.
+
 ## 2026-12-28 · P17-S1 Release pipeline
 
 Result: pushing a `v<version>` tag runs all of CI, builds every platform and publishes a GitHub Release with SHA-256 sums. Windows also gets a per-user installer (no admin) that opens `.ldg` files. `CHANGELOG.md`, `docs/RELEASE.md`. No tag was pushed.

@@ -91,6 +91,8 @@ pub mod rich;
 pub mod session;
 pub mod spell;
 pub mod spell_ui;
+pub mod update;
+mod update_ui;
 pub mod table_edit;
 mod table_layout;
 mod toolbar;

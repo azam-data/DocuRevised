@@ -62,6 +62,8 @@ pub(crate) enum Dialog {
     /// File > PDF options… (P10-S2), shown by `pdf_ui`.
     PdfOptions(ledger_layout::PdfSettings),
     Fill(crate::cells_ui::FillDraft),
+    /// A newer version is available, or the answer to "Check for updates" (P17-S2).
+    Update(crate::update_ui::Offer),
 }
 
 impl Dialog {
@@ -132,6 +134,12 @@ impl LedgerApp {
             Dialog::PdfOptions(_) => {
                 if let Some(Dialog::PdfOptions(d)) = self.dialog.take() {
                     self.dialog = self.pdf_dialog(ctx, d);
+                }
+                return;
+            }
+            Dialog::Update(_) => {
+                if let Some(Dialog::Update(d)) = self.dialog.take() {
+                    self.dialog = self.update_dialog(ctx, d);
                 }
                 return;
             }

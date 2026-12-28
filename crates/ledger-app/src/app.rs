@@ -139,6 +139,7 @@ pub struct LedgerApp {
     pub(crate) ribbon: crate::ribbon::Ribbon,
     pub(crate) look: crate::appearance::Appearance,
     pub(crate) incoming: crate::incoming::Incoming,
+    pub(crate) updates: crate::update_ui::Updates,
 }
 
 impl LedgerApp {
@@ -161,6 +162,7 @@ impl LedgerApp {
             ribbon: Default::default(),
             look: Default::default(),
             incoming: Default::default(),
+            updates: Default::default(),
         }
     }
 
@@ -198,6 +200,7 @@ impl LedgerApp {
             }
         }
         self.open_incoming(&ctx);
+        self.poll_updates();
         self.dialogs(&ctx);
         if let Some(auto) = &mut self.autosave {
             auto.tick(&ctx, &self.session);

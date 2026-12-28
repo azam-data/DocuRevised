@@ -11,6 +11,9 @@ path = "src/main.rs"
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
 # Both back ends: wgpu first, OpenGL (glow) as the fallback when wgpu cannot start.
 eframe = { version = "0.37.0", features = ["glow"] }
+# Update check (P17-S2): HTTPS with the system's certificates, and checksums.
+sha2 = "0.11"
+ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier"] }
 # Hunspell spell check in pure Rust (P16-S2); dictionaries in dict/.
 spellbook = "0.4.2"
 ttf-parser = "0.25.1"
