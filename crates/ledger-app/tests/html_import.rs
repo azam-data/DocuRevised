@@ -1,7 +1,7 @@
 //! HTML/CSS template import: styles and pages (P12-S5).
 
 use ledger_app::{Session, export};
-use ledger_model::{Alignment, BlockKind, ColumnItem, FontFamily, ListKind, Paper, Rgb, Run};
+use ledger_model::{Alignment, BlockKind, Borders, CellInput, ChartKind, ColumnItem, FontFamily, ListKind, Paper, Rgb, Run, TableKind};
 
 /// A 1 x 1 PNG.
 const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -56,7 +56,8 @@ fn an_html_template_gives_page_styles_header_and_blocks() {
 
     let h1 = doc.styles.para("Heading 1");
     assert_eq!((h1.size_pt, h1.color, h1.font, h1.bold), (24.0, Rgb(0x1F, 0x38, 0x64), FontFamily::Sans, true));
-    assert_eq!((h1.space_before_pt, h1.space_after_pt), (0.0, 12.0));
+    // The margin of 12 pt, and the room a browser's line box adds.
+    assert!((h1.space_after_pt - h1.space_before_pt - 12.0).abs() < 0.01 && h1.space_before_pt > 8.0);
     let lead = doc.styles.para("Lead");
     assert_eq!((lead.size_pt, lead.italic), (13.0, true));
     assert_eq!(doc.styles.para("Normal").size_pt, 10.0);
@@ -82,4 +83,61 @@ fn an_html_template_gives_page_styles_header_and_blocks() {
     let pdf = dir.path().join("out.pdf");
     export::export_pdf(&s, &pdf).unwrap();
     assert!(std::fs::metadata(pdf).unwrap().len() > 1000);
+}
+
+#[test]
+fn tables_bind_and_placeholders_and_charts_are_live() {
+    let dir = tempfile::tempdir().unwrap();
+    let html = r##"<html><head><title>Pack</title><style>
+        table { border-collapse: collapse; width: 100% }
+        th, td { border-bottom: 1px solid #999; padding: 2px }
+        thead th { background: #1F3864; color: white }
+        td.n { text-align: right }
+        tr.total td { font-weight: bold; background-color: #eee }
+        </style></head><body>
+        <h1>{{title}}</h1>
+        <p>Total deposits: {{Total}}. Unknown: {{nothing}}.</p>
+        <div data-ledger-chart="Deposits" data-ledger-kind="bar" title="Deposits by type"><img src="preview.png"></div>
+        <table data-ledger-table="Deposits">
+          <caption>Deposits</caption>
+          <colgroup><col style="width: 60%"><col style="width: 40%"></colgroup>
+          <thead><tr><th>Type</th><th>Amount</th></tr></thead>
+          <tbody><tr><td>Savings</td><td class="n">1,200</td></tr>
+          <tr><td>Term</td><td class="n">800</td></tr>
+          <tr class="total"><td>Total</td><td class="n" data-ledger-name="Total">=SUM(B2:B3)</td></tr></tbody>
+        </table>
+        <table><tr><td colspan="2" style="background:#ffeeaa">Note</td></tr><tr><td>a</td><td>b</td></tr></table>
+        </body></html>"##;
+    std::fs::write(dir.path().join("pack.html"), html).unwrap();
+    let mut s = Session::default();
+    let report = s.import_html(&dir.path().join("pack.html")).unwrap();
+    assert!(report.iter().any(|l| l.contains("{{nothing}}")), "{report:?}");
+    let doc = &s.doc;
+    let t = doc.table_by_name("Deposits").unwrap();
+    assert_eq!((t.kind, t.header_rows, t.style.total_row), (TableKind::Computational, 1, true));
+    assert_eq!(t.style.borders, Borders::Rows);
+    let weights: Vec<u32> = t.columns.iter().map(|c| c.weight.unwrap()).collect();
+    assert!((weights[0] as f32 / weights[1] as f32 - 1.5).abs() < 0.05, "{weights:?}");
+    let cell = |r: usize, c: usize| t.cell(t.rows[r], t.columns[c].id).unwrap();
+    assert_eq!(cell(1, 1).input, CellInput::Number(1200.0));
+    assert!(matches!(cell(3, 1).input, CellInput::Formula(_)));
+    assert_eq!(cell(0, 0).fill, Some(Rgb(0x1F, 0x38, 0x64)));
+
+    let spec = doc.charts.values().next().unwrap();
+    assert_eq!((spec.kind, spec.title.as_str(), spec.range.table), (ChartKind::Bar, "Deposits by type", t.id));
+    let data = ledger_chart::chart_data(doc, s.calc(), spec).unwrap();
+    assert_eq!(data.categories, ["Savings", "Term"]);
+
+    let field = doc.blocks.iter().find_map(|b| match &b.kind {
+        BlockKind::Paragraph { para } => para.runs.iter().find_map(|r| match r {
+            Run::Field { table, row, col } => Some((*table, *row, *col)),
+            _ => None,
+        }),
+        _ => None,
+    });
+    assert_eq!(field, Some((t.id, t.rows[3], t.columns[1].id)));
+    let other = doc.tables.values().find(|x| x.name != "Deposits").unwrap();
+    assert_eq!(other.merges.len() + usize::from(other.header_rows == 0), 1);
+    assert_eq!(other.cell(other.rows[0], other.columns[0].id).unwrap().fill, Some(Rgb(0xFF, 0xEE, 0xAA)));
+    export::export_pdf(&s, &dir.path().join("out.pdf")).unwrap();
 }

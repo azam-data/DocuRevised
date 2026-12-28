@@ -321,6 +321,7 @@ Record any session result that differs from this spec here, newest first.
 
 | Date | Session | Deviation | Reason |
 | --- | --- | --- | --- |
+| 2026-12-28 | P12-S6 | The browser comparison is a script run by hand (`tests/html_import/compare.js`), not a CI test; a template table keeps Ledger's cell padding and `{{date}}` in body text stays as typed (only header and footer have a date field) | CI has no browser step; no model setting for these |
 | 2026-12-28 | P12-S5 | HTML templates are read with a small CSS reader of our own, not `lightningcss`; `@font-face` fonts are not stored (the nearest bundled font is used and reported); two columns of text are placed one after the other (rows hold only charts and pictures) | Ledger has two bundled fonts and no text columns |
 | 2026-12-27 | P11-S10 | The data view lists every table (placed ones too); "jump to a data table" is a "Go to" button above the grid rather than a click inside the formula bar; a new data table is named Data1, Data2…, 30 rows by 8 columns | Simple and testable |
 | 2026-12-27 | P11-S9 | A non-printing table is left off the page view too (the page is the print); its hatched mark shows in the classic block view, and View > Non-printing tables switches it back on. Its caption paragraph, if any, stays | The page view is rendered from the same source as the PDF |

@@ -277,13 +277,13 @@
 
 #block[#align(center, par[#"Quarterly"#linebreak()#"review "#strong[#"strong"]#emph[#" emphasis"]]) <b15>] <s-title>
 
-#ledger-li(0, "•|", [#par[#"Bullet"] <b16>])
+#ledger-li(0, "•", [#par[#"Bullet"] <b16>])
 
-#ledger-li(0, "1.|", [#par[#"First"] <b17>])
+#ledger-li(0, "1.", [#par[#"First"] <b17>])
 
-#ledger-li(1, "a)|", [#par[#"Inner"] <b18>])
+#ledger-li(1, "a)", [#par[#"Inner"] <b18>])
 
-#ledger-li(0, "2.|", [#par[#"Second"] <b19>])
+#ledger-li(0, "2.", [#par[#"Second"] <b19>])
 
 #ledger-table(
   widths: (2, auto, auto,),

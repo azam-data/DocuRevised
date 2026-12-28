@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html><head><title>Balance summary</title><style>
+@page { size: A4; margin: 18mm; }
+body { font-family: Georgia, serif; font-size: 11pt; margin: 0; }
+h1 { font-size: 18pt; text-align: center; margin: 0 0 12pt; }
+p { margin: 0 0 8pt; }
+table { border-collapse: collapse; width: 100%; margin: 0 0 12pt; }
+th, td { border-bottom: 1px solid #888; padding: 3pt 4pt; text-align: left; }
+thead th { background: #DDE5F0; }
+.n { text-align: right; }
+tr.total td { font-weight: bold; }
+</style></head><body>
+<h1>{{title}}</h1>
+<p>Total deposits this month: {{Total}}.</p>
+<table data-ledger-table="Deposits">
+<colgroup><col style="width:50%"><col style="width:25%"><col style="width:25%"></colgroup>
+<thead><tr><th>Type</th><th class="n">This month</th><th class="n">Last month</th></tr></thead>
+<tbody>
+<tr><td>Savings</td><td class="n">1,200</td><td class="n">1,150</td></tr>
+<tr><td>Current</td><td class="n">640</td><td class="n">610</td></tr>
+<tr><td>Term</td><td class="n">2,310</td><td class="n">2,240</td></tr>
+<tr class="total"><td>Total</td><td class="n" data-ledger-name="Total">=SUM(B2:B4)</td><td class="n">=SUM(C2:C4)</td></tr>
+</tbody></table>
+<div data-ledger-chart="Deposits" data-title="Deposits by type" style="width:100%"></div>
+</body></html>
