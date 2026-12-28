@@ -69,7 +69,12 @@ jobs:
           mkdir -p dist/Ledger
           cp target/release/ledger dist/Ledger/
           cp README.md dist/Ledger/README.md
+          cp packaging/linux/install.sh packaging/linux/ledger.desktop packaging/linux/ledger-mime.xml packaging/linux/ledger.svg dist/Ledger/
           tar -C dist -czf Ledger-linux-x64-portable.tar.gz Ledger
+          curl -fsSLo appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
+          echo "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1  appimagetool" | sha256sum -c
+          chmod +x appimagetool
+          scripts/appimage.sh target/release/ledger ./appimagetool Ledger-x86_64.AppImage
 
       - uses: actions/upload-artifact@v4
         with:
@@ -77,4 +82,5 @@ jobs:
           path: |
             Ledger-*-portable.zip
             Ledger-*-portable.tar.gz
+            Ledger-*.AppImage
           if-no-files-found: error

@@ -116,3 +116,23 @@ jobs:
           cat "$LOG"
           pkill -x ledger || true
           grep -q 'open document event: .*report.ldg' "$LOG"
+
+  # Linux (P16-S4): the AppImage builds and opens a window.
+  appimage:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+      - name: System libraries for a window without a screen
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-x11-0 libegl1 mesa-vulkan-drivers xvfb desktop-file-utils
+      - run: desktop-file-validate packaging/linux/ledger.desktop
+      - run: cargo build --release -q --locked -p ledger-app
+      - name: Build the AppImage and start it
+        run: |
+          curl -fsSLo appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
+          echo "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1  appimagetool" | sha256sum -c
+          chmod +x appimagetool
+          scripts/appimage.sh target/release/ledger ./appimagetool Ledger-x86_64.AppImage
+          LEDGER_PROFILE_DIR="$RUNNER_TEMP/profile" timeout 120 xvfb-run -a ./Ledger-x86_64.AppImage --appimage-extract-and-run --smoke-test
+          grep -q running "$RUNNER_TEMP/profile/ledger-start.log"

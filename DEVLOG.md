@@ -2,6 +2,15 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P16-S4 Linux
+
+Result: an AppImage, a `.desktop` file, the `.ldg` file type and `install.sh` (per user, no root) in the Linux build; the window's app id matches the desktop file. Wayland, X11 and the portal file dialogs were already on.
+
+| Item | Result |
+| --- | --- |
+| AppImage builds and opens a window in CI | CI |
+| GNOME and KDE desktops by hand | **not run** |
+
 ## 2026-12-28 · P16-S3 macOS
 
 Result: `Ledger.app` with the `.ldg` file type (`scripts/macos_bundle.sh`), a native menu bar, documents opened from Finder (asking about unsaved changes first), Ctrl+Tab for the data view, and a `macos` CI job that runs the tests and opens a document through the app.

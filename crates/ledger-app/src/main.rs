@@ -99,6 +99,8 @@ fn run(previous_log: &str) -> Result<(), String> {
             renderer,
             viewport: eframe::egui::ViewportBuilder::default()
                 .with_title(title.clone())
+                // Matches packaging/linux/ledger.desktop (Wayland and X11).
+                .with_app_id("ledger")
                 .with_inner_size([1000.0, 800.0])
                 .with_min_inner_size([480.0, 320.0]),
             ..Default::default()

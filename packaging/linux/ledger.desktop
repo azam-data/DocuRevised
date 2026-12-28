@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Ledger
+Comment=Reports with live spreadsheet tables
+Exec=ledger %f
+Icon=ledger
+Terminal=false
+Categories=Office;WordProcessor;
+MimeType=application/x-ledger-document;
+StartupWMClass=ledger
