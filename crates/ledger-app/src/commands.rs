@@ -190,6 +190,7 @@ pub fn all() -> Vec<Cmd> {
     use Action::*;
     use Tab::*;
     use crate::more_actions::More as M;
+    use crate::comments_ui::CommentCmd as Co;
     use crate::cells_ui::CellCmd as C;
     use crate::cell_format::{EdgeSet as E, NumStep as N};
     let mut v = vec![
@@ -343,6 +344,12 @@ pub fn all() -> Vec<Cmd> {
         cmd(More(M::DocUnit(DisplayUnit::Million)), "Show figures in million", "M", Layout, "Units"),
         cmd(More(M::DocUnit(DisplayUnit::Lakh)), "Show figures in lakh", "L", Layout, "Units"),
         cmd(More(M::DocUnit(DisplayUnit::Crore)), "Show figures in crore", "Cr", Layout, "Units"),
+        cmd(More(M::Comment(Co::New)), "New comment", "C+", Review, "Comments"),
+        cmd(More(M::Comment(Co::Previous)), "Previous comment", "C<", Review, "Comments"),
+        cmd(More(M::Comment(Co::Next)), "Next comment", "C>", Review, "Comments"),
+        cmd(More(M::Comment(Co::Resolve)), "Resolve comment", "Cv", Review, "Comments"),
+        cmd(More(M::Comment(Co::Delete)), "Delete comment", "Cx", Review, "Comments"),
+        cmd(More(M::Comment(Co::Pane)), "Comments pane", "Cp", Review, "Comments"),
         cmd(More(M::RollIssues), "Roll-forward checklist…", "Chk", Review, "Monthly"),
         cmd(More(M::Compare), "Compare with last month…", "Cmp", Review, "Monthly"),
         cmd(More(M::Problems), "Problems", "!", Review, "Errors"),

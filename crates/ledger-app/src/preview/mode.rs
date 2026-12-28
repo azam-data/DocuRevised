@@ -82,6 +82,11 @@ impl Preview {
         self.reveal = Some((DocPos::new(block, 0), align));
     }
 
+    /// Scroll so that the text at `pos` is in the middle of the view.
+    pub(crate) fn scroll_to_pos(&mut self, pos: DocPos) {
+        self.reveal = Some((pos, Some(Align::Center)));
+    }
+
     /// Carry out a pending scroll from inside the scroll area, where the pages' rects are known.
     pub(super) fn do_reveal(
         &mut self,

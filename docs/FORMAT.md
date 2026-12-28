@@ -1,6 +1,6 @@
 # The `.ldg` file format
 
-Current format version: **4** (`ledger_io::FORMAT_VERSION`). Written by `crates/ledger-io`, types in `crates/ledger-model`. The code is the truth; when this file and the code differ, fix this file. A test (`tests/fixtures.rs`) opens a file of every format version, so an old file never stops opening unnoticed.
+Current format version: **11** (`ledger_io::FORMAT_VERSION`). Written by `crates/ledger-io`, types in `crates/ledger-model`. The code is the truth; when this file and the code differ, fix this file. A test (`tests/fixtures.rs`) opens a file of every format version, so an old file never stops opening unnoticed.
 
 ## Container
 
@@ -23,6 +23,7 @@ Saving writes a temporary file next to the target, keeps the previous file as `<
 - `format_version`: the version of the layout this file was written in.
 - `minimum_reader_version`: the oldest app version that can read it. An app whose own version is lower **refuses** the file ("needs a newer version"); it never opens it read-only.
 - Version 4 (P9-S3, S4): `minimum_reader_version` is 4 only when the document shows a picture or has a `ref` or `note` run, a `contents`, `section_break` or `shape` block; a file without pictures stays readable by version 3 apps.
+- Version 11 (P18-S1): `comments` in `document.json` (number to `{author, created, text, replies, resolved, cell}`) and `comment` on a text run's style. `minimum_reader_version` is 11 only when the document has a comment.
 - Version 10 (P12-S3): `sources` in `document.json` (table id to `{path, sheet, range, key, follow_rows, on_open, refreshed}`: the file its numbers are refreshed from; `key` is the label column). Older apps open the file and keep the links without showing them.
 - Version 9 (P11-S10): a table may have no block (a data table); `tab_order` and `tab_colors` in `document.json` order and colour the data view's tabs.
 - Version 8 (P11-S9): `unprinted` in `document.json` (ids of tables left out of the page and print). Older apps print them.

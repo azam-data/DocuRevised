@@ -26,6 +26,9 @@ const TOTAL_FILL: &str = "D6D6D6";
 const BAND_FILL: &str = "F2F2F2";
 const ERROR_COLOR: &str = "C00000";
 
+use crate::docx_comments::DocxComments;
+use ledger_model::comments::CellAnchor;
+
 fn twips(mm: f32) -> i32 {
     (mm * TWIPS_PER_MM).round() as i32
 }
@@ -82,6 +85,7 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
     // No title paragraph: the document name is not content (the PDF never prints it, and
     // Word showed "Untitled" above the text).
     let labels = ledger_model::captions::caption_labels(doc);
+    let notes = DocxComments::of(doc);
     for block in &doc.blocks {
         match &block.kind {
             BlockKind::Paragraph { para } => {
@@ -90,7 +94,7 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
                 if let (Some(k), Some(l)) = (para.caption, labels.get(&block.id)) {
                     p = crate::docx_captions::caption_head(p, block.id, k, l);
                 }
-                let mut p = crate::docx_format::para(add_runs(p, doc, calc, &labels, &para.runs), &para.format);
+                let mut p = crate::docx_format::para(add_runs(p, doc, calc, &labels, (block.id, &notes), &para.runs), &para.format);
                 if let Some(item) = para.list {
                     p = crate::docx_lists::list_paragraph(p, item, markers.get(&block.id));
                 }
@@ -98,7 +102,7 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
             }
             BlockKind::Heading { level, para } => {
                 let style = format!("Heading{}", level.clamp(&1, &6));
-                let p = crate::docx_captions::bookmarked(para_start(para.align, Some(&style)), block.id, |p| add_runs(p, doc, calc, &labels, &para.runs));
+                let p = crate::docx_captions::bookmarked(para_start(para.align, Some(&style)), block.id, |p| add_runs(p, doc, calc, &labels, (block.id, &notes), &para.runs));
                 d = d.add_paragraph(p);
             }
             BlockKind::Table { table } if calc.prints_table(*table) => {
@@ -107,7 +111,7 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
                         let run = Run::new().add_text(unit).italic().size(18);
                         d = d.add_paragraph(Paragraph::new().align(AlignmentType::Right).add_run(run));
                     }
-                    d = d.add_table(word_table(calc, t, text_w));
+                    d = d.add_table(word_table(calc, t, text_w, &notes));
                     d = d.add_paragraph(Paragraph::new());
                 }
             }
@@ -177,9 +181,16 @@ fn add_runs(
     doc: &Document,
     calc: &Calc,
     labels: &std::collections::HashMap<ledger_model::BlockId, String>,
+    (block, notes): (ledger_model::BlockId, &DocxComments),
     runs: &[ModelRun],
 ) -> Paragraph {
+    let mut at = 0;
     for run in runs {
+        p = notes.open(p, block, at);
+        at += match run {
+            ModelRun::Text { text, .. } => text.chars().count(),
+            _ => 1,
+        };
         match run {
             ModelRun::Text { text, style } => {
                 for (i, line) in text.split(['\n', '\u{2028}']).enumerate() {
@@ -217,6 +228,7 @@ fn add_runs(
                 }
             }
         }
+        p = notes.close(p, block, at);
     }
     p
 }
@@ -283,7 +295,7 @@ pub(crate) fn docx_widths(texts: &[Vec<(String, bool)>], weights: &[Option<u32>]
     (w.iter().map(|x| x.floor().max(1.0) as usize).collect(), hp)
 }
 
-fn word_table(calc: &Calc, t: &ModelTable, text_w: i32) -> Table {
+fn word_table(calc: &Calc, t: &ModelTable, text_w: i32, notes: &DocxComments) -> Table {
     let spans = t.merged_spans();
     let header_rows = t.header_rows as usize;
     // Each column's texts (single-column cells only) and whether they are bold.
@@ -329,7 +341,7 @@ fn word_table(calc: &Calc, t: &ModelTable, text_w: i32) -> Table {
             }
             let width: usize = grid[c..c + n].iter().sum();
             let mut cell = TableCell::new()
-                .add_paragraph(Paragraph::new().align(al).add_run(run))
+                .add_paragraph(notes.cell(Paragraph::new().align(al), CellAnchor { table: t.id, row, col: col.id }, run))
                 .width(width, WidthType::Dxa);
             if n > 1 {
                 cell = cell.grid_span(n);

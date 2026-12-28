@@ -38,7 +38,7 @@ impl Session {
         }
         let style = TextStyle { link: Some(0), ..TextStyle::default() };
         let para = Paragraph { runs: vec![Run::Text { text: text.into(), style }], ..Paragraph::default() };
-        let frag = Fragment { pieces: vec![Piece::Text { heading: None, para }], links: [(0, link)].into() };
+        let frag = Fragment { pieces: vec![Piece::Text { heading: None, para }], links: [(0, link)].into(), ..Fragment::default() };
         self.end_typing();
         self.paste(at, &frag)
     }

@@ -123,6 +123,8 @@ pub struct LedgerApp {
     pub(crate) problems: Option<crate::problems_ui::ProblemsPanel>,
     /// A table open full-window (P11-S8).
     pub(crate) sheet: Option<crate::sheet_view::SheetView>,
+    /// The Comments pane (P18-S1).
+    pub(crate) comments: crate::comments_ui::CommentsUi,
     /// Set once the user has agreed to close, so the close request is not stopped again.
     quitting: bool,
     last_title: String,
@@ -142,6 +144,7 @@ impl LedgerApp {
             pdf_options: Default::default(),
             problems: None,
             sheet: None,
+            comments: Default::default(),
             quitting: false,
             last_title: String::new(),
             preview: Default::default(),

@@ -5,6 +5,7 @@
 //! Calculated values are not stored here; they are derived by the calc engine.
 
 pub mod captions;
+pub mod comments;
 pub mod contents;
 pub mod dates;
 pub mod direct;

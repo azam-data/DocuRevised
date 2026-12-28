@@ -20,6 +20,7 @@ mod notes;
 mod page_layout;
 mod roll;
 mod checks;
+mod comments;
 mod problems;
 mod rules;
 mod filters;
