@@ -19,6 +19,13 @@ pub struct SourceLink {
     pub range: Option<String>,
     /// The column whose labels say which row is which.
     pub key: ColId,
+    /// Add rows the file has and the table has not, and remove rows the file
+    /// no longer has (P12-S7).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follow_rows: bool,
+    /// Refresh when the document is opened (P12-S7).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub on_open: bool,
     /// When it was last refreshed, `YYYY-MM-DD HH:MM`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refreshed: Option<String>,

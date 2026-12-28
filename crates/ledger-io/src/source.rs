@@ -5,6 +5,8 @@ use std::path::Path;
 
 use ledger_model::CellInput;
 
+use calamine::{Xlsx, open_workbook};
+
 use crate::xlsx_import::read_book;
 
 /// Rows from A1; blank cells are `CellInput::Blank`.
@@ -13,6 +15,12 @@ pub type Grid = Vec<Vec<CellInput>>;
 /// Read `path`. `sheet` names a workbook sheet (the first when `None`);
 /// `range` keeps only those cells, blanking the rest.
 pub fn load(path: &Path, sheet: Option<&str>, range: Option<&str>) -> Result<Grid, String> {
+    // `range` may name a named range or an Excel table instead of cells.
+    let named = range.filter(|r| parse_range(r).is_none()).map(|name| find_name(path, name)).transpose()?;
+    let (sheet, range) = match &named {
+        Some((sheet, cells)) => (Some(sheet.as_str()), Some(cells.as_str())),
+        None => (sheet, range),
+    };
     let text = |ext: &str| path.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext));
     let mut grid = if text("csv") || text("tsv") || text("txt") {
         let bytes = std::fs::read(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
@@ -46,6 +54,35 @@ pub fn load(path: &Path, sheet: Option<&str>, range: Option<&str>) -> Result<Gri
         }
     }
     Ok(grid)
+}
+
+/// The sheet and cells of a named range or Excel table.
+fn find_name(path: &Path, name: &str) -> Result<(String, String), String> {
+    let missing = || format!("\"{name}\" is not a range such as A3:F40, a named range or an Excel table of the file.");
+    let book = read_book(path)?;
+    if let Some((_, to)) = book.names.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)) {
+        let (sheet, cells) = to.rsplit_once('!').ok_or_else(missing)?;
+        return Ok((sheet.trim_matches('\'').replace("''", "'"), cells.replace('$', "")));
+    }
+    let mut wb: Xlsx<_> = open_workbook(path).map_err(|_| missing())?;
+    wb.load_tables().map_err(|_| missing())?;
+    let found = wb.table_names().into_iter().find(|t| t.eq_ignore_ascii_case(name)).cloned().ok_or_else(missing)?;
+    let table = wb.table_by_name(&found).map_err(|_| missing())?;
+    let (data, sheet) = (table.data(), table.sheet_name().to_string());
+    let (Some(start), Some(end)) = (data.start(), data.end()) else { return Err(missing()) };
+    // The table's data starts under its heading row.
+    let first = start.0.saturating_sub(1);
+    let letters = |mut c: u32| {
+        let mut out = String::new();
+        loop {
+            out.insert(0, (b'A' + (c % 26) as u8) as char);
+            if c < 26 {
+                break out;
+            }
+            c = c / 26 - 1;
+        }
+    };
+    Ok((sheet, format!("{}{}:{}{}", letters(start.1), first + 1, letters(end.1), end.0 + 1)))
 }
 
 /// `A3:F40` as ((row, column), (row, column)), 0-based.

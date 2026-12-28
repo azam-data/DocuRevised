@@ -16,6 +16,8 @@ pub(crate) struct LinkDraft {
     /// The columns to choose the key from, with their headings.
     columns: Vec<(ColId, String)>,
     linked: bool,
+    follow_rows: bool,
+    on_open: bool,
 }
 
 impl LedgerApp {
@@ -47,6 +49,9 @@ impl LedgerApp {
             key: old.map_or_else(|| columns.first().map_or(ColId(0), |c| c.0), |s| s.key),
             columns,
             linked: old.is_some(),
+            // A data table usually mirrors its file; a table on the page keeps its rows.
+            follow_rows: old.map_or_else(|| !self.session.is_placed(table), |s| s.follow_rows),
+            on_open: old.is_some_and(|s| s.on_open),
         };
         Some(Dialog::LinkFile(draft))
     }
@@ -66,7 +71,7 @@ impl LedgerApp {
                 let l = ui.label("Sheet (blank = first)");
                 ui.text_edit_singleline(&mut d.sheet).labelled_by(l.id);
                 ui.end_row();
-                let l = ui.label("Cells (blank = all)");
+                let l = ui.label("Cells, named range or Excel table (blank = all)");
                 ui.text_edit_singleline(&mut d.range).labelled_by(l.id);
                 ui.end_row();
                 let l = ui.label("Row labels are in");
@@ -82,6 +87,8 @@ impl LedgerApp {
                     .labelled_by(l.id);
                 ui.end_row();
             });
+            ui.checkbox(&mut d.follow_rows, "Add and remove rows to match the file");
+            ui.checkbox(&mut d.on_open, "Refresh when the document opens");
             ui.horizontal(|ui| {
                 ok = ui.add_enabled(!d.path.trim().is_empty(), egui::Button::new("OK")).clicked();
                 remove = d.linked && ui.button("Remove link").clicked();
@@ -98,6 +105,8 @@ impl LedgerApp {
                 sheet: text(&d.sheet),
                 range: text(&d.range),
                 key: d.key,
+                follow_rows: d.follow_rows,
+                on_open: d.on_open,
                 refreshed: None,
             };
             self.session.set_source(d.table, Some(link));
@@ -118,6 +127,10 @@ impl LedgerApp {
             return;
         }
         let r = self.session.refresh_data();
+        self.show_refresh(r);
+    }
+
+    pub(crate) fn show_refresh(&mut self, r: crate::refresh::Refresh) {
         let mut lines = vec![format!("{} cell(s) changed. Undo takes the whole refresh back.", r.changed)];
         lines.extend(r.lines);
         self.dialog = Some(Dialog::Report { title: "Refresh data", lines });

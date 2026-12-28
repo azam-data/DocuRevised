@@ -68,6 +68,8 @@ pub struct Session {
     pub doc: Document,
     history: History,
     path: Option<PathBuf>,
+    /// What the refresh on opening did, until the window shows it (P12-S7).
+    pub open_report: Option<crate::refresh::Refresh>,
     /// The document as last opened or saved, to tell whether there are unsaved changes.
     saved: Document,
     dirty: bool,
@@ -211,6 +213,7 @@ impl Session {
             doc,
             history: History::default(),
             path: None,
+            open_report: None,
             dirty: false,
             extras: Default::default(),
             damaged: None,

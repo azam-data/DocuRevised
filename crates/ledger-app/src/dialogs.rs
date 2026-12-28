@@ -89,6 +89,11 @@ impl LedgerApp {
     }
 
     pub(crate) fn dialogs(&mut self, ctx: &egui::Context) {
+        if self.dialog.is_none()
+            && let Some(r) = self.session.open_report.take()
+        {
+            self.show_refresh(r);
+        }
         let Some(dialog) = &mut self.dialog else {
             return;
         };

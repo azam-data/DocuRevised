@@ -78,6 +78,9 @@ impl Session {
         });
         self.load(opened, path, lock, notice);
         self.read_only = read_only;
+        if !read_only && self.doc.sources.values().any(|s| s.on_open) {
+            self.open_report = Some(self.refresh_data());
+        }
         if read_only {
             self.notice = Some(Notice::Info("Another Ledger window has this file open. This one is read-only; use Save As to keep changes.".into()));
         }
@@ -101,6 +104,7 @@ impl Session {
 
     fn load(&mut self, opened: ledger_io::Opened, path: &Path, lock: Option<ledger_io::lock::DocLock>, notice: Option<Notice>) {
         *self = Self {
+            open_report: None,
             calc: Calc::new(&opened.doc),
             painter: self.painter,
             cell_painter: self.cell_painter.take(),

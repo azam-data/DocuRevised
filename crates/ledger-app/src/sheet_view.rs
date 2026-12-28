@@ -165,11 +165,35 @@ impl LedgerApp {
         let Some(mut view) = self.sheet.take() else { return };
         egui::CentralPanel::default().show(ui, |ui| {
             if view.show(ui, &mut self.session, &mut self.editor.grid) {
+                let request = view.tabs.as_mut().and_then(|t| t.request.take());
                 self.sheet = Some(view);
+                if let Some(r) = request {
+                    self.data_request(r);
+                }
             } else {
                 self.editor.focus = self.editor.current.filter(|c| self.session.doc.block_index(c.block()).is_some());
             }
         });
+    }
+}
+
+impl LedgerApp {
+    fn data_request(&mut self, request: data_view::Request) {
+        match request {
+            data_view::Request::Link => self.dialog = self.link_file_draft(),
+            data_view::Request::Refresh => self.refresh_linked(),
+            data_view::Request::NewFromFile => {
+                let Some(path) = self.picker.pick_data() else { return };
+                match self.session.new_table_from_file(&path) {
+                    Ok(id) => {
+                        if let Some(view) = self.sheet.as_mut() {
+                            view.switch(id, &mut self.session, &mut self.editor.grid);
+                        }
+                    }
+                    Err(e) => self.session.notice = Some(crate::session::Notice::Error(e)),
+                }
+            }
+        }
     }
 }
 

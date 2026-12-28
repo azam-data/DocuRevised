@@ -7,7 +7,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use ledger_io::source::{Grid, load};
-use ledger_model::{Cell, CellInput, Command, SourceLink, Table, TableId};
+use ledger_model::formula::{Ref, cell_name, map_refs, shift, stored_ref};
+use ledger_model::{Cell, CellInput, Column, Command, Document, RowId, SourceLink, Table, TableId, TableKind, restructure};
 
 use crate::session::{Notice, Session};
 
@@ -100,8 +101,17 @@ fn headings(table: &Table, grid: &Grid, key: usize) -> Option<(usize, Vec<Option
     best
 }
 
-/// The cell changes that bring `table` up to date, with what could not be matched.
-fn changes(table: &Table, link: &SourceLink, grid: &Grid, report: &mut Refresh) -> Result<Vec<Command>, String> {
+/// What a refresh of one table will do.
+struct Plan {
+    cells: Vec<Command>,
+    /// Rows the file no longer has, with their labels (only when rows are followed).
+    gone: Vec<(RowId, String)>,
+    /// Rows the file has and the table not: the cells by column position.
+    added: Vec<Vec<(usize, CellInput)>>,
+}
+
+/// The changes that bring `table` up to date, with what could not be matched.
+fn changes(table: &Table, link: &SourceLink, grid: &Grid, report: &mut Refresh) -> Result<Plan, String> {
     let name = &table.name;
     let key = table.col_index(link.key).ok_or_else(|| format!("{name}: the label column is gone; link it again."))?;
     let (head, mut columns) =
@@ -125,6 +135,8 @@ fn changes(table: &Table, link: &SourceLink, grid: &Grid, report: &mut Refresh) 
 
     let lost: Vec<String> = (0..table.columns.len())
         .filter(|&c| c != key && columns[c].is_none())
+        // A calculated column is not expected in the file.
+        .filter(|&c| (header_rows..table.rows.len()).any(|r| table.cell_at(r, c).is_some_and(|x| !matches!(x.input, CellInput::Formula(_) | CellInput::Blank))))
         .filter_map(|c| table.cell_at(header_rows.checked_sub(1)?, c))
         .filter_map(|x| match &x.input {
             CellInput::Text(s) => Some(s.clone()),
@@ -137,7 +149,10 @@ fn changes(table: &Table, link: &SourceLink, grid: &Grid, report: &mut Refresh) 
 
     let mut cmds = vec![];
     let mut missing = vec![];
+    let mut gone = vec![];
     let mut used = HashSet::new();
+    // Source rows that have a row already, typed or not.
+    let known: HashSet<&str> = ours.iter().map(String::as_str).filter(|s| !s.is_empty()).collect();
     for (i, want) in ours.iter().enumerate() {
         let r = header_rows + i;
         let typed = |c: usize| !matches!(table.cell_at(r, c).map(|x| &x.input), Some(CellInput::Formula(_)));
@@ -148,6 +163,10 @@ fn changes(table: &Table, link: &SourceLink, grid: &Grid, report: &mut Refresh) 
         let Some((at, row)) = found.next() else {
             // A totals row is worked out here, so the file need not have it.
             if !(table.style.total_row && r + 1 == table.rows.len()) {
+                if link.follow_rows {
+                    gone.push((table.rows[r], want.clone()));
+                    continue;
+                }
                 missing.push(table.cell_at(r, key).map_or(String::new(), |x| label(&x.input)));
             }
             continue;
@@ -176,16 +195,166 @@ fn changes(table: &Table, link: &SourceLink, grid: &Grid, report: &mut Refresh) 
     if !missing.is_empty() {
         report.lines.push(format!("{name}: not found in the file, left as they were: {}", missing.join(", ")));
     }
-    let extra = grid
+    let extra: Vec<&Vec<CellInput>> = grid
         .iter()
         .enumerate()
         .skip(head + 1)
-        .filter(|(at, row)| !used.contains(at) && row.get(at_key).is_some_and(|v| !label(v).is_empty()))
-        .count();
-    if extra > 0 {
-        report.lines.push(format!("{name}: {extra} row(s) of the file have no row in the table"));
+        .filter(|(at, row)| {
+            !used.contains(at) && row.get(at_key).is_some_and(|v| !label(v).is_empty() && !known.contains(label(v).as_str()))
+        })
+        .map(|(_, row)| row)
+        .collect();
+    let mut added = vec![];
+    if link.follow_rows {
+        // Nothing matched: more likely the wrong file than every row replaced.
+        if used.is_empty() && !known.is_empty() {
+            return Err(format!("{name}: none of its rows are in the file, so nothing was changed."));
+        }
+        for row in extra {
+            let mut line = vec![(key, row.get(at_key).cloned().unwrap_or(CellInput::Blank))];
+            for (c, source) in columns.iter().enumerate() {
+                if let Some(v) = source.and_then(|s| row.get(s)) {
+                    line.push((c, v.clone()));
+                }
+            }
+            added.push(line);
+        }
+    } else if !extra.is_empty() {
+        report.lines.push(format!("{name}: {} row(s) of the file have no row in the table", extra.len()));
     }
-    Ok(cmds)
+    Ok(Plan { cells: cmds, gone, added })
+}
+
+/// Commands as they are made, each seeing what the ones before did.
+struct Steps {
+    doc: Document,
+    cmds: Vec<Command>,
+}
+
+impl Steps {
+    fn push(&mut self, cmd: Command) -> Result<(), String> {
+        cmd.clone().apply(&mut self.doc).map_err(|e| e.to_string())?;
+        self.cmds.push(cmd);
+        Ok(())
+    }
+}
+
+/// The formula cells that use only removed rows of table `id`, so will show `#REF!`.
+fn users_of_rows(doc: &Document, id: TableId, gone: &[RowId]) -> Vec<(TableId, RowId, ledger_model::ColId)> {
+    let mut out = vec![];
+    for t in doc.tables.values() {
+        for (&(row, col), cell) in &t.cells {
+            if t.id == id && gone.contains(&row) {
+                continue;
+            }
+            let CellInput::Formula(f) = &cell.input else { continue };
+            let mut lost = false;
+            map_refs(f, |r| {
+                lost |= r.table.unwrap_or(t.id) == id && gone.contains(&r.start.0) && r.end.is_none_or(|e| gone.contains(&e.0));
+                String::new()
+            });
+            if lost {
+                out.push((t.id, row, col));
+            }
+        }
+    }
+    out
+}
+
+/// Take away the rows that are gone and add the new ones above the totals row.
+fn change_rows(steps: &mut Steps, id: TableId, plan: &Plan, report: &mut Refresh) -> Result<(), String> {
+    if !plan.gone.is_empty() {
+        let rows: Vec<RowId> = plan.gone.iter().map(|(r, _)| *r).collect();
+        let lost = users_of_rows(&steps.doc, id, &rows);
+        for c in restructure::on_delete(&steps.doc, id, &rows, &[]) {
+            steps.push(c)?;
+        }
+        for &row in &rows {
+            steps.push(Command::DeleteRow { table: id, row })?;
+        }
+        let names = plan.gone.iter().map(|(_, l)| l.as_str()).collect::<Vec<_>>().join(", ");
+        report.lines.push(format!("{}: removed, no longer in the file: {names}", steps.doc.tables[&id].name));
+        for (table, row, col) in &lost {
+            let t = &steps.doc.tables[table];
+            if let (Some(r), Some(c)) = (t.row_index(*row), t.col_index(*col)) {
+                report.lines.push(format!("{} {} now shows #REF!: it used a removed row ({names})", t.name, cell_name(r, c)));
+            }
+        }
+    }
+    if plan.added.is_empty() {
+        return Ok(());
+    }
+    let t = &steps.doc.tables[&id];
+    let header = t.header_rows as usize;
+    let end = t.rows.len() - usize::from(t.style.total_row && t.rows.len() > header);
+    let last_body = (end > header).then(|| t.rows[end - 1]);
+    let columns: Vec<Column> = t.columns.clone();
+    let mut new_rows = vec![];
+    for (n, line) in plan.added.iter().enumerate() {
+        let at = end + n;
+        let row = steps.doc.ids.row();
+        // Formulas and formats follow the row above.
+        let above = (at > header).then(|| steps.doc.tables[&id].rows[at - 1]);
+        steps.push(Command::InsertRow { table: id, at, row, cells: vec![] })?;
+        for (c, column) in columns.iter().enumerate() {
+            let template = above.and_then(|a| steps.doc.tables[&id].cell(a, column.id)).cloned();
+            let input = match line.iter().find(|(i, _)| *i == c) {
+                Some((_, v)) => v.clone(),
+                None => match template.as_ref().map(|x| &x.input) {
+                    Some(CellInput::Formula(f)) => CellInput::Formula(shift(&steps.doc, id, f, 1, 0)),
+                    _ => CellInput::Blank,
+                },
+            };
+            let cell = Cell { format: template.and_then(|x| x.format), ..Cell::new(input) };
+            if !cell.is_empty() {
+                steps.push(Command::SetCell { table: id, row, col: column.id, cell: Some(cell) })?;
+            }
+        }
+        new_rows.push(row);
+    }
+    report.lines.push(format!("{}: {} row(s) added from the file", steps.doc.tables[&id].name, new_rows.len()));
+    if let (Some(old), Some(&new)) = (last_body, new_rows.last()) {
+        widen(steps, id, old, new)?;
+    }
+    Ok(())
+}
+
+/// Ranges that ended on the last body row, outside those rows (totals, other
+/// tables), now end on the new last row.
+fn widen(steps: &mut Steps, id: TableId, old: RowId, new: RowId) -> Result<(), String> {
+    let t = &steps.doc.tables[&id];
+    let header = t.header_rows as usize;
+    let body: HashSet<RowId> = t.rows[header..t.rows.len() - usize::from(t.style.total_row)].iter().copied().collect();
+    let rewrite = |own: Option<TableId>, text: &str| {
+        let out = map_refs(text, |r| {
+            let hit = r.table.or(own) == Some(id)
+                && r.end.is_some_and(|e| e.0 == old)
+                && t.row_index(r.start.0).is_some_and(|i| i >= header);
+            let end = r.end.map(|e| if hit { (new, e.1) } else { e });
+            stored_ref(&Ref { end, ..*r })
+        });
+        (out != text).then_some(out)
+    };
+    let mut cmds = vec![];
+    for table in steps.doc.tables.values() {
+        for (&(row, col), cell) in &table.cells {
+            if table.id == id && body.contains(&row) {
+                continue;
+            }
+            if let CellInput::Formula(f) = &cell.input
+                && let Some(f) = rewrite(Some(table.id), f)
+            {
+                let cell = Some(Cell { input: CellInput::Formula(f), ..cell.clone() });
+                cmds.push(Command::SetCell { table: table.id, row, col, cell });
+            }
+        }
+    }
+    for (name, target) in &steps.doc.names {
+        if let Some(target) = rewrite(None, target) {
+            cmds.push(Command::SetName { name: name.clone(), target: Some(target) });
+        }
+    }
+    cmds.into_iter().try_for_each(|c| steps.push(c))
 }
 
 fn now() -> String {
@@ -213,27 +382,105 @@ impl Session {
     pub fn refresh_data(&mut self) -> Refresh {
         let mut report = Refresh::default();
         let folder = self.folder();
-        let mut cmds = vec![];
+        let mut steps = Steps { doc: self.doc.clone(), cmds: vec![] };
         let links: Vec<(TableId, SourceLink)> = self.doc.sources.iter().map(|(t, s)| (*t, s.clone())).collect();
         for (id, mut link) in links {
-            let Some(table) = self.doc.tables.get(&id) else { continue };
-            let result = resolve(&link.path, folder.as_deref())
+            let Some(table) = steps.doc.tables.get(&id) else { continue };
+            let name = table.name.clone();
+            let plan = resolve(&link.path, folder.as_deref())
                 .and_then(|p| load(&p, link.sheet.as_deref(), link.range.as_deref()).map(|g| (p, g)))
-                .and_then(|(p, g)| changes(table, &link, &g, &mut report).map(|c| (p, c)));
-            match result {
-                Ok((file, mut c)) => {
-                    report.lines.insert(0, format!("{}: {} cell(s) changed, from {}", table.name, c.len(), file.display()));
-                    cmds.append(&mut c);
-                    link.refreshed = Some(now());
-                    cmds.push(Command::SetSource { table: id, source: Some(Box::new(link)) });
+                .and_then(|(p, g)| changes(table, &link, &g, &mut report).map(|plan| (p, plan)));
+            let done = plan.and_then(|(file, mut plan)| {
+                let n = plan.cells.len();
+                report.lines.push(format!("{name}: {n} cell(s) changed, from {}", file.display()));
+                for c in std::mem::take(&mut plan.cells) {
+                    steps.push(c)?;
                 }
-                Err(e) => report.lines.push(if e.starts_with(&table.name) { e } else { format!("{}: {e}", table.name) }),
+                change_rows(&mut steps, id, &plan, &mut report)?;
+                link.refreshed = Some(now());
+                steps.push(Command::SetSource { table: id, source: Some(Box::new(link)) })
+            });
+            if let Err(e) = done {
+                report.lines.push(if e.starts_with(&name) { e } else { format!("{name}: {e}") });
             }
         }
-        if !cmds.is_empty() && self.apply(Command::Batch(cmds)).is_err() {
+        // The ids used for new rows were taken from the copy.
+        self.doc.ids = steps.doc.ids.clone();
+        if !steps.cmds.is_empty() && self.apply(Command::Batch(steps.cmds)).is_err() {
             self.notice = Some(Notice::Error("The refresh could not be applied.".into()));
         }
         report
+    }
+
+    /// Where a table comes from and how that stands, for its tab.
+    pub fn link_status(&self, table: TableId) -> Option<String> {
+        let link = self.doc.sources.get(&table)?;
+        let state = match resolve(&link.path, self.folder().as_deref()) {
+            Err(_) => "file missing".into(),
+            Ok(_) => link.refreshed.as_ref().map_or("not refreshed yet".into(), |t| format!("last refreshed {t}")),
+        };
+        Some(format!("Linked to {} · {state}", link.path))
+    }
+
+    /// A new data table with the columns and rows of the file, linked to it.
+    pub fn new_table_from_file(&mut self, path: &Path) -> Result<TableId, String> {
+        let grid = load(path, None, None)?;
+        let filled = |row: &Vec<CellInput>| row.iter().filter(|c| **c != CellInput::Blank).count();
+        let width = grid.iter().map(Vec::len).max().unwrap_or(0);
+        let head = grid
+            .iter()
+            .position(|r| filled(r) >= width.clamp(1, 2) && r.iter().all(|c| !matches!(c, CellInput::Number(_))))
+            .ok_or("The file has no row of column headings.")?;
+        let cols: Vec<usize> = (0..grid[head].len()).filter(|&c| !label(&grid[head][c]).is_empty()).collect();
+        if cols.is_empty() {
+            return Err("The file has no row of column headings.".into());
+        }
+        let body: Vec<&Vec<CellInput>> =
+            grid[head + 1..].iter().filter(|r| r.get(cols[0]).is_some_and(|c| !label(c).is_empty())).collect();
+        if body.len() > crate::table_edit::MAX_NEW_ROWS || cols.len() > crate::table_edit::MAX_NEW_COLS {
+            return Err("The file is larger than a table can hold.".into());
+        }
+        let base = crate::import::table_name_from_sheet(&path.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned()));
+        let name = std::iter::once(base.clone())
+            .chain((2..).map(|n| format!("{base}_{n}")))
+            .find(|n| self.doc.table_by_name(n).is_none())
+            .expect("some name is free");
+        let ids = &mut self.doc.ids;
+        let id = ids.table();
+        let rows: Vec<RowId> = (0..=body.len()).map(|_| ids.row()).collect();
+        let columns: Vec<Column> = cols.iter().map(|_| Column::new(ids.col())).collect();
+        let mut cells = std::collections::BTreeMap::new();
+        for (r, row) in std::iter::once(&grid[head]).chain(body.iter().copied()).enumerate() {
+            for (c, &at) in cols.iter().enumerate() {
+                let input = row.get(at).cloned().unwrap_or(CellInput::Blank);
+                if input != CellInput::Blank {
+                    cells.insert((rows[r], columns[c].id), Cell::new(input));
+                }
+            }
+        }
+        let link = SourceLink {
+            path: self.link_path(path),
+            sheet: None,
+            range: None,
+            key: columns[0].id,
+            follow_rows: true,
+            on_open: false,
+            refreshed: Some(now()),
+        };
+        let table = Table {
+            id,
+            name,
+            kind: TableKind::Computational,
+            rows,
+            columns,
+            header_rows: 1,
+            style: Default::default(),
+            merges: vec![],
+            cells,
+        };
+        let cmds = vec![Command::AddDataTable { table }, Command::SetSource { table: id, source: Some(Box::new(link)) }];
+        self.apply(Command::Batch(cmds)).map_err(|e| e.to_string())?;
+        Ok(id)
     }
 }
 
