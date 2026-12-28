@@ -46,6 +46,7 @@ mod insert_ui;
 mod doc_view;
 pub mod export;
 pub mod import;
+pub mod import_book;
 mod import_ui;
 pub mod field;
 mod fonts;

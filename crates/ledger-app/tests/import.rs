@@ -2,7 +2,8 @@
 
 use std::io::Write;
 
-use ledger_app::import::{import_xlsx, parse_tsv, table_name_from_sheet};
+use ledger_app::import::{parse_tsv, table_name_from_sheet};
+use ledger_app::import_book::import_xlsx;
 use ledger_app::{NewTable, Session};
 use ledger_model::{CellInput, Table, TableId, TableKind};
 

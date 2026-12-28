@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P12-S2 Excel import, full
+
+Result: done. Import Excel sheets now asks which sheets and rows, and brings formulas (as table references, across sheets, named ranges), number formats, fills, alignment, header merges, column widths and total rows. A formula Ledger cannot keep, or would compute differently, keeps Excel's value and is listed.
+
+| Acceptance | Result |
+| --- | --- |
+| Formulas and looks come in, one undo step | pass (`ledger-app/tests/excel_import.rs`) |
+| Ledger's own Excel export keeps every formula | pass |
+
+Findings: bold inside a table is not kept (Ledger has no bold cells). `.xls`/`.ods` give values and formulas only.
+
 ## 2026-12-28 · P12-S1 Word import
 
 Result: done. File > Import Word document opens a .docx as a new unsaved document: headings and styles, lists, tables (presentation, numbers kept as typed), pictures, footnotes, sections, header, footer, watermark, contents and links. A report lists what changed or was left out. "Make computational" now reads "(1,234)", "12.5%" and lakh numbers with a matching format.

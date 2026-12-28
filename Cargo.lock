@@ -2769,6 +2769,7 @@ dependencies = [
  "proptest",
  "resvg",
  "rfd",
+ "rust_xlsxwriter",
  "serde_json",
  "tempfile",
  "ttf-parser",
