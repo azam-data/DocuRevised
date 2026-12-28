@@ -116,6 +116,8 @@ pub struct LedgerApp {
     pub(crate) picker: Box<dyn FilePicker>,
     fonts_installed: bool,
     pub(crate) dialog: Option<Dialog>,
+    /// The last File > PDF options (P10-S2).
+    pub(crate) pdf_options: ledger_layout::PdfSettings,
     /// The Problems panel and Trace view (P11-S5).
     pub(crate) problems: Option<crate::problems_ui::ProblemsPanel>,
     /// A table open full-window (P11-S8).
@@ -136,6 +138,7 @@ impl LedgerApp {
             picker,
             fonts_installed: false,
             dialog: None,
+            pdf_options: Default::default(),
             problems: None,
             sheet: None,
             quitting: false,
@@ -677,7 +680,7 @@ pub(crate) const ALIGNMENTS: [(&str, Action, Alignment); 4] = [
 ];
 
 /// A file name from the document title: letters, digits, spaces, `-` and `_` only.
-fn file_stem_for(title: &str) -> String {
+pub(crate) fn file_stem_for(title: &str) -> String {
     let s: String =
         title.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { ' ' }).collect();
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");

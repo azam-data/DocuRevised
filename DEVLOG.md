@@ -2,6 +2,20 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P10-S2 Tagged PDF and standards
+
+Result: exports have a title and a creation date. File > Export PDF with options adds PDF/A (2b, or 3b when tables are attached), PDF/UA-1 and a page range; pictures and charts without text get their caption as alternative text.
+
+| Item | Result |
+| --- | --- |
+| Tags (H1, Table, TH, TD, Figure), title, "Tagged: yes" read back with `pdfinfo` | pass |
+| Sample and board memo pass veraPDF 1.28.2 for PDF/A-3b and PDF/UA-1 (CI runs it) | pass |
+| Page range keeps only those pages; bad ranges refused | pass |
+| Bookmarks from headings (Typst default) | not separately tested |
+| Copy and screen reader checks in Edge and Acrobat | not run; owner |
+
+Findings: Typst cannot tag a PDF with pages left out, so a page range is untagged and cannot be PDF/UA.
+
 ## 2026-12-28 · P12-S6 HTML templates: tables and placeholders
 Result: template tables keep header rows, column widths, lines and backgrounds; `data-ledger-table`, `data-ledger-name`, `{{name}}` and `data-ledger-chart` make a template live. Phase 12 is complete.
 

@@ -1,0 +1,3 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion><groupId>ledger</groupId><artifactId>verapdf-check</artifactId><version>1</version>
+<!-- veraPDF for the PDF/A and PDF/UA test (crates/ledger-app/tests/pdf_standards.rs). -->
+<dependencies><dependency><groupId>org.verapdf.apps</groupId><artifactId>greenfield-apps</artifactId><version>1.28.2</version></dependency></dependencies></project>

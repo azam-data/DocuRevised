@@ -226,6 +226,19 @@ impl Compiler {
         typst_pdf::pdf(&doc, &typst_pdf::PdfOptions::default())
             .map_err(|e| e.iter().map(|d| d.message.to_string()).collect())
     }
+
+    /// The PDF with export options (P10-S2). Options a page set cannot satisfy
+    /// (such as PDF/UA-1 with a picture without text) come back as messages.
+    pub fn pdf_export(&self, source: &str, assets: &Assets, settings: &crate::PdfSettings) -> Result<Vec<u8>, Vec<String>> {
+        let options = settings.options().map_err(|e| vec![e])?;
+        let doc = self.compile(source, assets)?;
+        if let Some(ranges) = &options.page_ranges
+            && !(0..doc.pages().len()).any(|i| ranges.includes_page_index(i))
+        {
+            return Err(vec![format!("The document has {} pages; none of them are in that range", doc.pages().len())]);
+        }
+        typst_pdf::pdf(&doc, &options).map_err(|e| e.iter().map(|d| d.message.to_string()).collect())
+    }
 }
 
 impl Compiler {

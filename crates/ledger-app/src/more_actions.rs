@@ -53,6 +53,8 @@ pub enum More {
     /// File > Import Word document (P12-S1).
     ImportDocx,
     ImportHtml,
+    /// File > PDF options (P10-S2): PDF/A, PDF/UA and a page range.
+    PdfOptions,
     /// Templates and find and replace (P9-S9).
     NewFromTemplate,
     SaveTemplate,
@@ -101,7 +103,7 @@ impl More {
             More::NewPeriod | More::RollIssues | More::Compare => s.writable,
             More::RollClear | More::CheckCell => s.in_grid,
             More::DocUnit(_) => s.writable,
-            More::ImportDocx | More::ImportHtml | More::NewFromTemplate | More::SaveTemplate | More::FindReplace => true,
+            More::ImportDocx | More::ImportHtml | More::NewFromTemplate | More::SaveTemplate | More::FindReplace | More::PdfOptions => true,
             More::Direct(_) | More::FontDialog | More::ParaDialog => s.in_text,
             More::Link | More::RemoveLink | More::Symbol => s.in_text,
             More::OpenLink => s.in_text || !s.writable,
@@ -202,6 +204,7 @@ impl LedgerApp {
             More::SectionBreak => self.insert_section_break(),
             More::LinkFile => self.dialog = self.link_file_draft(),
             More::RefreshData => self.refresh_linked(),
+            More::PdfOptions => self.dialog = Some(Dialog::PdfOptions(self.pdf_options.clone())),
             More::NewPeriod => self.dialog = self.new_period_draft().map(Dialog::Roll),
             More::RollIssues => self.dialog = Some(Dialog::List(crate::roll_ui::ListDraft::issues(self.session.roll_issues()))),
             More::Compare => self.dialog = self.compare_draft().map(Dialog::List),

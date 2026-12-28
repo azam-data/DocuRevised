@@ -199,6 +199,7 @@ pub fn all() -> Vec<Cmd> {
         cmd(Save, "Save", "Sv", File, "Save"),
         cmd(SaveAs, "Save As…", "Sv", File, "Save"),
         cmd(ExportPdf, "Export PDF…", "PDF", File, "Export"),
+        cmd(More(M::PdfOptions), "Export PDF with options…", "PDF", File, "Export"),
         cmd(ExportXlsx, "Export Excel…", "XLS", File, "Export"),
         cmd(ExportDocx, "Export Word…", "DOC", File, "Export"),
         cmd(ExportText, "Export text…", "TXT", File, "Export"),
