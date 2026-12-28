@@ -70,3 +70,16 @@ fn export_text_writes_the_document_as_plain_text() {
     assert!(text.contains("Term deposit") && text.contains("Total deposits stand at"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn markdown_export_writes_the_file_and_its_charts_as_png() {
+    let s = Session::with_document(ledger_model::sample::document());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("May report.md");
+    let n = ledger_app::export::export_markdown(&s, &path).expect("exports");
+    assert!(n >= 2);
+    let md = std::fs::read_to_string(&path).unwrap();
+    assert!(md.contains("](May_report_files/chart-"), "{md}");
+    let png = std::fs::read_dir(dir.path().join("May_report_files")).unwrap().next().unwrap().unwrap().path();
+    assert!(std::fs::read(png).unwrap().starts_with(b"\x89PNG"));
+}

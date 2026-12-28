@@ -50,7 +50,7 @@ fn tabs_show_their_groups() {
 fn backstage_has_files_and_exports() {
     let mut h = harness(1400.0);
     click(&mut h, "File");
-    for name in ["New", "Open…", "Save As…", "Export PDF…", "Export Excel…", "Export Word…", "Export text…"] {
+    for name in ["New", "Open…", "Save As…", "Export PDF…", "Export Excel…", "Export Word…", "Export text…", "Export Markdown…"] {
         assert!(h.query_by_label(name).is_some(), "{name} missing");
     }
     assert_eq!(h.state().ribbon_tab(), Tab::File);

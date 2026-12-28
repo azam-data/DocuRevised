@@ -166,7 +166,7 @@ impl State {
     pub fn enabled(&self, action: Action) -> bool {
         use Action::*;
         match action {
-            New | Open | OpenSample | Save | SaveAs | ExportPdf | ExportXlsx | ExportDocx | ExportText | OpenRecent(_)
+            New | Open | OpenSample | Save | SaveAs | ExportPdf | ExportXlsx | ExportDocx | ExportText | ExportMarkdown | OpenRecent(_)
             | Quit | ZoomIn | ZoomOut | ZoomReset | ShowFormulas => true,
             ImportXlsx | PageSetup | InsertTable | ParagraphBelow => self.writable,
             Undo => self.can_undo,
@@ -203,6 +203,7 @@ pub fn all() -> Vec<Cmd> {
         cmd(ExportXlsx, "Export Excel…", "XLS", File, "Export"),
         cmd(ExportDocx, "Export Word…", "DOC", File, "Export"),
         cmd(ExportText, "Export text…", "TXT", File, "Export"),
+        cmd(ExportMarkdown, "Export Markdown…", "MD", File, "Export"),
         cmd(ImportXlsx, "Import Excel sheets…", "Im", File, "Import"),
         cmd(More(M::ImportDocx), "Import Word document…", "Wd", File, "Import"),
         cmd(More(M::ImportHtml), "Import HTML template…", "Htm", File, "Import"),
