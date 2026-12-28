@@ -408,6 +408,8 @@ pub struct TableBox {
     pub block: u64,
     pub rows: Vec<RowBox>,
     pub cols: Vec<ColBox>,
+    /// The padding left and right of every cell, 0.75 of the table's font size.
+    pub inset_x: f32,
 }
 
 impl TableBox {
@@ -455,7 +457,7 @@ pub(crate) fn tables(frame: &Frame) -> Vec<TableBox> {
         // A new box when the block changes or the columns moved (another table instance).
         match out.last_mut() {
             Some(t) if t.block == m.block && t.cols.first().is_some_and(|c| (c.x0 - x0 as f32).abs() < 0.5) => t.rows.push(row),
-            _ => out.push(TableBox { block: m.block, rows: vec![row], cols }),
+            _ => out.push(TableBox { block: m.block, rows: vec![row], cols, inset_x: ix as f32 }),
         }
     }
     out

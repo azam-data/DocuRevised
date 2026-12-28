@@ -6,6 +6,8 @@ mod blocks;
 mod escape;
 mod pages;
 mod preamble;
+mod figures;
+mod tables;
 mod text;
 
 use std::fmt::Write as _;
@@ -36,9 +38,17 @@ contents, references and page counts are right:\n\n\
     xelatex report.tex\n    xelatex report.tex\n\n\
 The fonts are in fonts/ under the SIL Open Font License.\n";
 
-/// `report.tex` alone; `calc` must be synced with `doc`.
-pub fn source(doc: &Document, calc: &Calc) -> String {
-    let cx = text::Ctx { doc, calc, labels: ledger_model::captions::caption_labels(doc) };
+/// `report.tex` and the figures it includes; `calc` must be synced with `doc`.
+fn build(doc: &Document, calc: &Calc) -> (String, Vec<(String, Vec<u8>)>) {
+    let compiler = ledger_layout::Compiler::new();
+    let drawn = figures::draw(doc, calc, &compiler);
+    let cx = text::Ctx {
+        doc,
+        calc,
+        labels: ledger_model::captions::caption_labels(doc),
+        tables: figures::measure(doc, calc),
+        figures: drawn.paths,
+    };
     let markers = ledger_model::lists::markers(doc);
     let mut out = String::from("% Made by Ledger. Compile twice with XeLaTeX: xelatex report.tex\n\\documentclass{article}\n");
     out.push_str(&pages::geometry(&doc.page));
@@ -66,7 +76,12 @@ pub fn source(doc: &Document, calc: &Calc) -> String {
     }
     lists.close(&mut out);
     let _ = write!(out, "\n\\label{{{}}}\n\\end{{document}}\n", pages::END_LABEL);
-    out
+    (out, drawn.files)
+}
+
+/// `report.tex` alone.
+pub fn source(doc: &Document, calc: &Calc) -> String {
+    build(doc, calc).0
 }
 
 /// The whole export.
@@ -78,7 +93,9 @@ pub fn export(doc: &Document, calc: &Calc) -> Latex {
             files.push((format!("media/{name}"), media.0.to_vec()));
         }
     }
-    Latex { tex: source(doc, calc), files }
+    let (tex, figures) = build(doc, calc);
+    files.extend(figures);
+    Latex { tex, files }
 }
 
 /// Writes the export into `dir`, which is made if needed. Returns the files written.

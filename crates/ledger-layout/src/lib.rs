@@ -15,6 +15,7 @@
 pub mod bench;
 mod compile;
 mod extract;
+mod figures;
 mod running;
 pub mod fonts;
 mod hit;
@@ -39,6 +40,7 @@ pub use extract::{pdf_attachments, plain_text, table_csv};
 pub use text::str_lit;
 pub use pdf::{PdfSettings, parse_pages};
 pub use markdown::{Asset, AssetSource, Markdown, markdown};
+pub use figures::{Figure, chart_figure, picture_figure, shape_figure};
 pub use styles::styles_source;
 pub use fonts::font_files;
 
@@ -262,12 +264,18 @@ pub(crate) fn block_part(doc: &Document, calc: &Calc, ctx: &Ctx, block: &Block) 
 
 /// `#ledger-chart(svg, alt)` for one chart, with its width when it is not the full width.
 fn chart_call(doc: &Document, calc: &Calc, chart: ledger_model::ChartId) -> String {
-    let (svg, title, pct) = match doc.charts.get(&chart) {
-        Some(c) => (ledger_chart::chart_svg(doc, calc, c), c.title.as_str(), c.width_pct),
-        None => (ledger_chart::message("Chart missing", ledger_chart::WIDTH, ledger_chart::HEIGHT), "missing", 100),
-    };
+    let pct = doc.charts.get(&chart).map_or(100, |c| c.width_pct);
     let width = if pct < 100 { format!(", pct: {pct}%") } else { String::new() };
-    format!("#ledger-chart({}, {}{width})", str_lit(&svg), str_lit(title))
+    format!("#{}", chart_svg_call(doc, calc, chart, &width))
+}
+
+/// `ledger-chart(svg, alt<width>)`, without the leading `#`.
+pub(crate) fn chart_svg_call(doc: &Document, calc: &Calc, chart: ledger_model::ChartId, width: &str) -> String {
+    let (svg, title) = match doc.charts.get(&chart) {
+        Some(c) => (ledger_chart::chart_svg(doc, calc, c), c.title.as_str()),
+        None => (ledger_chart::message("Chart missing", ledger_chart::WIDTH, ledger_chart::HEIGHT), "missing"),
+    };
+    format!("ledger-chart({}, {}{width})", str_lit(&svg), str_lit(title))
 }
 
 /// `#ledger-toc(title, ((level, [text], <target>), ...))` for a contents block
@@ -293,7 +301,7 @@ fn image_call(doc: &Document, i: &ledger_model::ImageSpec) -> String {
 }
 
 /// `ledger-shape(...)` for a shape (P9-S11), without the leading `#`.
-fn shape_call(s: &ledger_model::ShapeSpec) -> String {
+pub(crate) fn shape_call(s: &ledger_model::ShapeSpec) -> String {
     let colour = |c: Option<ledger_model::Rgb>| c.map_or("none".to_string(), |c| format!("rgb(\"#{}\")", c.hex()));
     format!(
         "ledger-shape({}, {}, {}mm, {}, {}, {})",
@@ -350,7 +358,7 @@ fn para_format(f: &ledger_model::ParaFormat, markup: &str) -> String {
     format!("#block({})[{body}]", args.join(", "))
 }
 
-fn aligned(align: Alignment, expr: &str) -> String {
+pub(crate) fn aligned(align: Alignment, expr: &str) -> String {
     match align {
         Alignment::Center => format!("#align(center, {expr})"),
         Alignment::Right => format!("#align(right, {expr})"),

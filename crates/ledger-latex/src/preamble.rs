@@ -77,6 +77,11 @@ const PACKAGES: &str = r"\usepackage{xcolor}
 \usepackage{fancyhdr}
 \usepackage{eso-pic}
 \usepackage{caption}
+\usepackage{tabularray}
+% Tables are captioned by the paragraphs around them.
+\DefTblrTemplate{firsthead,middlehead,lasthead}{default}{}
+\DefTblrTemplate{firstfoot,middlefoot,lastfoot}{default}{}
+\SetTblrOuter[longtblr]{presep=0pt}
 % Highlighting that still breaks across lines.
 \newcommand{\lhl}[2]{\bgroup\markoverwith{\textcolor[HTML]{#1}{\rule[-0.6ex]{1pt}{2.6ex}}}\ULon{#2}}
 % Text across every page; \lwatermark is empty when there is none.

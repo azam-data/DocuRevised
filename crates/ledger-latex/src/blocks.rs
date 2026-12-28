@@ -122,10 +122,18 @@ pub(crate) fn image(i: &ImageSpec, cx: &Ctx) -> String {
     if !cx.doc.media.contains_key(&i.media) {
         return format!("\\fbox{{\\parbox[c][2cm]{{0.9\\linewidth}}{{Picture missing: {}}}}}", escape(&i.media));
     }
-    if i.media.ends_with(".svg") {
-        return format!("% picture {}: vector pictures arrive with the figures", i.media);
-    }
     format!("\\includegraphics[width={}\\linewidth]{{media/{}}}", num(f32::from(i.width_pct.clamp(5, 100)) / 100.0), i.media)
+}
+
+/// A block's figure PDF, `pct` of the line.
+fn figure(cx: &Ctx, b: BlockId, side: u8, pct: u8, align: Alignment) -> String {
+    match cx.figures.get(&(b, side)) {
+        Some(path) => {
+            let width = num(f32::from(pct.clamp(5, 100)) / 100.0);
+            aligned(align, format!("\\includegraphics[width={width}\\linewidth]{{{path}}}"))
+        }
+        None => "\\fbox{Figure could not be drawn}\\par".into(),
+    }
 }
 
 fn aligned(a: Alignment, body: String) -> String {
@@ -165,25 +173,30 @@ pub(crate) fn block(cx: &Ctx, b: &Block, markers: &std::collections::HashMap<Blo
         BlockKind::Paragraph { para } => ("paragraph", paragraph(cx, b.id, para)),
         BlockKind::Heading { level, para } => ("heading", heading(cx, b.id, *level, para)),
         BlockKind::Table { table } => match cx.doc.tables.get(table) {
-            Some(t) if cx.calc.prints_table(*table) => ("table", format!("% table {}: {}", t.id.0, t.name.replace('\n', " "))),
+            Some(t) if cx.calc.prints_table(*table) => ("table", crate::tables::table(cx, t, cx.tables.get(&b.id))),
             _ => return,
         },
-        BlockKind::Chart { chart } => ("chart", format!("% chart {}", chart.0)),
+        BlockKind::Chart { chart } => {
+            let pct = cx.doc.charts.get(chart).map_or(100, |c| c.width_pct);
+            ("chart", figure(cx, b.id, 0, pct, Alignment::Center))
+        }
         BlockKind::Columns { left, right } => {
-            let side = |c: &Option<ColumnItem>| match c {
-                Some(ColumnItem::Image(i)) => image(i, cx),
-                Some(ColumnItem::Chart(c)) => format!("% chart {}", c.0),
+            let side = |n: u8, c: &Option<ColumnItem>| match c {
+                Some(ColumnItem::Image(i)) if !i.media.ends_with(".svg") => image(i, cx),
+                Some(_) => figure(cx, b.id, n, 100, Alignment::Left),
                 None => String::new(),
             };
             let page = |s: String| format!("\\begin{{minipage}}[t]{{\\dimexpr(\\linewidth-5mm)/2}}\n{s}\n\\end{{minipage}}");
-            ("two columns", format!("\\noindent {}\\hspace{{5mm}}%\n{}\\par", page(side(left)), page(side(right))))
+            ("two columns", format!("\\noindent {}\\hspace{{5mm}}%\n{}\\par", page(side(1, left)), page(side(2, right))))
         }
         BlockKind::PageBreak => ("page break", "\\newpage".to_string()),
+        BlockKind::Image { image: i } if i.media.ends_with(".svg") => ("picture", figure(cx, b.id, 0, i.width_pct, i.align)),
         BlockKind::Image { image: i } => ("picture", aligned(i.align, image(i, cx))),
         BlockKind::Contents { contents: k } => ("contents", contents(*k)),
         // Handled by the caller, which knows the section before.
         BlockKind::SectionBreak { .. } => return,
-        BlockKind::Shape { shape } => ("shape", aligned(shape.align, escape(&shape.text))),
+        // The figure is the full width, with the shape aligned inside it.
+        BlockKind::Shape { .. } => ("shape", figure(cx, b.id, 0, 100, Alignment::Left)),
     };
     let _ = write!(out, "\n% block {}: {what}\n{body}\n", b.id.0);
 }
