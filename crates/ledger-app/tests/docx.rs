@@ -102,3 +102,33 @@ fn running_header_footer_and_page_numbers_are_written() {
     export::export_docx(&session, &path).unwrap();
     assert!((0..zip_len(&path)).all(|i| !name_at(&path, i).starts_with("word/header") && !name_at(&path, i).starts_with("word/footer")));
 }
+
+/// P14-S3: the header's logo and the page watermark go to Word too.
+#[test]
+fn logo_and_watermark_are_in_the_header() {
+    let mut session = Session::with_document(ledger_model::sample::document());
+    let logo = br##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="10"><rect width="40" height="10" fill="#1f5fbf"/></svg>"##.to_vec();
+    let id = session.insert_image(None, logo).unwrap();
+    let name = session.image_of_block(id).unwrap().media.clone();
+    session.doc.page.running.logo = Some(name);
+    session.doc.page.running.first_page_different = true;
+    session.doc.page.running.header = "Board memo".into();
+    session.doc.page.watermark = "DRAFT <1>".into();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("w.docx");
+    export::export_docx(&session, &path).unwrap();
+    let headers: Vec<String> = (0..zip_len(&path))
+        .map(|i| name_at(&path, i))
+        .filter(|n| n.starts_with("word/header") && n.ends_with(".xml"))
+        .map(|n| String::from_utf8(part(&path, &n).unwrap()).unwrap())
+        .collect();
+    assert!(headers.len() >= 2 && headers.iter().all(|h| h.contains("string=\"DRAFT &lt;1&gt;\"")), "{headers:?}");
+    assert!(headers.iter().any(|h| h.contains("<w:drawing>")), "no logo");
+    let rels = (0..zip_len(&path)).map(|i| name_at(&path, i)).find(|n| n.starts_with("word/_rels/header") && {
+        String::from_utf8(part(&path, n).unwrap()).unwrap().contains("relationships/image")
+    });
+    assert!(rels.is_some(), "the logo has no picture relationship");
+    if let Some(out) = std::env::var_os("LEDGER_DOCX_OUT") {
+        std::fs::copy(&path, out).unwrap();
+    }
+}

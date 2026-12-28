@@ -26,6 +26,7 @@ rfd = "0.18.0"
 arboard = "3.7.0"
 docx-rs = "0.4.22"
 serde_json = "1.0.154"
+zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 
 # Native crash catcher and message box (crash_win.rs); already in the tree through winit.
 [target.'cfg(windows)'.dependencies]

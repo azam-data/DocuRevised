@@ -58,12 +58,15 @@ fn slot(mut p: Paragraph, s: &str, title: &str, date: &str) -> Paragraph {
     p
 }
 
-/// A header or footer line: left part, centre part at a centre tab, right part at a right tab.
-fn line(parts: [&str; 3], text_w: i32, title: &str, date: &str) -> Paragraph {
+/// A header or footer line: a logo, left part, centre part at a centre tab, right part at a right tab.
+fn line(logo: Option<Run>, parts: [&str; 3], text_w: i32, title: &str, date: &str) -> Paragraph {
     let w = text_w.max(0) as usize;
     let mut p = Paragraph::new()
         .add_tab(Tab::new().val(TabValueType::Center).pos(w / 2))
         .add_tab(Tab::new().val(TabValueType::Right).pos(w));
+    if let Some(logo) = logo {
+        p = p.add_run(logo).add_run(run(" "));
+    }
     p = slot(p, parts[0], title, date);
     if !parts[1].is_empty() || !parts[2].is_empty() {
         p = slot(p.add_run(run("").add_tab()), parts[1], title, date);
@@ -89,19 +92,21 @@ pub fn add_running(mut d: Docx, doc: &Document, text_w: i32) -> Docx {
     let title = doc.meta.title.as_str();
     let date = doc.meta.report_date.as_deref().map(ledger_model::dates::long).unwrap_or_default();
     let (h, f) = parts_of(r);
-    let has_header = h.iter().any(|s| !s.is_empty());
+    let logo = crate::docx_images::logo(doc);
+    // A watermark is put into the header afterwards, so it needs one.
+    let has_header = h.iter().any(|s| !s.is_empty()) || logo.is_some() || !doc.page.watermark.trim().is_empty();
     let has_footer = f.iter().any(|s| !s.is_empty());
     if has_header {
-        d = d.header(Header::new().add_paragraph(line(h, text_w, title, &date)));
+        d = d.header(Header::new().add_paragraph(line(logo, h, text_w, title, &date)));
     }
-    let footer = || Footer::new().add_paragraph(line(f, text_w, title, &date));
+    let footer = || Footer::new().add_paragraph(line(None, f, text_w, title, &date));
     if has_footer {
         d = d.footer(footer());
     }
     if has_header && r.first_page_different {
         // The first page gets its own (empty) header; it needs its own footer too,
         // or Word shows none there.
-        d = d.first_header(Header::new());
+        d = d.first_header(Header::new().add_paragraph(Paragraph::new()));
         if has_footer {
             d = d.first_footer(footer());
         }

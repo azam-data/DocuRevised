@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P14-S3 Word export completeness
+
+Result: the .docx now has the header's logo and the page watermark. Styles, numbering, images, captions, cross-references, footnotes, contents field, sections, headers and footers and no-wrap column widths were already done in Phase 9. Phases 18 and 14 complete.
+
+| Item | Result |
+| --- | --- |
+| Logo and watermark in every header, shown by LibreOffice | pass |
+| Real Word | **not run**: run `scripts/office_check.ps1` |
+
+Findings: docx-rs has no shapes, so the watermark is added to the header parts after packing. One watermark for the whole document: a section's own watermark is not exported. Charts stay pictures.
+
 ## 2026-12-28 · P14-S2 Excel export completeness
 
 Result: the .xlsx export now has column widths from the table's own widths, lakh/crore grouping, thousand and million units, chart limit lines and named ranges (conditional formats were already there).
