@@ -40,6 +40,17 @@ pub fn next_month(iso_date: &str) -> Option<String> {
     Some(iso(ny, nm, day))
 }
 
+/// The UTC time `secs` after 1970 as `YYYY-MM-DDTHH:MM:SSZ`.
+pub fn timestamp(secs: u64) -> String {
+    let (mut days, rest) = (secs / 86_400, secs % 86_400);
+    let (mut y, mut m) = (1970, 1);
+    while days >= u64::from(days_in(y, m)) {
+        days -= u64::from(days_in(y, m));
+        (y, m) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+    }
+    format!("{}T{:02}:{:02}:{:02}Z", iso(y, m, days as u32 + 1), rest / 3600, rest / 60 % 60, rest % 60)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -59,5 +70,11 @@ mod tests {
         assert_eq!(super::next_month("2027-01-31").as_deref(), Some("2027-02-28"));
         assert_eq!(super::next_month("2026-03-15").as_deref(), Some("2026-04-15"));
         assert_eq!(super::next_month("soon"), None);
+    }
+
+    #[test]
+    fn timestamps() {
+        assert_eq!(timestamp(0), "1970-01-01T00:00:00Z");
+        assert_eq!(timestamp(1_798_416_000 + 3_723), "2026-12-28T01:02:03Z");
     }
 }

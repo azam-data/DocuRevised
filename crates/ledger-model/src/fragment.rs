@@ -51,6 +51,10 @@ pub struct Fragment {
     /// The targets of the hyperlinks in the text (P9-S11).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub links: std::collections::BTreeMap<u32, crate::Link>,
+    /// When each comment marked in the text was made (P18-S1), to tell whether
+    /// a mark pasted back still means the same comment.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub comments: std::collections::BTreeMap<u32, String>,
 }
 
 impl Fragment {
@@ -110,20 +114,44 @@ pub fn copy_range(doc: &Document, range: DocRange) -> Option<Fragment> {
             links.insert(*id, l.clone());
         }
     });
-    (!pieces.is_empty()).then_some(Fragment { pieces, links })
+    let mut comments = std::collections::BTreeMap::new();
+    for_styles(&mut pieces, &mut |s| {
+        if let Some((id, c)) = s.comment.and_then(|id| Some((id, doc.comments.get(&id)?))) {
+            comments.insert(id, c.created.clone());
+        }
+    });
+    (!pieces.is_empty()).then_some(Fragment { pieces, links, comments })
 }
 
-/// Call `f` on the link number of every text run in `pieces`.
-fn for_links(pieces: &mut [Piece], f: &mut dyn FnMut(&mut u32)) {
+/// Call `f` on the style of every text run in `pieces`.
+fn for_styles(pieces: &mut [Piece], f: &mut dyn FnMut(&mut crate::TextStyle)) {
     for p in pieces {
         if let Piece::Text { para, .. } = p {
             for r in &mut para.runs {
-                if let crate::Run::Text { style: crate::TextStyle { link: Some(id), .. }, .. } = r {
-                    f(id);
+                if let crate::Run::Text { style, .. } = r {
+                    f(style);
                 }
             }
         }
     }
+}
+
+fn for_links(pieces: &mut [Piece], f: &mut dyn FnMut(&mut u32)) {
+    for_styles(pieces, &mut |s| {
+        if let Some(id) = s.link.as_mut() {
+            f(id);
+        }
+    });
+}
+
+/// Comment marks travel with a cut or a move, not with a copy: a mark stays
+/// only when `doc` has that comment and no text carries it any more.
+fn adopt_comments(doc: &Document, frag: &mut Fragment) {
+    let used: std::collections::BTreeSet<u32> = crate::comments::marks(doc).into_iter().map(|m| m.0).collect();
+    let ours = std::mem::take(&mut frag.comments);
+    for_styles(&mut frag.pieces, &mut |s| {
+        s.comment = s.comment.filter(|id| !used.contains(id) && doc.comments.get(id).is_some_and(|c| ours.get(id) == Some(&c.created)));
+    });
 }
 
 /// The fragment with its links renumbered for `doc`, and the commands that add
@@ -335,7 +363,9 @@ impl Inserter<'_> {
 pub fn paste(doc: &Document, ids: &mut IdGen, at: DocPos, frag: &Fragment) -> Option<(Command, DocPos)> {
     let at = crate::range::clamp(doc, at)?;
     let pi = doc.block_index(at.block)?;
-    let (frag, link_cmds) = &adopt_links(doc, frag);
+    let (mut frag, link_cmds) = adopt_links(doc, frag);
+    adopt_comments(doc, &mut frag);
+    let link_cmds = &link_cmds;
     let (first, rest) = frag.pieces.split_first()?;
     let host = &doc.blocks[pi];
     let mut ins = Inserter { doc, ids, cmds: link_cmds.clone(), map: Remap::default(), names: Vec::new(), at: pi + 1 };

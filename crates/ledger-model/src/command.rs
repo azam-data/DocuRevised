@@ -47,6 +47,9 @@ pub enum Command {
     /// Put (`Some`) or remove (`None`) a hyperlink target (P9-S11). Runs
     /// name it through `TextStyle::link`.
     SetLink { id: u32, link: Option<crate::Link> },
+    /// Put (`Some`) or remove (`None`) a review comment (P18-S1). Its mark on
+    /// text is set separately.
+    SetComment { id: u32, comment: Option<Box<crate::comments::Comment>> },
     /// Replace the document's paragraph and character styles (P9-S1).
     SetStyles { styles: Box<StyleSheet> },
     /// Add, change or (`None`) remove a named range (P11-S6).
@@ -129,6 +132,13 @@ impl Command {
                     None => doc.links.remove(&id),
                 };
                 SetLink { id, link: old }
+            }
+            SetComment { id, comment } => {
+                let old = match comment {
+                    Some(c) => doc.comments.insert(id, *c),
+                    None => doc.comments.remove(&id),
+                };
+                SetComment { id, comment: old.map(Box::new) }
             }
             SetStyles { styles } => SetStyles { styles: Box::new(std::mem::replace(&mut doc.styles, *styles)) },
             SetName { name, target } => {
@@ -478,6 +488,7 @@ impl Command {
             InsertColumn { cells, .. } => cells.iter().map(|(_, c)| 24 + cell_bytes(c)).sum(),
             SetCell { cell, .. } => cell.as_ref().map_or(0, cell_bytes),
             SetMerges { merges, .. } => 16 * merges.len(),
+            SetComment { comment, .. } => comment.as_ref().map_or(0, |c| c.text.len() + c.replies.iter().map(|r| 48 + r.text.len()).sum::<usize>()),
             SetChart { chart, .. } => chart.as_ref().map_or(0, |_| 512),
             Batch(list) => list.iter().map(Command::approx_bytes).sum(),
             _ => 128,

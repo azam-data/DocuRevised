@@ -43,7 +43,8 @@ use zip::write::SimpleFileOptions;
 /// 8: tables that are not printed (P11-S9).
 /// 9: data tables without a place on the page, and their tabs (P11-S10).
 /// 10: links to the files tables are refreshed from (P12-S3).
-pub const FORMAT_VERSION: u32 = 10;
+/// 11: review comments (P18-S1).
+pub const FORMAT_VERSION: u32 = 11;
 /// Oldest app format that can still read what this build writes.
 pub const MINIMUM_READER_VERSION: u32 = 3;
 /// Oldest format this build can migrate from.
@@ -69,7 +70,10 @@ impl Manifest {
     /// The manifest for `doc`: a document with pictures needs a reader of format 4;
     /// one without stays readable by format 3 apps.
     fn for_doc(doc: &Document) -> Self {
-        let min = if uses_names(doc) {
+        let min = if !doc.comments.is_empty() {
+            // An older app would drop the marks on text when it saves.
+            11
+        } else if uses_names(doc) {
             5
         } else if uses_pictures(doc) {
             4
@@ -228,6 +232,8 @@ struct DocumentFile {
     tab_order: Vec<ledger_model::TableId>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     tab_colors: std::collections::BTreeMap<ledger_model::TableId, ledger_model::Rgb>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    comments: std::collections::BTreeMap<u32, ledger_model::comments::Comment>,
 }
 
 pub fn backup_path(path: &Path) -> PathBuf {
@@ -414,6 +420,7 @@ fn encode(doc: &Document, extras: &Extras) -> Result<Vec<u8>, FileError> {
         unprinted: doc.unprinted.clone(),
         tab_order: doc.tab_order.clone(),
         tab_colors: doc.tab_colors.clone(),
+        comments: doc.comments.clone(),
     };
     put("document.json", &json(&document, extras.fields.get("document.json"))?)?;
     for (id, table) in &doc.tables {
@@ -556,6 +563,7 @@ pub fn open_reader<R: Read + io::Seek>(source: R) -> Result<Opened, FileError> {
         unprinted: doc_file.unprinted,
         tab_order: doc_file.tab_order,
         tab_colors: doc_file.tab_colors,
+        comments: doc_file.comments,
         media,
         ..Default::default()
     };

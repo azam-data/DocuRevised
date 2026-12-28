@@ -223,6 +223,9 @@ pub struct TextStyle {
     /// A hyperlink (P9-S11): a key of `Document::links`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<u32>,
+    /// A review comment (P18-S1): a key of `Document::comments`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<u32>,
 }
 
 /// Superscript or subscript (P9-S10).
@@ -438,6 +441,9 @@ pub struct Document {
     pub tab_order: Vec<crate::TableId>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tab_colors: BTreeMap<crate::TableId, crate::Rgb>,
+    /// Review comments (P18-S1) by number, named by `TextStyle::comment` or a cell.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub comments: BTreeMap<u32, crate::comments::Comment>,
 }
 
 impl Document {

@@ -2,6 +2,18 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P18-S1 Comments
+
+Result: comments on text and table cells with replies and resolve, a pane beside the page, highlights on the page, and Word comments in the .docx export. File format 11.
+
+| Item | Result |
+| --- | --- |
+| A comment follows its text through typing, delete, undo, cut and move; a copy does not carry it | pass |
+| A cell comment stays with its row and column by id; saved and reopened | pass |
+| Word export has comments and replies | pass (schema not checked in real Word) |
+
+Findings: a second comment cannot overlap the first. PDF annotations are not possible with typst-pdf. Word's "resolved" tick is written as "(Resolved)" text. Changes only to styles, names, rules, filters, sources or tabs did not count as unsaved; fixed.
+
 ## 2026-12-28 · P15-S3 Large tables
 
 Result: a 5,000 x 100 table edits in 135 ms (was 640) and scrolls at 2 ms a frame in data view (was 42) and 29 ms in the block column (was 3 s). Phase 15 complete.

@@ -113,6 +113,8 @@ pub struct Preview {
     reveal: Option<(DocPos, Option<egui::Align>)>,
     /// Scroll to the table cell the keys moved to on the next frame.
     reveal_cell: bool,
+    /// The comment picked in the Comments pane, marked more strongly (P18-S1).
+    current_comment: Option<u32>,
     /// Fit width, two pages side by side, or the zoom set by hand (P8-S8).
     zoom_mode: zoom::ZoomMode,
     /// How tall the view is, in page points (for Page Up and Page Down).
@@ -240,6 +242,10 @@ impl Preview {
         );
         self.goal_x = None;
         crate::page_format::run(session, sel, f, &mut self.pending, &mut self.sel)
+    }
+
+    pub(crate) fn set_current_comment(&mut self, id: Option<u32>) {
+        self.current_comment = id;
     }
 
     pub fn set_selection(&mut self, sel: Option<DocRange>) {
@@ -436,6 +442,7 @@ impl Preview {
         let mut resized = None;
         let selected = self.sel.and_then(|r| crate::page_objects::selected_block(&session.doc, r));
         let mut ops = Vec::new();
+        let commented = if session.doc.comments.is_empty() { Vec::new() } else { ledger_model::comments::shown(&session.doc) };
         egui::Frame::new().fill(crate::doc_view::CANVAS).show(ui, |ui| {
             let mut area = egui::ScrollArea::both().auto_shrink(false);
             if std::mem::take(&mut self.to_top) {
@@ -483,6 +490,7 @@ impl Preview {
                         let lines = self.lines.entry(key).or_insert_with(|| Arc::new(layout.text_lines(i))).clone();
                         page_input::text_nodes(ui, session, &lines, d, rect, scale);
                         let boxes = self.tables.entry(key).or_insert_with(|| Arc::new(layout.tables(i))).clone();
+                        crate::comments_ui::paint_on_page(ui, session, &commented, self.current_comment, layout, i, &boxes, rect, scale);
                         if !boxes.is_empty() {
                             visible.push(Visible { page: d, rect, boxes });
                         }

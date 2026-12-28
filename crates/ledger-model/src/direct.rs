@@ -109,7 +109,7 @@ pub fn para_format_range(doc: &Document, range: DocRange, f: &dyn Fn(&mut ParaFo
 /// as in Word) and the paragraphs their direct format, back to their style.
 pub fn clear_range(doc: &Document, range: DocRange) -> Option<Command> {
     // Links stay: they are not a look (P9-S11).
-    let text = restyle_range(doc, range, &|s| *s = TextStyle { link: s.link, ..TextStyle::default() });
+    let text = restyle_range(doc, range, &|s| *s = TextStyle { link: s.link, comment: s.comment, ..TextStyle::default() });
     let mut doc2;
     let doc = match &text {
         Some(cmd) => {
