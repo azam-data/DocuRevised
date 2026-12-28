@@ -160,7 +160,11 @@ pub fn export_docx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
         d = d.page_orient(docx_rs::PageOrientationType::Landscape);
     }
     let file = std::fs::File::create(&tmp).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
-    d.build().pack(file).map_err(|e| {
+    let packed = match doc.page.watermark.trim() {
+        "" => d.build().pack(file).map_err(|e| e.to_string()),
+        mark => crate::docx_watermark::pack(d, mark, file),
+    };
+    packed.map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         format!("Could not write the Word file: {e}")
     })?;

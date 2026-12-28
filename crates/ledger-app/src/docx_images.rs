@@ -48,6 +48,17 @@ fn png_of(bytes: &[u8], px_width: u32) -> Option<Vec<u8>> {
     }
 }
 
+/// The header's logo, 7 mm high as in the PDF.
+pub(crate) fn logo(doc: &Document) -> Option<Run> {
+    let media = doc.media.get(doc.page.running.logo.as_ref()?)?;
+    let (pw, ph) = image_size(&media.0).filter(|(w, h)| *w > 0.0 && *h > 0.0)?;
+    let h = (7.0 * 56.692_9) as u32;
+    let w = (h as f32 * pw / ph) as u32;
+    let png = png_of(&media.0, (w as f32 * 200.0 / 1440.0).round().clamp(64.0, 2400.0) as u32)?;
+    let pic = std::panic::catch_unwind(|| Pic::new(&png)).ok()?;
+    Some(Run::new().add_image(pic.size(w * EMU_PER_TWIP, h * EMU_PER_TWIP)))
+}
+
 /// A paragraph holding the picture, `avail_twips` being the width it may use.
 pub fn image_paragraph(doc: &Document, spec: &ImageSpec, avail_twips: i32) -> Paragraph {
     let p = Paragraph::new().align(crate::docx_export::jc(spec.align));
