@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P12-S3 Refresh data from a file
+
+Result: done. Table Design > Link to file ties a table to a workbook sheet (or range) or a CSV file, with `*` for the newest file. References > Refresh data reads it: columns by heading, rows by the label column, typed cells only, one undo step, with a list of what changed or could not be matched. File format 10.
+
+| Acceptance | Result |
+| --- | --- |
+| Rows and columns found after moving, formulas untouched, undo | pass (`ledger-app/tests/refresh.rs`) |
+| Link saved; workbook and CSV sources | pass |
+
+Findings: the dialog has no UI test. The owner has not yet said where monthly numbers come from.
+
 ## 2026-12-28 · P12-S2 Excel import, full
 
 Result: done. Import Excel sheets now asks which sheets and rows, and brings formulas (as table references, across sheets, named ranges), number formats, fills, alignment, header merges, column widths and total rows. A formula Ledger cannot keep, or would compute differently, keeps Excel's value and is listed.

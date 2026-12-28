@@ -35,6 +35,10 @@ pub(crate) enum Dialog {
     List(crate::roll_ui::ListDraft),
     /// What an import changed or left out (P12-S1).
     ImportReport(Vec<String>),
+    /// What a refresh did (P12-S3).
+    Report { title: &'static str, lines: Vec<String> },
+    /// Table Design > Link to file (P12-S3).
+    LinkFile(crate::refresh_ui::LinkDraft),
     /// Which sheets and rows of a workbook to import (P12-S2).
     ImportSheets(crate::import_ui::SheetDraft),
     /// Find and replace; New from template (P9-S9).
@@ -438,7 +442,16 @@ impl LedgerApp {
                     return;
                 }
             }
-            Dialog::ImportReport(lines) => close = crate::import_ui::report(ctx, lines),
+            Dialog::ImportReport(lines) => {
+                close = crate::import_ui::report(ctx, "Import report", "Imported. These things changed or were left out:", lines);
+            }
+            Dialog::Report { title, lines } => close = crate::import_ui::report(ctx, title, "", lines),
+            Dialog::LinkFile(_) => {
+                if let Some(Dialog::LinkFile(d)) = self.dialog.take() {
+                    self.dialog = self.link_file_dialog(ctx, d);
+                }
+                return;
+            }
             Dialog::UnsavedChanges(next) => {
                 let next = *next;
                 let mut choice = None;

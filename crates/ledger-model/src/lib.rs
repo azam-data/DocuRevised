@@ -22,6 +22,7 @@ pub mod shapes;
 pub mod restructure;
 pub mod rules;
 pub mod filter;
+mod source;
 mod styles;
 mod table;
 mod units;
@@ -52,3 +53,4 @@ pub mod templates;
 
 pub use rules::{Rule, Test};
 pub use filter::{Condition, TableFilter};
+pub use source::SourceLink;
