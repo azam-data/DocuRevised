@@ -53,6 +53,9 @@ pub mod symbols;
 mod insert_ui;
 mod doc_view;
 pub mod export;
+pub mod incoming;
+#[cfg(target_os = "macos")]
+pub mod macos;
 pub mod import;
 pub mod import_book;
 mod import_ui;

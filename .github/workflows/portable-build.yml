@@ -59,10 +59,8 @@ jobs:
         if: inputs.platform == 'macos-arm'
         run: |
           mkdir -p dist/Ledger
-          cp target/release/ledger dist/Ledger/
+          scripts/macos_bundle.sh target/release/ledger dist/Ledger
           cp README.md dist/Ledger/README.md
-          # Ad-hoc signature: Apple silicon refuses to run completely unsigned binaries.
-          codesign --force --sign - dist/Ledger/ledger
           (cd dist && zip -qry ../Ledger-macos-arm64-portable.zip Ledger)
 
       - name: Package (Linux)

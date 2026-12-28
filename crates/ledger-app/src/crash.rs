@@ -28,6 +28,14 @@ pub fn app_dir() -> &'static Path {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
         let exe_dir = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf));
+        // Inside a macOS app bundle or a Linux AppImage nothing is written next to the program.
+        let packaged = exe_dir.as_ref().is_some_and(|d| d.ends_with("Contents/MacOS")) || std::env::var_os("APPIMAGE").is_some();
+        if packaged
+            && let Some(dir) = crate::recovery::profile_dir()
+            && std::fs::create_dir_all(&dir).is_ok()
+        {
+            return dir;
+        }
         match exe_dir {
             Some(dir) if OpenOptions::new().create(true).append(true).open(dir.join(START_LOG_NAME)).is_ok() => dir,
             _ => std::env::temp_dir(),

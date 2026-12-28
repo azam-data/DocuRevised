@@ -2,6 +2,17 @@
 
 Newest first. One entry per session.
 
+## 2026-12-28 · P16-S3 macOS
+
+Result: `Ledger.app` with the `.ldg` file type (`scripts/macos_bundle.sh`), a native menu bar, documents opened from Finder (asking about unsaved changes first), Ctrl+Tab for the data view, and a `macos` CI job that runs the tests and opens a document through the app.
+
+| Item | Result |
+| --- | --- |
+| Tests and Finder open on macos-latest | CI |
+| A real Mac, VoiceOver | **not run** |
+
+Findings: unsigned (no Apple developer account), so the first start needs right-click > Open. "Quit" from the Dock skips the unsaved changes question; autosave recovery covers it. Settings and logs go to `~/Library/Application Support/Ledger`.
+
 ## 2026-12-28 · P16-S2 Spell check
 
 Result: misspelled words have a red wavy underline on the page. Right-click gives suggestions, Ignore word and Add to dictionary (`words.txt` in the profile folder). Review tab: next misspelling, English (UK, the default), English (US) or none, saved per document.
