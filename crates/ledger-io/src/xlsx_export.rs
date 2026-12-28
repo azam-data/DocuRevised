@@ -32,11 +32,14 @@ pub fn export_xlsx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
         ws.set_name(&t.name).map_err(|e| format!("Table name \"{}\" is not a valid sheet name: {e}", t.name))?;
         write_table(ws, doc, calc, t, &sheets).map_err(err)?;
     }
+    define_names(&mut wb, doc);
     // Charts go on the sheet of their table, below the data.
     for spec in doc.charts.values() {
         let Some(t) = doc.tables.get(&spec.range.table) else { continue };
         let Some(i) = tables.iter().position(|x| x.id == t.id) else { continue };
-        if let Some(chart) = build_chart(doc, calc, spec, t) {
+        let ws = wb.worksheet_from_index(i).map_err(err)?;
+        let limit = write_limit(ws, doc, calc, spec, t).map_err(err)?;
+        if let Some(chart) = build_chart(doc, calc, spec, t, limit) {
             let ws = wb.worksheet_from_index(i).map_err(err)?;
             let row = t.rows.len() as u32 + 2 + chart_slot(doc, spec);
             ws.insert_chart(row, 0, &chart).map_err(err)?;
@@ -51,6 +54,59 @@ pub fn export_xlsx(doc: &Document, calc: &Calc, path: &Path) -> Result<usize, St
         format!("Could not write {}: {e}", path.display())
     })?;
     Ok(tables.len())
+}
+
+/// Named ranges (P11-S6) as Excel's names, so they stay usable there.
+fn define_names(wb: &mut Workbook, doc: &Document) {
+    for (name, stored) in &doc.names {
+        let a1 = formula::to_a1(doc, ledger_model::TableId(0), stored);
+        let Some((sheet, range)) = a1.rsplit_once('!') else { continue };
+        let mut absolute = String::new();
+        let mut last = ':';
+        for c in range.chars() {
+            // `$` before each column letter group and row number.
+            if (c.is_ascii_alphabetic() && !last.is_ascii_alphabetic()) || (c.is_ascii_digit() && !last.is_ascii_digit()) {
+                absolute.push('$');
+            }
+            absolute.push(c);
+            last = c;
+        }
+        // A name Excel does not take is left out; formulas hold cell addresses.
+        let _ = wb.define_name(name.as_str(), &format!("={sheet}!{absolute}"));
+    }
+}
+
+/// A chart's limit line as a column of the same value beside the table, which
+/// the chart draws as a dashed line. `None` for charts where a line cannot show it.
+fn write_limit(
+    ws: &mut Worksheet,
+    doc: &Document,
+    calc: &Calc,
+    spec: &ChartSpec,
+    t: &Table,
+) -> Result<Option<(u32, u32, u16)>, XlsxError> {
+    let Ok(data) = chart_data(doc, calc, spec) else { return Ok(None) };
+    let Some((value, label)) = &data.limit else { return Ok(None) };
+    if matches!(data.kind, ChartKind::Bar | ChartKind::Pie) {
+        return Ok(None);
+    }
+    let (Some((r0, r1)), col) = (rows_of(spec, t), t.columns.len() as u16 + 1 + chart_slot(doc, spec) as u16 / 17) else {
+        return Ok(None);
+    };
+    if r0 > 0 {
+        ws.write_string(r0 - 1, col, if label.is_empty() { "Limit" } else { label })?;
+    }
+    for r in r0..=r1 {
+        ws.write_number(r, col, *value)?;
+    }
+    Ok(Some((r0, r1, col)))
+}
+
+/// The body rows a chart reads, as sheet rows.
+fn rows_of(spec: &ChartSpec, t: &Table) -> Option<(u32, u32)> {
+    let (a, b) = (t.row_index(spec.range.top)?, t.row_index(spec.range.bottom)?);
+    let (first, last) = (a.min(b).max(t.header_rows as usize), a.max(b));
+    (first <= last).then_some((first as u32, last as u32))
 }
 
 /// Charts of one table stack down the sheet, 16 rows each.
@@ -138,12 +194,18 @@ fn write_table(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table, sheet
         for (c, col) in t.columns.iter().enumerate() {
             let cell = t.cell(row, col.id);
             let code = cell.and_then(|c| c.format.as_deref()).or(col.format.as_deref());
-            let f = base_format(t, r, c, code, cell);
+            let number = ledger_calc::show::shown_number(calc, t, row, col.id);
+            // The display unit (P9-S8), as far as an Excel format can show it.
+            let shown = ledger_calc::show::shown_format(calc, t, row, col.id);
+            let factor = ledger_calc::show::unit_factor(calc, t, row, shown.as_deref().or(code));
+            let numeric = number.is_some();
+            let excel = if numeric { crate::xlsx_format::excel_code(code, number, factor) } else { code.map(String::from) };
+            let f = base_format(t, r, c, excel.as_deref(), cell);
             let (r32, c16) = (r as u32, c as u16);
             if let Some(v) = calc.value(t.id, row, col.id).filter(|_| calc.filled_from(t.id, row, col.id).is_some()) {
                 // Filled by a formula (D8): the value goes with the array formula.
-                let code = ledger_calc::show::shown_format(calc, t, row, col.id);
-                write_filled(ws, (r32, c16), v, &base_format(t, r, c, code.as_deref(), cell))?;
+                let excel = crate::xlsx_format::excel_code(shown.as_deref(), number, factor);
+                write_filled(ws, (r32, c16), v, &base_format(t, r, c, excel.as_deref(), cell))?;
                 continue;
             }
             let Some(cell) = cell else {
@@ -210,6 +272,30 @@ fn write_table(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table, sheet
     }
     crate::xlsx_rules::write(ws, doc, t, sheets)?;
     ws.autofit();
+    set_widths(ws, doc, calc, t)?;
+    Ok(())
+}
+
+/// Columns with a width of their own share the page's text width as on the
+/// page, but are never narrower than their longest figure.
+fn set_widths(ws: &mut Worksheet, doc: &Document, calc: &Calc, t: &Table) -> Result<(), XlsxError> {
+    let total: f64 = t.columns.iter().filter_map(|c| c.weight).map(f64::from).sum();
+    if total <= 0.0 {
+        return Ok(());
+    }
+    // About 2 mm to a character of Excel's default font.
+    let page = f64::from(doc.page.text_width_mm()) / 2.0;
+    for (c, col) in t.columns.iter().enumerate() {
+        let Some(weight) = col.weight else { continue };
+        let longest = t
+            .rows
+            .iter()
+            .filter(|&&r| ledger_calc::show::shown_number(calc, t, r, col.id).is_some())
+            .map(|&r| ledger_calc::show::cell_shown(calc, t, r, col.id).chars().count())
+            .max()
+            .unwrap_or(0);
+        ws.set_column_width(c as u16, (page * f64::from(weight) / total).max(longest as f64 + 2.0))?;
+    }
     Ok(())
 }
 
@@ -251,11 +337,10 @@ fn excel_formula(a1: &str, sheets: &[String], own: &str, at: (usize, usize), val
     Some(fo)
 }
 
-fn build_chart(doc: &Document, calc: &Calc, spec: &ChartSpec, t: &Table) -> Option<Chart> {
+fn build_chart(doc: &Document, calc: &Calc, spec: &ChartSpec, t: &Table, limit: Option<(u32, u32, u16)>) -> Option<Chart> {
     let data = chart_data(doc, calc, spec).ok()?;
     let r = &spec.range;
-    let (r0, r1) = (t.row_index(r.top)?, t.row_index(r.bottom)?);
-    let (r0, r1) = (r0.min(r1).max(t.header_rows as usize) as u32, r0.max(r1) as u32);
+    let (r0, r1) = rows_of(spec, t)?;
     let c0 = t.col_index(r.left)?.min(t.col_index(r.right)?);
     let name = t.name.as_str();
     let kind = match data.kind {
@@ -292,6 +377,16 @@ fn build_chart(doc: &Document, calc: &Calc, spec: &ChartSpec, t: &Table) -> Opti
         if s.secondary {
             series.set_secondary_axis(true);
         }
+    }
+    if let (Some((first, last, col)), Some((_, label))) = (limit, &data.limit) {
+        let line = lines.get_or_insert_with(|| Chart::new(ChartType::Line));
+        let mut dash = ChartLine::new();
+        dash.set_dash_type(ChartLineDashType::Dash);
+        line.add_series()
+            .set_name(if label.is_empty() { "Limit" } else { label.as_str() })
+            .set_categories((name, r0, c0 as u16, r1, c0 as u16))
+            .set_values((name, first, col, last, col))
+            .set_format(ChartFormat::new().set_line(&dash));
     }
     if let Some(l) = lines {
         chart.combine(&l);

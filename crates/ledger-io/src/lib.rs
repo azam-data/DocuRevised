@@ -13,6 +13,7 @@ mod resilient;
 pub mod xlsx_export;
 pub mod source;
 pub mod xlsx_formulas;
+mod xlsx_format;
 mod xlsx_rules;
 pub mod xlsx_import;
 pub mod docx_import;

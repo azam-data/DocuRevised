@@ -93,3 +93,29 @@ fn formulas_excel_cannot_read_go_out_as_text() {
     assert!(sheet.contains("<f>Maturity!B3*2</f>"));
     assert!(!sheet.contains("<f></f>") && !sheet.contains("<f> </f>"));
 }
+
+/// P14-S2: names, limit lines, column widths, lakh codes and display units.
+#[test]
+fn names_limits_widths_and_units_go_to_excel() {
+    use ledger_model::*;
+    let mut doc = sample::document();
+    doc.meta.display_unit = Some(DisplayUnit::Million);
+    let id = *doc.tables.keys().next().unwrap();
+    let t = doc.tables.get_mut(&id).unwrap();
+    for (i, c) in t.columns.iter_mut().enumerate() {
+        c.weight = Some(if i == 0 { 3 } else { 1 });
+    }
+    let range = format!("[t{}!r{}c{}:r{}c{}]", id.0, t.rows[1].0, t.columns[1].id.0, t.rows[2].0, t.columns[1].id.0);
+    doc.names.insert("Balances".into(), range);
+    let chart = doc.charts.values_mut().next().unwrap();
+    chart.limit = Some(LimitLine { value: 100.0, label: "Minimum".into() });
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("x.xlsx");
+    export_xlsx(&doc, &ledger_calc::Calc::new(&doc), &path).unwrap();
+    let book = zip_text(&path, "xl/workbook.xml");
+    assert!(book.contains("name=\"Balances\"") && book.contains("!$B$2:$B$3"), "{book}");
+    assert!(zip_text(&path, "xl/styles.xml").contains(",,"), "no million scaling");
+    assert!(zip_text(&path, "xl/sharedStrings.xml").contains("Minimum"));
+    assert!(zip_text(&path, "xl/worksheets/sheet1.xml").contains("<col "));
+    assert!(names(&path).iter().filter(|n| n.starts_with("xl/charts/chart")).count() >= 1);
+}
